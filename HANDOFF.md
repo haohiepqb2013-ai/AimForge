@@ -1,46 +1,52 @@
-# AIM FORGE 0.9 · Bản thử Windows x64
+# AIM FORGE 0.10 · Bản thử
 
-Nhánh thử `aimforge-0.9` dựa trên commit `a167841335f5b7a7f0b7317ff3747c612981cde3` đã gộp 0.8. Cây mã nguồn gốc trùng với `aimforge-0.8` tại `35f267b`. Dùng Godot 4.8 và Compatibility. Không cần cài Blender để chơi.
+Nhánh `aimforge-0.10` bắt đầu từ `d2458fc26fa456b6635fb6e63ae81857b8832799`. Cây tệp gốc trùng với bản 0.9 tại `4155ca8`. Dùng Godot 4.8, GDScript và Compatibility. Đóng game trước khi cập nhật. Giữ các tệp cũ trong art, sound và engine khi chép Patch vào thư mục 0.9.
 
-## Thay đổi đã ghép
+## Thay đổi theo tệp
 
-| Tệp | Nội dung |
+| Tệp | Phần đã triển khai |
 |---|---|
-| `main.gd` | Tab Duel, tùy chọn lưu trong hồ sơ, Shift có thể gán lại, tốc độ đi và chạy, tâm kính 1,45×, HUD, tổng điểm, CSV và kiểm tra tự động. |
-| `art/lens4.afm` | Dựng lại cụm đế và hai trụ phía trước trong Blender, nâng trục quang lên 0,157 trong hệ tọa độ mô hình. Kính 1,45× dùng chung giữa các súng. |
-| `art/operator.afm`, `ultra.gd` | Dựng lại thân, mũ, tai nghe, kính, giáp, dây và túi đạn. Tách độ nhám, ánh kim và chi tiết vải, tăng bóng tiếp xúc trong Ultra. |
-| `duel.gd` | AI di chuyển vẫn kiểm tra tầm nhìn, độ trễ, đường đạn và đồng đội. Thêm sai số khi chạy, cúi và nghiêng tránh đạn, ưu tiên tiếp cận khi đối thủ yếu và bắn khi rút lui. Chọn súng theo tầm, dùng độ phóng đại cho vùng quan sát và sai số. Chân đau chịu lực ngắn hơn, hông và thân chuyển sang chân lành. |
-| `squad.gd` | Quản lý 1–5 bot, chia cửa, dùng chung bản đồ đường đi, giữ trạng thái từng bot và chỉ cập nhật người chơi một lần mỗi khung hình. Chọn mục tiêu gần nhất trên tia bắn. Điều phối hồi sinh, điểm và tăng n + 1. |
-| `combat.gd`, `gear.gd` | Bán kính đầu 0,158 m và thân 0,194 m, khớp tay nhỏ hơn. Súng và băng độc lập. Khóa P9 tay trái sau rơi súng, trả súng chính khi băng bó xong. Phát đủ ba nhịp nạp đạn cho cả hai bên. |
-| `radio.gd`, `sound/step.wav`, `sound/sprint.wav`, `sound/out.wav` | Âm bước chân và rút băng mới. Nguồn âm 3D gắn theo nhân vật. Giữ nguyên 5 tiếng súng, seat và rack. Tải tệp qua HTTPS từng khối 256 KiB xuống đĩa, giải mã tệp nhập trên luồng phụ. |
-| `youtube.gd` | Nhận link YouTube, mở trình phát IFrame trên trình duyệt mặc định. Kênh điều khiển HTTP chỉ lắng nghe 127.0.0.1 trên cổng tự chọn, đường dẫn ngẫu nhiên theo phiên. Đồng bộ thời gian, trạng thái tải, phát, dừng, tua, âm lượng và chuyển bài. |
-| `README.txt`, `HANDOFF.md` | Cài đặt, hướng dẫn sử dụng, kết quả kiểm tra và giới hạn. |
+| `main.gd` | Tách đồ họa địch, chọn map từ màn Chơi, khởi tạo sàn, thời tiết, giới hạn đi lại và vị trí xuất phát theo map. Thêm luật Shift, ADS, độ lắc, hướng đạn và kiểm tra tự động. |
+| `art/sentinel.afm`, `ultra.gd` | Mẫu thân Sentinel mới dựng trong Blender. Dùng vật liệu chi tiết cho địch ngay cả khi hạ mức môi trường. |
+| `combat.gd` | Độ lắc và sai số khi chạy dùng chung giữa hai phía, hồi sinh theo map, ưu tiên đường rút về điểm nấp, che thông tin khi mất tầm nhìn. |
+| `duel.gd` | Trí nhớ thị giác, tuần tra, ngắm và bắn từ hông khi chạy, chọn vị trí chiến thuật. Tái sử dụng lưới A* và vật cản của map, cửa bốn hướng. |
+| `squad.gd`, `tactics.gd` | Phân nhiệm theo danh sách ID hai phía. Chọn cánh và vị trí bắn khác nhau, hạn chế trùng đích. Phân phối tiếng động, dùng một tia đạn thống nhất để chọn bot và xét trúng. |
+| `radio.gd` | Tiếng bước chân, chạy, thay đạn và tiếng súng có phạm vi nghe. Tọa độ loa lấy từ map. |
+| `map_data.gd` | Đọc và kiểm tra schema v1, dựng hình theo cụm, kiểm tra lối đi từ cửa và điểm nấp, ánh sáng và bối cảnh. |
+| `map_library.gd` | Soạn JSON, nhập, xuất, kiểm tra, lưu bản sao, phân trang, gỡ và chọn map cho Duel. |
+| [MAP_PROMPT.md](MAP_PROMPT.md), [examples/harbor.json](examples/harbor.json) | Prompt tiếng Việt có quy ước trục, hướng cửa, đơn vị, kiểm tra trước khi xuất và mẫu Cảng Lam. |
+| `.gitignore`, `README.txt`, `HANDOFF.md` | Bỏ qua thư mục map cá nhân, hướng dẫn cài và kiểm thử. |
 
-## Kiểm tra nhanh
+## Đồ họa và cơ chế Duel
 
-1. Dùng gói Win64 giải nén riêng hoặc chép đè gói Patch lên một **bản sao 0.8**. Giữ nguyên các tệp khác trong `art` và `sound`. Mở AimForge.exe và kiểm tra nhãn V0.9.
-2. Chọn Ultra, V12, kính 1,45×. Giữ chuột phải, nhìn qua nửa dưới kính. Đối chiếu điểm đỏ, vòng tâm và điểm trúng. Thử thêm kính 1,25×.
-3. Chọn Cài đặt → Duel → 2 bot và bật Tăng dần. Thử 120 giây và miễn sát thương. Hạ 2 bot để tăng lên 3, hạ thêm 3 để lên 4, rồi thêm 4 để lên 5. Tắt Tăng dần, thử 3 bot và kiểm tra số lượng sau khi hồi sinh.
-4. Thử Ác mộng với Bot ms 500, HUD hiển thị 360 ms. Quan sát bot đang di chuyển, né và đổi súng khi thay đổi khoảng cách. Chắn tầm nhìn phải ngắt ngắm. Đi WASD rồi giữ Shift, quay camera để nghe các hướng, bấm R sau khi bắn. Kiểm tra nhịp rút, lắp băng và kéo khóa.
-5. Bật nhận sát thương. Thử trúng sát mép đầu, chân và hai tay. Khi rơi súng, thử đổi bằng con lăn và bảng chọn. Chỉ dùng P9 cho tới khi H hoàn tất. Trúng đạn khi băng bó phải hủy hồi. Sau hồi phục phải cầm lại súng cũ tay phải.
-6. Trong Âm thanh, thêm tệp MP3, OGG hoặc WAV lớn hơn 32 MB. Thử thêm `https://youtu.be/of9sUvtd2vk?si=WhoUNV8hjmJVeJIw`. Giữ trang mở và bấm Phát trên video nếu trình duyệt chặn tự phát. Thử tua, F7, F8, đóng tab rồi kết nối lại.
+Trong **Cài đặt → Hiển thị → Đồ họa kẻ địch**, chọn **Thấp** để dùng mẫu gốc, **Vừa** để dùng Sentinel với màu giáp đơn giản, **Cao** để thêm vật liệu chi tiết cho Sentinel hoặc **Ultra** để dùng operator. Mặc định **Theo môi trường** lần lượt khớp bốn mức đồ họa chung. Ánh sáng và bóng động vẫn theo môi trường. Tùy chọn áp dụng cho hình người. Bia cầu giữ nguyên.
 
-### Tự kiểm tra
+Riêng phần thân Sentinel có 1.864 tam giác, so với 10.812 của operator và 1.300 của bot1. Các số này chưa gồm tay, chân hoặc vũ khí. Chưa đo FPS đối chứng trên máy người chơi.
 
-Chạy từ thư mục game với Godot 4.8 hoặc dùng launcher của gói Windows.
+Khi **Duel → Nhận sát thương** bật, Shift hủy ngắm ngay. Di chuyển nhanh tạo lắc và độ tản thực trên tia đạn. Bot chạy hạ súng, mất lợi thế zoom, vẫn có thể bắn từ hông. Khi tắt sát thương, game giữ hỗ trợ hướng và cách ngắm cũ. Các bài đo độ nhạy và Tracking không dùng luật chạy mới.
+
+Bot chỉ lấy vị trí chính xác khi nhìn thấy. Sau khi mất dấu, bot nhớ điểm cuối và chuyển sang tìm kiếm. Tầm nghe danh định theo mét là 6 khi đi, 22 khi chạy, 52 khi bắn, lần lượt 12, 10 và 13 cho ba nhịp nạp. Vật cản giảm tầm nghe còn 55%. Bot nhận một khu vực ước lượng và vẫn phải có tầm nhìn trước khi bắn. Tắt âm lượng máy không vô hiệu hóa thính giác AI. Khi bật sát thương, HUD ẩn hướng, khoảng cách, máu và băng đạn của địch khuất tầm nhìn.
+
+Phân nhiệm luôn hoạt động. 1v1 tăng thời gian giữ góc và đổi vị trí. Khi có đồng đội, bot chia cánh, giảm ưu tiên chỗ nấp và đường kết thúc trùng nhau. `tactics.gd` nhận ID từ hai danh sách để có thể gắn bộ quản lý đội sau này. Hiện vẫn chỉ có một người chơi cục bộ. Chưa có kết nối mạng, máy chủ hay đồng bộ trạng thái NvN.
+
+## Tạo và sử dụng map
+
+1. Mở **Chơi → Tạo & quản lý map**. Nhấn **Mẫu mới** để bắt đầu từ Cảng Lam hoặc **Nhập JSON** để chọn tệp. Có thể dán thẳng JSON vào ô mã. Đưa phần prompt trong [MAP_PROMPT.md](MAP_PROMPT.md) cho AI khác để sinh bố cục.
+2. Nhấn **Kiểm tra**. Sửa lỗi được báo. **Lưu bản mới** giữ phiên bản cũ và chọn bản vừa lưu. **Chọn cho Duel** tự lưu nếu cần, quay lại màn Chơi để xem trước. Nhấn **Bắt đầu**.
+3. Chọn map từ danh sách bên trái để dùng lại hoặc chỉnh sửa. **Xuất JSON** ghi ra tệp. **Gỡ khỏi danh sách** giữ bản sao trên đĩa. Chọn một trong 5 sân gốc để thoát chế độ map tùy chỉnh.
+4. Bản sao nằm trong `maps/`, danh sách và lựa chọn nằm trong `profile.cfg`. Sao lưu cả hai. Không đăng hồ sơ, map riêng hoặc nhạc cá nhân lên GitHub.
+
+Schema v1 dành cho Duel 360° trên sàn phẳng với hộp thẳng trục. Map chỉ chứa dữ liệu. Kích thước sân, số cửa và số vật cản thay đổi theo JSON. Một bot mỗi cửa, tối đa 5 bot cùng lúc. Trình nạp kiểm tra ngân sách hình học, kích thước 2 MiB và lưới 400.000 ô. Vật cản nên có khoảng trống đi lại ít nhất 2,5 m. Điểm nấp là gợi ý, cần bố trí vật chắn thật. Bóng và hạt phụ thuộc thiết lập hiển thị.
+
+## Kiểm thử
+
+Chạy một trong hai lệnh từ thư mục game.
 
 ```powershell
-godot --headless --path . --log-file verify.log --quit-after 70 -- --test
 .\AimForge.exe --test
+godot --headless --path . --log-file verify.log --quit-after 75 -- --test
 ```
 
-Kiểm tra `verify.log` hoặc `forge.log` tương ứng. Cần có cả `PREVIEW09_SQUAD_SPRINT_MOVING_FIRE_HANDOVER_MEDIA_OK` và `AIMFORGE_TEST_OK`, đồng thời không có ERROR, kể cả lỗi assert.
+Mở `forge.log` hoặc `verify.log`. Cần đủ `CUSTOM_NAV_AND_PERCEPTION_OK`, `TEN_ADS_MOVEMENT_MAP_IO_ROLES_OK`, `AIMFORGE_TEST_OK` và không có ERROR hoặc assertion. Đã kiểm tra đọc và xuất JSON, tải lại danh sách, loại map bị chắn, một cửa quay ngang, nghe qua tường, khóa ADS, phân vai và hồi quy 0.9. Mô phỏng thêm 24 tổ hợp trên 5 sân cũ và Cảng Lam, 4 mức khó, có tiếng súng thử định kỳ. Tất cả đều có giao tranh.
 
-Đã chạy bộ kiểm tra Godot, kiểm tra bằng ảnh render V12 và bot Ultra. Mô phỏng bổ sung 20 tổ hợp bản đồ × độ khó với 5 bot, miễn sát thương, ghi nhận cả 5 loại súng và 886/1.492 phát khi di chuyển. Đã phát tệp WAV 37.044.044 byte qua máy chủ thử nội bộ, đổi sang MP3 và quay lại. HTTP điều khiển nội bộ trả 200. Đã mô phỏng thao tác trình duyệt, chặn tự phát, lỗi và mốc 7.200 giây.
-
-## Giới hạn cần lưu ý
-
-- Mỗi phía có 5 cửa. Giới hạn 5 bot để mỗi bot có một cửa riêng. Bot dùng AI theo luật, có thể chọn đường giao nhau. Khi chơi nhiều bot, hạ một địch chỉ hồi sinh địch đó. Nếu người chơi bị hạ, các bên cùng hồi sinh, giữ điểm và tiến độ tăng dần đến hết giờ.
-- Ác mộng dùng 72% Bot ms, tối thiểu 80 ms. Ba mức cũ giữ Bot ms đã nhập. Cùng một loại súng có chung thông số đạn, thời gian nạp và nhịp bắn.
-- Tệp âm thanh trực tiếp tối đa 256 MiB, cần đủ đĩa và RAM. Tải xong mới phát. YouTube phát trực tuyến tối đa 120 phút đầu qua trình duyệt ở stereo. Tệp nhạc trong game hỗ trợ loa 3D. Video có thể chặn nhúng, cần đăng nhập hoặc yêu cầu bấm Phát. Máy kiểm thử không phân giải được tên miền YouTube nên chưa nghe trực tiếp link mẫu hoặc chạy thử đủ hai giờ.
-- Cần người chơi kiểm tra độ tự nhiên của dáng đi, hướng nghe trên tai nghe và FPS trên máy đích. Số liệu mô phỏng không phải phép đo FPS.
+Kiểm tra thủ công với tai nghe và chuột thật. Thử đi, chạy, nạp đạn sau tường rồi ló ra. Chuyển giữa 1 và 5 bot khi bật và tắt sát thương. So sánh Sentinel và Ultra ở cùng độ phân giải. Xác nhận map vừa lưu vẫn có sau khi đóng mở lại game.

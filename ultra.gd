@@ -33,6 +33,10 @@ func configure():
 	var env=g.cam.environment
 	env.fog_enabled=active
 	if not active:
+		if g.enemy_tier()>=2:
+			area=g.current_map
+			unit=mat(3)
+			unit.set_shader_parameter("quarry",g.grain_map)
 		sun.rotation_degrees=Vector3(-52,-28,0)
 		sun.light_color=Color.WHITE
 		sun.light_energy=1.15

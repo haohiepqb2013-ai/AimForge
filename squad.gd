@@ -3,6 +3,8 @@ extends RefCounted
 const MAX_UNITS=5
 var g
 var units=[]
+var director=preload("res://tactics.gd").new()
+var cap=MAX_UNITS
 var quota=0
 var progress=0
 var growing=false
@@ -13,20 +15,33 @@ var linger=0.
 
 func _init(game):
 	g=game
-	quota=clampi(int(g.opt("Bots")),1,MAX_UNITS)
+	if g.custom:cap=mini(MAX_UNITS,g.custom.gates.size())
+	quota=clampi(int(g.opt("Bots")),1,cap)
 	growing=bool(g.opt("Waves"))
 	g.panel(19,128,306,33,Color(.025,.05,.09,.84)).z_index=2
 	badge=g.label("",31,133,16,g.accent)
 	badge.z_index=3
 
+func coordinate():
+	var ids=[]
+	for unit in units:
+		if unit.phase!=unit.Phase.DOWN:ids.append(unit.slot)
+	director.assign(ids,director.opponents)
+
+func noise(kind,origin):
+	if not g.fair() or not g.playing or g.elapsed<0:return
+	for c in units:
+		if director.hear(c,kind,origin) and kind=="shot":c.evade()
+
 func begin():
+	director.assign(range(quota),[0])
 	units.append(g.course)
 	g.course.enter()
 	while units.size()<quota:add_unit()
 	focus(units[0])
 
 func gate(c,bank):
-	var free=[bank,bank+1,bank+2,bank+3,bank+4]
+	var free=range(c.doors.size()) if g.custom else [bank,bank+1,bank+2,bank+3,bank+4]
 	for other in units:
 		if other!=c:free.erase(other.door)
 	if free.size()>1:free.erase(c.previous_gate)
@@ -56,7 +71,7 @@ func down(c,human):
 		focus(c)
 		return
 	progress+=1
-	if growing and progress>=quota and quota<MAX_UNITS:
+	if growing and progress>=quota and quota<cap:
 		progress=0
 		quota+=1
 
@@ -64,7 +79,7 @@ func pick(firing=false):
 	var chosen=null
 	var best=INF
 	var origin=g.cam.position
-	var dir=-g.cam.global_basis.z
+	var dir=g.fire_dir if firing else -g.cam.global_basis.z
 	for c in units:
 		if c.phase==c.Phase.DOWN:continue
 		var d=c.actor.position-origin
@@ -81,6 +96,7 @@ func pick(firing=false):
 
 func trigger():
 	if units[0].fight.player.hp<=0:return
+	g.fire_dir=g.shot_direction()
 	var c=pick(true)
 	if not c:return
 	focus(c)
@@ -90,8 +106,10 @@ func trigger():
 	if c.fight.player.hp<=0:return
 	selected=c
 	linger=.55
-	for other in units:
-		if other.phase!=other.Phase.DOWN:other.evade()
+	if g.fair():noise("shot",g.cam.position)
+	else:
+		for other in units:
+			if other.phase!=other.Phase.DOWN:other.evade()
 
 func tick(dt):
 	var lead=units[0].fight
@@ -109,6 +127,7 @@ func tick(dt):
 	lead.player_tick(dt)
 	linger=maxf(0.,linger-dt)
 	while units.size()<quota:add_unit()
+	coordinate()
 	var target=pick()
 	if target:focus(target)
 	var living=0
@@ -119,7 +138,7 @@ func tick(dt):
 			break
 		if c.phase!=c.Phase.DOWN:living+=1
 	badge.text="Địch   %d / %d"%[living,quota]
-	if growing:badge.text+=("    •    Đợt sau   %d / %d"%[progress,quota]) if quota<MAX_UNITS else "    •    Tối đa"
+	if growing:badge.text+=("    •    Đợt sau   %d / %d"%[progress,quota]) if quota<cap else "    •    Tối đa"
 
 func total(key):
 	var n=0
