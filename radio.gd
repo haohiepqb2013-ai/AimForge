@@ -114,12 +114,16 @@ func play(n,gain=.78,location=null):
 		snd=spatial[pos_channel]
 		pos_channel=(pos_channel+1)%spatial.size()
 		snd.position=location
+		snd.max_distance=0.
+		if g.fair() and g.course and n.begins_with("shot"):
+			snd.max_distance=52.*(.55 if g.course.blocked(location,g.cam.position) else 1.)
 	snd.stream=effects[n]
 	snd.volume_db=linear_to_db(v*gain*.75)
 	snd.pitch_scale=rng.randf_range(.958,1.043)
 	snd.play()
 # Short cues travel with their source, with separate channels for overlapping stages.
 func foley(owner,n,gain):
+	if owner==g.cam and g.combat() and g.squad:g.squad.noise(n,g.cam.position)
 	var volume=g.opt("Volume")
 	if volume<=0. or not is_instance_valid(owner):return
 	var step=n in ["step","sprint"]
@@ -134,6 +138,10 @@ func foley(owner,n,gain):
 		snd.max_db=0.
 		snd.panning_strength=1.12 if owner!=g.cam else .3
 		snd.attenuation_filter_cutoff_hz=10500.
+	if owner!=g.cam and g.fair():
+		snd.max_distance=preload("res://tactics.gd").RADIUS.get(n,16.)
+		if g.course.blocked(owner.position,g.cam.position):snd.max_distance*=.55
+	else:snd.max_distance=0.
 	if not step:duck=.17
 	snd.stream=effects[n]
 	snd.volume_db=linear_to_db(volume*gain*.75)
@@ -147,6 +155,9 @@ func fixture():
 	last_walk=g.base_pos
 	distance=0.
 	speaker.position=Vector3(-20.4,4.45,-12.1) if g.free_zone() else Vector3(-12.,4.7,-4.2)
+	if g.custom:
+		var pos=g.custom.doc.speaker
+		speaker.position=Vector3(pos[0],pos[1],pos[2])
 	if not speaker_on or g.mode==3:return
 	var cabinet=Node3D.new()
 	g.arena.add_child(cabinet)
@@ -197,7 +208,7 @@ func _process(dt):
 	if active and g.mode!=3:
 		var d=g.base_pos.distance_to(last_walk)
 		if d<1. and g.jump_y<=.01:distance+=d
-		var fast=g.move_speed>3.5 and g.crouch<.2
+		var fast=g.sprinting if g.fair() else g.move_speed>3.5 and g.crouch<.2
 		var spacing=1.27 if fast else .92
 		if distance>=spacing and step_cd<=0.:
 			distance-=spacing

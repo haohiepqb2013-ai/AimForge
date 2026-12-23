@@ -6,6 +6,11 @@ const HANDOVER=1.13
 const LABELS=["Đầu","Thân","Tay phải","Tay trái","Chân phải","Chân trái"]
 const REGEN=45
 const SPEED=5.6
+static func run_sway(phase):
+	return Vector2(.022*sin(phase),.015*sin(phase*2.+.32))
+static func run_error(phase):
+	return run_sway(phase)+Vector2(randfn(0.,.012),randfn(0.,.012))
+
 class Fighter:
 	var hp=100
 	var meds=3
@@ -146,7 +151,7 @@ func mirror_weapon(c):
 	c.rifle.add_child(gun_holder)
 	gun_holder.rotation.y=PI
 	gun_holder.scale=Vector3.ONE*.9
-	var prefix="u" if g.ultra.active else ""
+	var prefix="u" if g.enemy_tier()==3 else ""
 	for part in ["body","cycle","mag"]:
 		g.art(gun_holder,prefix+part+str(active_id))
 	g.art(gun_holder,"lens"+str(g.optic(active_id)))
@@ -157,14 +162,12 @@ func reset_player():
 	player=Fighter.new()
 	g.actions.clear()
 	g.locked.clear()
-	g.cam.rotation=Vector3.ZERO
-	g.base_pos=Vector3(0,0,2)
+	g.spawn_player()
 	g.move_speed=0.
 	g.jump_y=0
 	g.vy=0
 	g.crouch=0
 	g.lean=Vector2.ZERO
-	g.cam.position=Vector3(0,1.65,2)
 	g.gear.ammo=g.gear.CAP.duplicate()
 	g.gear.loading=0.
 	g.gear.changing=0.
@@ -176,7 +179,6 @@ func reset_wave(c):
 		if g.squad.single():reset_player()
 		enemy=Fighter.new()
 		last_loss=false
-		c.known=g.cam.position
 		bot_ammo=g.gear.CAP.duplicate()
 		bot_reload=0.
 		bot_lockout=0.
@@ -229,6 +231,12 @@ func retreat(c):
 			if not c.blocked(c.known,c.eye(point)):continue
 			best=cost
 			dest=point
+	if g.custom:
+		for spot in g.custom.cover:
+			var cost=home.distance_to(spot)*.74
+			if cost<best and c.blocked(c.known,c.eye(spot)):
+				best=cost
+				dest=spot
 	c.plan(dest)
 	recovering=true
 	recover_time=0.
@@ -446,6 +454,11 @@ func render(c):
 		if j==0 and not g.opt("Damage"):
 			title="BẠN    •    Miễn sát thương"
 			note="Bot bắn trúng   %d lần"%g.late
+		if j==1 and g.fair() and not c.visible_to_player():
+			title="ĐỐI THỦ   /   Khuất tầm nhìn"
+			note="Lắng nghe tiếng động"
+			hp_panels[j].visible=false
+		else:hp_panels[j].visible=true
 		life_text[j].text=title
 		small[j].text=note
 		hp_panels[j].size.x=2.88*who.hp

@@ -1,16 +1,29 @@
-AIM FORGE 0.9   •   Windows x64   •   Godot 4.8   •   Chơi ngoại tuyến
+AIM FORGE 0.10   •   Windows x64   •   Godot 4.8   •   Chơi ngoại tuyến
 
 CÁCH CÀI
 Chọn một gói duy nhất. Thoát game trước khi giải nén.
-• Đang dùng 0.8 — Giải nén AimForge-0.9-Patch.zip ngay cạnh AimForge.exe.
-  Chép đè đúng các tệp trùng tên trong art và sound. Giữ những tệp khác cùng engine và profile.cfg.
-  Kiểm tra squad.gd, youtube.gd và radio.gd nằm cạnh main.gd.
-• Cài mới — Giải nén toàn bộ AimForge-0.9-Win64.zip vào thư mục có quyền ghi.
+• Đang dùng 0.9 — Giải nén AimForge-0.10-Patch.zip ngay cạnh AimForge.exe.
+  Gộp thư mục art, thêm examples và chép đè tệp trùng tên. Giữ nguyên engine, sound và profile.cfg.
+  Kiểm tra tactics.gd, map_data.gd và map_library.gd nằm cạnh main.gd.
+• Cài mới — Giải nén toàn bộ AimForge-0.10-Win64.zip vào thư mục có quyền ghi.
   Mở AimForge.exe. Muốn chuyển hồ sơ cũ, đóng cả hai bản, chép profile.cfg sang thư mục mới.
-Bản đúng hiện V0.9 ở đầu màn Chơi. Không chạy trực tiếp trong trình xem ZIP.
+Bản đúng hiện V0.10 ở đầu màn Chơi. Không chạy trực tiếp trong trình xem ZIP.
 Khi chia sẻ, gửi gói Win64 gốc để tránh kèm hồ sơ cá nhân. Người nhận không cần cài Godot hay Blender.
 
-MỚI TRONG 0.9
+MỚI TRONG 0.10
+• Cài đặt → Hiển thị → Đồ họa kẻ địch. Thấp dùng mẫu cũ. Vừa dùng Sentinel gọn nhẹ.
+  Cao thêm vật liệu cho Sentinel. Ultra dùng giáp chi tiết. Theo môi trường tự khớp mức đồ họa chung.
+• Trong Duel bật Nhận sát thương, giữ Shift sẽ thoát ngắm ngay. Thả Shift để ngắm lại.
+  Khi chạy, cả người chơi và bot đều bắn kém ổn định. Đi bộ để giữ tâm tốt hơn.
+• Khi bật sát thương, HUD ẩn hướng và khoảng cách của địch khuất tầm nhìn. Bot chỉ xác định vị trí
+  chính xác khi nhìn thấy bạn. Tiếng chạy, bước đi gần, nạp đạn và bắn súng gợi ý khu vực tìm kiếm.
+  Chiến thuật 1v1 và chia cánh khi nhiều bot vẫn hoạt động khi tắt nhận sát thương.
+• Chơi → Tạo & quản lý map. Dùng Mẫu mới, Nhập JSON hoặc dán trực tiếp. Kiểm tra rồi Chọn cho Duel.
+  Lưu bản mới tạo một bản riêng. Gỡ khỏi danh sách giữ nguyên tệp. Xuất JSON để gửi cho bạn bè.
+  Map tùy chỉnh dành cho Duel 360°. Bấm một bối cảnh có sẵn để trở về map gốc.
+  Xem MAP_PROMPT.md và examples/harbor.json. Sao lưu cả profile.cfg, maps và music khi chuyển máy.
+
+DUEL
 • Chơi → Cài đặt → Duel. Chọn 1–5 bot. Tắt Tăng dần để duy trì quân số đã chọn.
   Nếu bật, mỗi lần hạ đủ số địch hiện tại sẽ tăng một bot, đếm lại từ đầu, tối đa 5.
 • Giữ Shift khi dùng WASD để chạy. Đổi phím ở Điều khiển. Tiếng bước chân và thay đạn có hướng.
@@ -103,7 +116,7 @@ Quy đổi cm/360° tại cùng DPI áp dụng cho thao tác xoay ngang khi chư
 
 ĐẤU PHẢN XẠ
 Chơi → Duel. Chọn Trường bắn để giữ vạch chắn hoặc Đấu súng 360° để di chuyển khắp sân.
-Mỗi sân Duel có 20 chỗ nấp và 5 cửa mỗi đầu. Bot chọn đường theo A*, ghi nhớ vị trí cuối cùng đã thấy,
+Mỗi sân Duel có sẵn có 20 chỗ nấp và 5 cửa mỗi đầu. Bot chọn đường theo A*, ghi nhớ vị trí cuối cùng đã thấy,
 nghiêng trái hoặc phải, chờ ở góc và thay đổi cự ly. AI theo luật chạy ngay trên máy, không cần dịch vụ mạng.
 Cài đặt → Bài tập → AI đối thủ thay đổi độ lệch và nhịp cập nhật điểm ngắm. Dễ, Cân bằng, Khó hoặc Ác mộng.
 Bot ms từ 100 đến 2000 quyết định thời gian phản ứng sau khi bot kê súng và có đường ngắm.
@@ -112,7 +125,7 @@ Mỗi phát được kiểm tra theo đường đạn và vật chắn. Thời g
 Thời gian phản xạ tính từ khi nhìn thấy mục tiêu đến phát trúng. Trượt vẫn tính vào số phát để đo độ chính xác.
 Lịch sử cũ giữ nguyên. Xuất CSV để xem bot_shots, late (số phát bot bắn trúng), reaction_samples, best_lock_seconds,
 horizontal_fov, game, dpi, bot_ms và reaction_rule. Các lượt Duel cũ mang nhãn legacy hoặc hit_only.
-Phiên 0.9 dùng health hoặc invulnerable. Có thêm player_rounds, bot_rounds, dealt và received.
+Phiên 0.10 dùng health hoặc invulnerable. Có thêm player_rounds, bot_rounds, dealt và received.
 
 LASER VÀ VŨ KHÍ
 Tracking tự trang bị laser. Giữ nút bắn và bám đầu bot hoặc bia cầu. Tia xanh và LOCK báo bám đúng.

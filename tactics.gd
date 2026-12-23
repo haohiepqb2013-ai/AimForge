@@ -1,0 +1,73 @@
+extends RefCounted
+# The director receives IDs, not opponent transforms. A future roster can supply
+# human IDs here. Only a unit's own sight/hearing updates its local contact.
+const RADIUS={"sprint":22.,"step":6.,"shot":52.,"out":12.,"seat":10.,"rack":13.}
+var opponents=[0]
+var orders={}
+var roster=[]
+
+func assign(allies,targets):
+	if allies==roster and targets==opponents:return
+	roster=allies.duplicate()
+	opponents=targets.duplicate()
+	orders.clear()
+	if targets.is_empty():return
+	for i in allies.size():
+		var pair=allies.size()==1 and targets.size()==1
+		var lane=0.
+		if not pair:
+			lane=(-1. if i%2==0 else 1.)*(1. if i<2 else .52)
+			if i==allies.size()-1 and i%2==0 and i>0:lane=0.
+		orders[allies[i]]={"opponent":targets[i%targets.size()],"duel":pair,"lane":lane}
+
+func order(id):
+	return orders.get(id,{"opponent":-1,"duel":true,"lane":0.})
+
+func cost(c,point):
+	var task=order(c.slot)
+	if task.duel:return 0.
+	var relative=point-c.pos2(c.known)
+	var side=relative.dot(c.axis)
+	var penalty=absf(side-task.lane*6.)*.68
+	for other in c.g.squad.units:
+		if other==c or other.phase==c.Phase.DOWN:continue
+		var pos=other.route[-1] if not other.route.is_empty() else other.anchor()
+		penalty+=maxf(0.,3.6-pos.distance_to(point))*3.
+	return penalty
+
+func hear(c,kind,source):
+	if c.phase==c.Phase.DOWN or not RADIUS.has(kind):return false
+	var range_m=RADIUS[kind]
+	if c.actor.position.distance_to(source)>range_m:return false
+	if c.blocked(c.actor.position,source):range_m*=.55
+	var distance=c.actor.position.distance_to(source)
+	if distance>range_m:return false
+	if not c.can_see():
+		# Do not advance the sight timer or acquire a shot from a noise.
+		var radius=.85+distance*.075
+		var approx=c.pos2(source)+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(.55*radius,radius)
+		c.known=c.eye(approx)
+		c.memory=3.2 if kind=="shot" else 2.1
+		c.tracking=false
+		c.search_age=0.
+		c.aim_set=false
+		c.locked_at=-1
+		if c.phase==c.Phase.HIDE:c.limit=minf(c.limit,c.age+.18)
+		if c.phase in [c.Phase.CLOSE,c.Phase.STRAFE] and not c.fight.recovering and c.repath<=0.:
+			c.close_in()
+	return true
+
+func patrol(c):
+	var points=[]
+	if c.g.custom:points=c.g.custom.cover
+	var center=Vector2(c.nav.region.get_center())*.5
+	var radius=Vector2(c.nav.region.size)*.38
+	var lane=order(c.slot).lane
+	var point=center+Vector2(radius.x*lane*.65,0)
+	if c.search_age>0. or c.wave>1:
+		if not points.is_empty() and randf()<.55:
+			point=points.pick_random()
+		else:
+			point=center+radius*Vector2(clampf(.48*lane+randf_range(-.72,.72),-1.,1.),randf_range(-.95,1.))
+	if not c.g.free_zone():point.y=minf(point.y,-1.5)
+	return c.eye(Vector2(c.snap(point))*.5)
