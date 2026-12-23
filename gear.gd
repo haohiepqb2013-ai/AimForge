@@ -1,0 +1,319 @@
+extends RefCounted
+# Round-local magazines, animated swap/reload, and the continuous tracking emitter.
+const CAP=[15,32,30,12,5]
+const SECS=[1.14,1.42,1.56,1.75,2.08]
+const CHANGE=[.31,.36,.42,.46,.53]
+const GRIP=[.066,.334,.408,.45,.48]
+var g
+var ammo=[]
+var mag
+var empty
+var support
+var target=-1
+var swapped=false
+var changing=0.0
+var duration=0.0
+var loading=0.0
+var pop=[]
+var items=[]
+var menu=false
+var status
+var bar
+var tipline
+var title
+var rays=[]
+var dot
+var lock=false
+var streak=0.0
+var best=0.0
+var training=false
+
+func _init(game):
+	g=game
+func enabled():
+	return g.mode in [0,2,4]
+func pulse():
+	return g.mode==1 or (g.mode==3 and g.lab.is_tracking())
+func busy():
+	return loading>0 or changing>0
+func fresh():
+	ammo=CAP.duplicate()
+	menu=false
+	pop.clear()
+	items.clear()
+	loading=0
+	changing=0
+	duration=0
+	target=-1
+	streak=0
+	best=0
+	lock=false
+	training=g.mode==3
+	rays.clear()
+	if training or g.mode==1:
+		for j in 2:
+			var ray=g.mesh(g.arena,Vector3.ZERO,Vector3.ONE,Color.WHITE,false,true)
+			ray.visible=false
+			ray.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if j==0:
+				var mat=ray.mesh.material
+				mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+				mat.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+			rays.append(ray)
+		dot=g.mesh(g.arena,Vector3.ZERO,Vector3.ONE,Color.WHITE,true,true)
+		dot.visible=false
+	equip(2 if pulse() else (0 if training else int(g.opt("Weapon"))))
+func equip(id):
+	g.wipe(g.weapon)
+	g.active_weapon=id
+	g.last_scope=0 if training else (int(g.opt("Laser scope")) if pulse() else g.optic(id))
+	var n=str(id)
+	var premium=g.ultra.active
+	var prefix="u" if premium else ""
+	var fabric=g.weapon_mat
+	if premium:
+		fabric=g.weapon_mat.duplicate()
+		fabric.set_shader_parameter("fabric",true)
+	g.rig=g.art(g.weapon,"pulse" if pulse() else prefix+"body"+n,g.weapon_mat)
+	if premium and not pulse():g.art(g.weapon,"kit"+n,g.weapon_mat)
+	g.moving_part=g.art(g.weapon,prefix+"cycle"+n,g.weapon_mat)
+	g.moving_part.visible=not pulse()
+	g.hands=g.art(g.weapon,prefix+"grip"+n,fabric)
+	support=g.art(g.weapon,prefix+"support"+n,fabric)
+	mag=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
+	mag.visible=not pulse()
+	empty=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
+	empty.visible=false
+	g.art(g.weapon,"lens"+str(g.last_scope),g.weapon_mat)
+	g.ultra.glass(g.last_scope)
+	g.burst=g.art(g.weapon,"flash")
+	g.burst.position.z=-g.MUZZLES[id]
+	g.burst.visible=false
+	g.fx_age=1.0
+	g.fire_light=0
+	g.weapon_mat.set_shader_parameter("flash_strength",0.)
+	g.ads=0.
+	g.zoomed=false
+	g.cam.fov=g.hip_fov()
+	if is_instance_valid(g.reticle):
+		g.reticle.queue_redraw()
+func hud():
+	g.panel(18,641,485,61,Color(.021,.043,.073,.89))
+	title=g.label("",34,649,16,g.INK)
+	tipline=g.label("",34,674,14,g.DIM)
+	g.panel(18,700,485,3,Color("263449"))
+	bar=g.panel(18,700,1,3,g.accent)
+	if enabled():
+		pop.append(g.panel(828,191,398,347,Color("09131efa")))
+		pop.append(g.panel(828,191,4,347,g.accent))
+		pop.append(g.label("ĐỔI SÚNG",852,207,18,g.accent))
+		pop.append(g.label("Lượt tập vẫn tiếp tục",1036,209,14,g.DIM))
+		for i in 5:
+			var b=g.btn("",851,244+49*i,353,choose.bind(i),false,43)
+			b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+			items.append(b)
+			pop.append(b)
+		pop.append(g.label("Phím 1–5 hoặc chọn bằng chuột     •     Esc đóng",852,499,14,g.DIM))
+		for n in pop:
+			n.visible=false
+			n.z_index=12
+	refresh()
+func refresh():
+	var id=g.active_weapon
+	var frac=1.0
+	var info=""
+	var note=""
+	if pulse():
+		info=("LASER     /     LOCK" if lock else "LASER     /     TÌM MỤC TIÊU")+"     •     %.1f s liên tục"%streak
+		note="Giữ nút bắn và bám tâm     •     Kỷ lục lượt này   %.1f s"%best
+		frac=clampf(streak/3.,0.,1.)
+	elif training:
+		info="FLICK     /     Bắn từng bia"
+		note="Không giới hạn đạn     •     Esc tạm dừng"
+	else:
+		info="%s     %02d / %02d    •    %s×"%[g.GUNS[id],ammo[id],CAP[id],str(g.ZOOMS[g.last_scope])]
+		note="Lăn chuột đổi súng     •     %s chọn súng     •     %s nạp đạn"%[g.key_label(g.key(11)),g.key_label(g.key(12))]
+		frac=float(ammo[id])/CAP[id]
+		if loading>0:
+			info+="      Nạp đạn  %.1f s"%loading
+			frac=1.-loading/SECS[id]
+		elif changing>0:
+			info="Đang đổi    /    "+g.GUNS[target]
+			frac=1.-changing/duration
+		elif ammo[id]<=0:
+			info+="    Hết đạn"
+	if title.text!=info: title.text=info
+	if tipline.text!=note: tipline.text=note
+	title.modulate=g.accent if lock else Color.WHITE
+	bar.size.x=485.*frac
+func show_menu(open):
+	if not enabled():return
+	menu=open
+	g.actions.clear()
+	for n in pop:n.visible=menu
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if menu else Input.MOUSE_MODE_CAPTURED
+	if menu:
+		for j in 5:
+			items[j].text="   %d     %-20s     %02d / %02d"%[j+1,g.GUNS[j],ammo[j],CAP[j]]
+			items[j].modulate=g.accent if j==g.active_weapon else Color.WHITE
+func choose(id):
+	if menu:show_menu(false)
+	if not enabled() or (id==g.active_weapon and changing<=0):return
+	loading=0.0
+	if changing>0 and not swapped:
+		target=id
+		return
+	duration=CHANGE[id]
+	changing=duration
+	swapped=false
+	target=id
+func reload_mag():
+	if not enabled() or busy() or ammo[g.active_weapon]>=CAP[g.active_weapon] or g.elapsed<0:return
+	loading=SECS[g.active_weapon]
+	g.locked[10]=false
+func handle(e,code):
+	if not enabled():return false
+	if e is InputEventMouseButton and e.pressed and e.button_index in [4,5]:
+		var id=target if changing>0 else g.active_weapon
+		choose(posmod(id+(1 if e.button_index==5 else -1),5))
+		return true
+	if code==g.key(11):
+		if e.pressed:
+			show_menu(not menu)
+			g.get_viewport().set_input_as_handled()
+		return true
+	if menu:
+		if e is InputEventKey and e.pressed:
+			if code==KEY_ESCAPE:show_menu(false)
+			elif code>=KEY_1 and code<=KEY_5:choose(code-KEY_1)
+		return true
+	if code==g.key(12):
+		if e.pressed:reload_mag()
+		return true
+	return false
+func consume():
+	if not enabled():return true
+	if busy() or menu:return false
+	if ammo[g.active_weapon]<=0:
+		if g.opt("Auto reload"):reload_mag()
+		return false
+	ammo[g.active_weapon]-=1
+	return true
+func step(dt):
+	if not enabled():return
+	if changing>0:
+		changing=maxf(0.,changing-dt)
+		if not swapped and changing<=duration*.51:
+			swapped=true
+			equip(target)
+		if changing==0:target=-1
+	elif loading>0:
+		loading=maxf(0.,loading-dt)
+		if loading==0:ammo[g.active_weapon]=CAP[g.active_weapon]
+	elif ammo[g.active_weapon]<=0 and g.cooldown<=0 and g.opt("Auto reload"):
+		reload_mag()
+func animate():
+	if pulse():
+		g.burst.visible=false
+		return
+	var id=g.active_weapon
+	support.position=g.hands.position
+	support.rotation=Vector3.ZERO
+	mag.position=Vector3.ZERO
+	mag.rotation=Vector3.ZERO
+	mag.visible=true
+	empty.visible=false
+	if changing>0:
+		var a=sin(PI*changing/duration)
+		g.weapon.position+=Vector3(.012,-.104,.034)*a
+		g.weapon.rotation+=Vector3(-.62,.21,-.28)*a
+	elif loading>0:
+		var f=clampf(1.-loading/SECS[id],0.,1.)
+		var pistol=id==0
+		var lift=smoothstep(.008,.20,f)*(1.-smoothstep(.78,.995,f))
+		var reach=smoothstep(.04,.215,f)
+		var pull=smoothstep(.186,.362,f)
+		var change=smoothstep(.39,.515,f)
+		var align=smoothstep(.498,.652,f)
+		var seat=smoothstep(.63,.724,f)
+		var slap=sin(PI*clampf((f-.683)/.076,0.,1.))
+		var rack=smoothstep(.764,.839,f)*(1.-smoothstep(.84,.891,f))
+		var release=smoothstep(.862,.984,f)
+		var sweep=[.43,.69,.76,.61,.54][id]
+		var yaw=[.24,.315,.33,.27,.224][id]
+		var tilt=Vector3(.22 if pistol else .30,yaw,-sweep)*lift
+		tilt+=Vector3(.044*slap-.055*rack,-.056*pull*(1.-change),.077*align*(1.-release))
+		g.weapon.rotation+=tilt
+		g.weapon.position+=Vector3(-.02 if pistol else -.026,.009,-.006)*lift+Vector3(.0006,.0019,.004)*slap
+		g.weapon.position.z+=.005*rack
+		var stock=Vector3(-.045,-.101,-.017) if pistol else Vector3(-.042,-.17,-.205)
+		var palm=Vector3(-.051,-.094,-.066) if pistol else Vector3(-.058,-.045,-GRIP[id])
+		var path=Vector3(-.027,-.234,.064 if pistol else -.043)*pull
+		var spent_t=maxf(0.,f-.308)*SECS[id]
+		empty.visible=f>=.183 and f<.57
+		empty.position=path+Vector3(-.33*spent_t,-2.74*spent_t*spent_t,.21*spent_t)
+		empty.rotation=Vector3(pull*.115+spent_t*1.8,-.24*pull,-.105*pull-spent_t*2.2)
+		mag.visible=f<.183 or f>.397
+		var draw=Vector3(-.186,-.516,-.027).lerp(Vector3(-.012,-.191,.041 if pistol else -.037),align)
+		if f>=.183 and f<.397:
+			mag.position=path
+		elif f>=.397:
+			mag.position=draw*(1.-seat)+Vector3.UP*.004*slap
+			mag.rotation=Vector3(.17,-.29,-.23)*(1.-align)
+		var hold=stock+path
+		hold=hold.lerp(stock+draw*(1.-seat),change)
+		var wrist=palm.lerp(hold,reach)
+		var bolt=Vector3(-.056,.006,-.088) if pistol else Vector3(-.094,.016,-.101)
+		var grab=smoothstep(.722,.8,f)
+		wrist=wrist.lerp(bolt+Vector3(.0,.008,.068*rack),grab)
+		wrist=wrist.lerp(palm,release)
+		var spin=Vector3(.11*pull*(1.-align),.1*reach,-.39*reach+.44*grab)*(1.-release)
+		support.rotation=spin
+		support.position=wrist-support.basis*palm
+		g.moving_part.position.z+=rack*(.066 if pistol else .082)
+func trace(dt):
+	var down=g.held(9)
+	var hit=down and g.on_target()
+	if hit!=lock:
+		lock=hit
+		g.reticle.queue_redraw()
+	if lock:
+		streak+=dt
+		best=maxf(best,streak)
+		g.tracked+=dt
+	else:
+		streak=0
+	for ray in rays:ray.visible=down
+	dot.visible=down
+	if not down:return
+	var forward=-g.cam.global_basis.z
+	var eye=g.cam.global_position
+	var start=g.weapon.to_global(Vector3(0,0,-.756))
+	if not g.weapon.visible or g.ads>.75:
+		start=g.cam.to_global(Vector3(.007,-.018,-.113))
+	var distance=42.
+	if lock:
+		var rel=g.bot.global_position-eye
+		var z=forward.dot(rel)
+		var rad=.24*g.bot.scale.x
+		distance=z-sqrt(max(0.,rad*rad-(rel-forward*z).length_squared()))-.012
+	else:
+		for axis in 3:
+			var d=forward[axis]
+			if abs(d)<.0001:continue
+			var boundary=Vector3(21.6,11.,11.) if d>0 else Vector3(-21.6,.02,-44.6)
+			distance=minf(distance,(boundary[axis]-eye[axis])/d)
+		if not g.free_zone():
+			var pt=g.range_wall.intersects_segment(eye,eye+forward*distance)
+			if pt!=null:distance=eye.distance_to(pt)-.01
+	var end=eye+forward*maxf(.16,distance)
+	var line=end-start
+	var glow=Color("56ffd3") if lock else Color("ff6759")
+	for i in 2:
+		var width=.009 if i==0 else .0025
+		rays[i].transform=Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())).scaled_local(Vector3(width,width,line.length())),(end+start)*.5)
+		rays[i].mesh.material.albedo_color=Color(glow,.29) if i==0 else glow.lightened(.33)
+	dot.position=end
+	dot.scale=Vector3.ONE*clampf(distance*.009,.006,.16)
+	dot.mesh.material.albedo_color=glow
+

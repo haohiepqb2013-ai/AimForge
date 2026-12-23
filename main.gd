@@ -1,0 +1,1909 @@
+extends Node3D
+const BG=Color("0b1017")
+const PANEL=Color("172331")
+const INK=Color("eaf3fb")
+const DIM=Color("98afc3")
+const PALETTE=["47efd0","a58aff","ff6773","64baff","a4ee69","ffb960"]
+const MODES=["Flick","Tracking","Peek","Sensitivity","Duel"]
+const GAMES=["Valorant","CS2 / Apex","Overwatch 2","Custom","Minecraft Java"]
+const YAW=[0.07,0.022,0.0066,0.01]
+const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
+const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7"]
+const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí"]
+const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn"]
+const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R]
+var ultra
+var gear
+var lab
+var locked={}
+var capture=-1
+var active_tab=0
+var actions={}
+var hint_line
+var art_cache={}
+var floor_mat
+var moving_part
+var burst
+var hands
+var ads=0.0
+var fx_age=1.0
+var pace=0.0
+var sway=0.0
+var actor_joints=[]
+var stride=0.0
+var previous_bot=Vector3.ZERO
+var fire_light=0.0
+var next_hud=0.0
+var fx_seed=0
+var hit_mark=0.0
+var active_weapon=2
+var last_scope=0
+var weapon_mat
+var last_quality=-1
+var rig
+var previous_position=Vector3.ZERO
+var art_shader
+var level_shader
+var floor_shader
+var view_shader
+const MUZZLES=[0.295,0.53,0.76,0.86,1.06]
+const AIM_HEIGHT=[.1,.134,.147,.15,.145,.161]
+const ZOOMS=[1.,1.25,2.,4.,1.45,6.]
+const STOCK=[0,4,1,3,5]
+const LENSES=["Thước ngắm 1×","Chấm đỏ 1.25×","Ống gọn 2×","Ống tầm xa 4×","Holo 1.45×","Ống chính xác 6×"]
+func optic(id):
+	return int(cfg.get_value("optics",str(id),STOCK[id]))
+const SKY_TOP=["367ba6","458aa2","397b9e","13112d","3d9196"]
+const HORIZON=["e1f5ff","ffcf94","e3d8bc","6c508b","daeed4"]
+const CONCRETE=["6b8395","b47a54","555f6a","272541","597567"]
+
+var focus_hint=""
+var hint_default=""
+var zoomed=false
+var bearing
+var world_center=Vector3(0,0,-5)
+var ring_phase=0.0
+var time_live=0.0
+var current_map=0
+var range_wall=AABB(Vector3(-21.75,0,-0.5),Vector3(43.5,0.77,0.32))
+var last_help=""
+
+const SAVE="res://profile.cfg"
+const DuelCourse=preload("res://duel.gd")
+var course
+var timer_strip
+var save_ok=true
+var save_note
+var shade_cache={}
+var grain_map
+var sky_program
+var motes_program
+var cfg=ConfigFile.new()
+var ui=CanvasLayer.new()
+var cam=Camera3D.new()
+var arena=Node3D.new()
+var bot
+var weapon=Node3D.new()
+var hud
+var reticle
+var cue
+var accent=Color(PALETTE[0])
+var history=[]
+var blocks=[]
+var playing=false
+var mode=0
+var clock=0.0
+var elapsed=0.0
+var age=0.0
+var visible_age=0.0
+var hits=0
+var shots=0
+var tracked=0.0
+var difficulty=1.0
+var reaction=0.0
+var sens=0.0
+var cooldown=0.0
+var kick=0.0
+var side=1
+var delay=0.0
+var testing=false
+var dialog
+var notice
+var defaults={"Laser scope":1,"Bot level":1,"Auto reload":true,"Atmosphere":true,"Quality":1,"Motion":true,"Flash":true,"Scene":0,"Zone":0,"Drill":0,"Weapon":2,"Scope":1,"Bot ms":200,"Game":0,"DPI":800,"Sensitivity":0.35,"Custom yaw":0.01,"FOV":103,"Seconds":30,"Speed":1.0,"Size":1.0,"Target":1,"Gun":true,"Recoil":false,"Color":0,"Map":0,"Crosshair":7,"FPS":240,"Test":0,"Fullscreen":false,"Volume":0.3,"Head only":false,"Invert Y":false,"WASD":true}
+func opt(k):
+	if k=="Scope":return optic(int(opt("Weapon")))
+	if k=="Adaptive":
+		return cfg.get_value("options",k,false)
+	return cfg.get_value("options",k,defaults[k])
+func save():
+	if not testing:
+		save_ok=cfg.save(SAVE)==OK
+		if is_instance_valid(save_note):
+			save_note.text="Đã lưu   /   Hồ sơ cá nhân" if save_ok else "Không ghi được profile.cfg"
+			save_note.modulate=Color.WHITE if save_ok else Color("ff8471")
+		if not save_ok:
+			push_warning("Cannot save profile.cfg")
+func put(k,v):
+	if k=="Scope":
+		cfg.set_value("optics",str(opt("Weapon")),int(v))
+		save()
+		return
+	cfg.set_value("options",k,v)
+	save()
+var full_active=false
+var restore_mode=Window.MODE_MAXIMIZED
+var restore_size=Vector2i(1280,720)
+func sync_window():
+	var win=get_window()
+	if full_active==bool(opt("Fullscreen")):
+		return
+	full_active=bool(opt("Fullscreen"))
+	if full_active:
+		if win.mode==Window.MODE_WINDOWED or win.mode==Window.MODE_MAXIMIZED:
+			restore_mode=win.mode
+		if restore_mode==Window.MODE_WINDOWED:
+			restore_size=win.size
+		win.mode=Window.MODE_FULLSCREEN
+	else:
+		win.mode=restore_mode
+		if restore_mode==Window.MODE_WINDOWED:
+			win.size=restore_size
+func _ready():
+	gear=preload("res://gear.gd").new(self)
+	lab=preload("res://lab.gd").new(self)
+	testing=OS.get_cmdline_user_args().has("--test")
+	if not testing:
+		cfg.load(SAVE)
+		if not cfg.has_section("optics") and cfg.has_section_key("options","Scope"):
+			cfg.set_value("optics",str(int(opt("Weapon"))),int(cfg.get_value("options","Scope")))
+			cfg.erase_section_key("options","Scope")
+		# Preserve older custom layouts that already use R or the backtick.
+		for i in [11,12]:
+			if cfg.has_section_key("keys",str(i)):continue
+			var occupied=[]
+			for j in i:occupied.append(key(j))
+			if KEYS[i] in occupied:
+				for spare in [KEY_G,KEY_B,KEY_V,KEY_H,KEY_K,KEY_J,KEY_L,KEY_N,KEY_O,KEY_P,KEY_T,KEY_U,KEY_Y]:
+					if not spare in occupied:
+						cfg.set_value("keys",str(i),spare)
+						break
+		get_window().mode=Window.MODE_MAXIMIZED
+	history=cfg.get_value("data","history",[])
+	blocks=cfg.get_value("data","blocks",[])
+	add_child(arena)
+	add_child(cam)
+	cam.add_child(weapon)
+	add_child(ui)
+	Input.use_accumulated_input=false
+	var sun=DirectionalLight3D.new()
+	ultra=preload("res://ultra.gd").new(self,sun)
+	add_child(sun)
+	sun.rotation_degrees=Vector3(-52,-28,0)
+	sun.shadow_enabled=false
+	sun.light_energy=1.15
+	var env=Environment.new()
+	env.background_mode=Environment.BG_COLOR
+	env.background_color=Color("b8def7")
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("ccdff3")
+	env.ambient_light_energy=0.65
+	cam.environment=env
+	make_sound()
+	materials()
+	home()
+	if testing:
+		call_deferred("smoke")
+func wipe(n):
+	for c in n.get_children():
+		n.remove_child(c)
+		c.queue_free()
+func panel(x,y,w,h,col=PANEL):
+	var p=ColorRect.new()
+	p.color=col
+	p.position=Vector2(x,y)
+	p.size=Vector2(w,h)
+	p.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(p)
+	return p
+func label(t,x,y,size=18,col=INK):
+	var l=Label.new()
+	l.text=t
+	l.position=Vector2(x,y)
+	l.add_theme_font_size_override("font_size",size)
+	l.add_theme_color_override("font_color",col)
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(l)
+	return l
+func btn(t,x,y,w,fn,active=false,h=44):
+	var b=Button.new()
+	b.text=t
+	b.position=Vector2(x,y)
+	b.size=Vector2(w,h)
+	b.focus_mode=Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size",16)
+	for state in ["normal","hover","pressed","focus"]:
+		var st=StyleBoxFlat.new()
+		st.bg_color=(accent if active else PANEL) if state=="normal" else accent.lightened(0.25)
+		st.set_corner_radius_all(5)
+		b.add_theme_stylebox_override(state,st)
+	b.add_theme_color_override("font_color",BG if active else INK)
+	b.add_theme_color_override("font_hover_color",BG)
+	b.add_theme_color_override("font_pressed_color",BG)
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.pressed.connect(fn)
+	ui.add_child(b)
+	var more={"Tập lại":"Chạy lại bài vừa tập với cài đặt hiện tại.","Xuất CSV":"Lưu lịch sử và số liệu phản xạ ra tệp bảng tính.","Đo lại":"Chọn lại thời lượng và thử năm mức độ nhạy.","Dùng mức này":"Lưu độ nhạy đạt điểm cao nhất và trở về Chơi.","Sử dụng":"Dùng hệ số tương đương của game này và quay lại Chơi.","Đang dùng":"Hồ sơ chuột hiện tại, đổi trò chơi để so sánh."}
+	if more.has(t):
+		tip(b,more[t])
+	elif " × " in t:
+		tip(b,"Lần lượt thử năm mức độ nhạy. Bắn nhanh và chính xác, giữ nguyên DPI giữa các lượt.")
+	return b
+func shell(page,title):
+	commit_numbers()
+	playing=false
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	wipe(ui)
+	arena.visible=false
+	weapon.visible=false
+	accent=Color(PALETTE[int(opt("Color"))])
+	Engine.max_fps=int(opt("FPS"))
+	if not testing:
+		sync_window()
+	capture=-1
+	locked.clear()
+	actions.clear()
+	hint_default="Chọn một mục để xem hướng dẫn."
+	if page!=0:
+		panel(0,0,1280,720,BG)
+	panel(0,0,1280,77,Color("0d1722"))
+	panel(0,76,1280,1,Color("213341"))
+	for i in 3:
+		var stripe=panel(39+i*10,34-i*4,6,15+i*4,accent)
+		stripe.rotation=-0.28
+	label("AIM FORGE",84,21,24)
+	var selected=4 if page in [1,5] else page
+	for i in 3:
+		var x=387+i*161
+		var id=[0,2,4][i]
+		var n=btn(["Chơi","Thống kê","Cài đặt"][i],x,14,150,[home,stats,settings][i],false,48)
+		n.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+		if selected==id:
+			n.add_theme_color_override("font_color",accent)
+			panel(x+24,73,102,3,accent)
+		tip(n,["Chọn khu tập, bối cảnh và bài tập.","Xem kết quả các lượt gần nhất và xuất tệp CSV.","Chỉnh độ nhạy, phím, hình ảnh và vũ khí."][i])
+	label("V0.7   /   OFFLINE",976,28,14,DIM)
+	tip(btn("Thoát",1139,18,104,get_tree().quit,false,40),"Đóng AIM FORGE. Các cài đặt đã được lưu tự động.")
+	if page!=0 and page!=5:
+		panel(0,77,218,643,Color("101923"))
+		label("AIM   /   FORGE",26,115,15,accent)
+		label("Thống kê" if page==2 else "Chuột",26,158,24)
+		tip(btn("Quay lại",24,233,166,home if page==2 else tab.bind(0)),"Trở lại màn Chơi hoặc phần thiết lập chuột.")
+		label(title,260,89,26)
+	panel(0,685,1280,35,Color("0d1722"))
+	panel(39,697,6,10,accent)
+	hint_line=label(hint_default,55,692,15,DIM)
+func tip(node,msg):
+	node.mouse_entered.connect(show_hint.bind(msg))
+	node.mouse_exited.connect(clear_hint.bind(msg))
+	node.tooltip_text=msg
+	return node
+func show_hint(msg):
+	last_help=msg
+	if is_instance_valid(hint_line):
+		hint_line.text=msg
+		hint_line.modulate=accent
+func clear_hint(msg):
+	if last_help==msg and is_instance_valid(hint_line):
+		hint_line.text=hint_default
+		hint_line.modulate=Color.WHITE
+func choose(k,v):
+	put(k,v)
+	home()
+func free_zone():
+	return opt("Zone")==1 and mode!=3
+func home():
+	shell(0,"")
+	mode=int(opt("Drill"))
+	build()
+	weapon.visible=false
+	bot.visible=false
+	cam.position=Vector3(7.2,4.0,4.2)
+	cam.fov=78
+	cam.look_at(Vector3(1,1.8,-9))
+	if mode==4:
+		cam.position=Vector3(9.2,6.7,2.5)
+		cam.look_at(Vector3(1.0,1.0,-19.5))
+	for j in (0 if mode==4 else 3):
+		var marker=Node3D.new()
+		arena.add_child(marker)
+		marker.position=[Vector3(-2,1.7,-10),Vector3(2.6,2.15,-6),Vector3(4.1,2.35,-8.8)][j]
+		marker.look_at(cam.position,Vector3.UP)
+		marker.scale=Vector3.ONE*(1.1 if j==1 else 0.72)
+		for k in 5:
+			var ring=CylinderMesh.new()
+			ring.top_radius=0.87-k*0.166
+			ring.bottom_radius=ring.top_radius
+			ring.height=0.085
+			var mat=StandardMaterial3D.new()
+			mat.albedo_color=[Color("0c222e"),accent,Color("172834"),Color("f6fcff"),Color("ff4554")][k]
+			mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			ring.material=mat
+			var disc=MeshInstance3D.new()
+			marker.add_child(disc)
+			disc.mesh=ring
+			disc.rotation.x=PI/2
+			disc.position.z=-k*0.08
+	var grad=Gradient.new()
+	grad.colors=PackedColorArray([Color(0.018,0.04,0.07,0.98),Color(0.018,0.04,0.07,0.77),Color(0.018,0.04,0.07,0)])
+	grad.offsets=PackedFloat32Array([0.0,0.47,0.97])
+	var tex=GradientTexture1D.new()
+	tex.gradient=grad
+	var overlay=TextureRect.new()
+	overlay.texture=tex
+	overlay.position=Vector2(0,77)
+	overlay.size=Vector2(880,455)
+	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(overlay)
+	panel(0,532,1280,153,BG)
+	panel(881,77,399,455,Color("0e1924"))
+	label("KHU TẬP     /     0%d"%(opt("Scene")+1),45,121,15,accent)
+	label(MAPS[opt("Scene")].to_upper(),42,151,42)
+	label("Né đòn, giữ góc và chặn bot áp sát." if mode==4 else ("Xoay đủ vòng, di chuyển khắp sân." if free_zone() else "Luyện từ sau vạch chắn, mục tiêu ở phía trước."),46,225,18)
+	tip(btn("Trường bắn",46,283,183,choose.bind("Zone",0),not free_zone(),48),"Tập ngắm về một phía. Thanh chắn ở giữa tách người chơi và khu bia.")
+	tip(btn("Đấu súng 360°",239,283,188,choose.bind("Zone",1),free_zone(),48),"Di chuyển khắp sân. Bia xuất hiện quanh bạn, có chỉ hướng khi bia ở ngoài tầm nhìn.")
+	tip(btn("Tìm độ nhạy & góc nhìn    →",46,347,381,finder,false,48),"Thử cả Flick và Tracking. So sánh sens và FOV với cấu hình gốc trước khi áp dụng.")
+	label("HỒ SƠ CHUỘT",46,418,13,accent)
+	label("%s    /    %s    /    %d DPI"%[GAMES[int(opt("Game"))],("%.3f"%opt("Sensitivity"))+("%" if opt("Game")==4 else ""),opt("DPI")],46,444,19)
+	label("BÀI TẬP",908,105,15,DIM)
+	var steps=[0,1,2,4]
+	var titles=["Flick   /   Chuyển tâm","Tracking   /   Bám mục tiêu","Peek   /   Giữ góc","Duel   /   Đấu phản xạ"]
+	var tips=["Bắn từng bia. Bia tiếp theo đổi vị trí ngay sau khi trúng.","Giữ nút bắn, tự rê laser bám đầu bot hoặc bia cầu. Tia xanh là LOCK. Tính tổng thời gian bám.","Chờ bot ló khỏi chắn. Ở sân 360°, bot chạy cắt ngang từ nhiều hướng.","Bot có thể nghiêng, giữ góc và bắn trượt. Chỉ bên bắn trúng mới ghi điểm. Nấp sau vật chắn để ngắt ngắm."]
+	for i in 4:
+		var n=btn(titles[i],907,141+i*57,307,choose.bind("Drill",steps[i]),mode==steps[i],47)
+		tip(n,"Theo dõi bot chạy cắt ngang quanh sân. Bắn trước khi bot đổi hướng." if i==2 and free_zone() else tips[i])
+	label("%d giây   /   %s"%[opt("Seconds"),"Laser • LUX" if mode==1 else GUNS[opt("Weapon")]],910,375,16,DIM)
+	if mode==4:
+		label("Bot %d ms    •    20 vị trí ẩn nấp"%opt("Bot ms"),910,402,15,accent)
+	tip(btn("BẮT ĐẦU     →",907,432,307,start.bind(mode),true,60),tips[steps.find(mode)])
+	label("BỐI CẢNH",44,551,14,DIM)
+	for i in 5:
+		var x=44+i*240
+		tip(btn("0%d   /   %s"%[i+1,MAPS[i]],x,585,229,choose.bind("Scene",i),false,67),"Xem trước "+MAPS[i]+" và dùng bối cảnh này cho lượt tập tiếp theo.")
+		panel(x,585,229,4,accent if i==opt("Scene") else Color("344655"))
+	hint_default="Rê chuột lên bài tập để xem cách chơi. Đổi phím trong Cài đặt → Điều khiển."
+	hint_line.text=hint_default
+func rate(game,v):
+	if game==4:
+		return 1.2*pow(0.003*v+0.2,3)
+	return v*(opt("Custom yaw") if game==3 else YAW[game])
+func inverse(game,q):
+	if game==4:
+		return (pow(q/1.2,1.0/3.0)-0.2)/0.003
+	return q/(opt("Custom yaw") if game==3 else YAW[game])
+func bounded(v):
+	return clamp(v,0.0,200.0) if opt("Game")==4 else clamp(v,0.001,100.0)
+func cm():
+	return 914.4/(opt("DPI")*rate(opt("Game"),opt("Sensitivity")))
+const NAMES={"Bot level":"AI đối thủ","Auto reload":"Tự nạp đạn","Atmosphere":"Hiệu ứng môi trường","Quality":"Đồ họa","Motion":"Chuyển động tay","Flash":"Chớp đầu nòng","Game":"Trò chơi","Sensitivity":"Độ nhạy","Custom yaw":"Yaw riêng","Invert Y":"Đảo trục dọc","Seconds":"Thời gian (s)","Speed":"Tốc độ","Size":"Kích thước","Bot ms":"Bot ms","Target":"Mục tiêu","Adaptive":"Tự điều chỉnh","Head only":"Chỉ tính đầu","Color":"Màu nhấn","Crosshair":"Tâm ngắm","Fullscreen":"Toàn màn hình","Gun":"Hiện súng","Weapon":"Loại súng","Scope":"Ống của súng","Laser scope":"Ống laser","Recoil":"Độ giật","Volume":"Âm lượng","WASD":"Di chuyển"}
+const HELP={"Bot level":"Thay đổi độ lệch khi bot bắn và tốc độ cập nhật vị trí. Bot ms vẫn quyết định thời gian phản ứng.","Auto reload":"Nạp băng mới khi hết đạn. Bạn cũng có thể bấm phím Nạp đạn trong lúc chơi.","Atmosphere":"Tuyết, hạt bụi, đốm sáng hoặc mưa tùy sân. Tự tắt ở chế độ Tốc độ và khi đo độ nhạy.","Quality":"Tốc độ 80%. Cân bằng 2×. Đẹp 4×. Ultra 8× thêm bóng động, địa hình và vật liệu chi tiết, có thể giảm FPS.","Flash":"Tắt chớp khi bắn mà vẫn giữ chuyển động của súng.","Motion":"Bật chuyển động tay khi đi và khi đứng yên. Khi ngắm, chuyển động được giảm dần.","Game":"Chọn game để tự đổi độ nhạy theo cm/360°. Minecraft Java dùng thang 0–200%.","Sensitivity":"Nhập con số trong game. Chọn đúng trò chơi trước khi nhập.","DPI":"DPI thực của chuột, dùng để tính cm/360°. Ứng dụng không đổi DPI phần cứng.","Custom yaw":"Số độ quay trên một count ở độ nhạy 1, chỉ dùng cho Custom.","Invert Y":"Đảo hướng nhìn khi đưa chuột lên hoặc xuống.","Seconds":"Thời lượng một lượt. Bài đo độ nhạy có thời gian riêng.","Speed":"Hệ số tốc độ di chuyển của bot và bia.","Size":"Hệ số kích thước mục tiêu. Duel và bài đo giữ kích thước chuẩn.","Bot ms":"100–2000 ms từ khi bot kê súng và thấy bạn đến khi nó bắn. Gõ số để lưu ngay, không cần Enter.","Target":"Chọn bia cầu hoặc hình người. Duel dùng robot.","Adaptive":"Dựa vào tỉ lệ của lượt trước để điều chỉnh bài tiếp theo.","Head only":"Chỉ tính trúng phần đầu của mục tiêu hình người.","Color":"Đổi màu nhấn, tâm ngắm và đèn trong sân.","Crosshair":"Chiều dài mỗi vạch tâm ngắm.","Fullscreen":"Bật chế độ toàn màn hình. Tắt để trở lại kích thước cũ.","Gun":"Ẩn hoặc hiện mô hình súng trong góc nhìn thứ nhất.","Weapon":"Mỗi dòng có ngoại hình, độ giật và nhịp bắn khác nhau. SMG và Carbine bắn liên tục.","Laser scope":"Chọn kính cho súng laser trong Tracking. Bài đo giữ cùng thước ngắm cho mọi mức thử.","Scope":"Lưu riêng cho súng vừa chọn. Độ nhạy khi ngắm thay đổi theo mức phóng đại.","Recoil":"Sau mỗi phát, tâm ngắm sẽ nhích lên. Tắt khi cần đo độ nhạy.","Volume":"Âm lượng tín hiệu khi bắn trúng, từ 0 đến 1.","WASD":"Cho phép đi lại trong trường bắn. Sân 360° và Duel luôn cho di chuyển.","FOV":"Góc nhìn ngang khi không ngắm, tính theo độ.","FPS":"Giới hạn khung hình mỗi giây. Đặt 0 để bỏ giới hạn."}
+func field(k,i,values):
+	var x=80+int(i/4.0)*603
+	var y=236+(i%4)*76
+	if i==8:
+		x=80
+		y=538
+	panel(x,y,515,65,Color("14202d"))
+	var field_node
+	if values.is_empty():
+		var b=CheckButton.new()
+		b.text=NAMES.get(k,k)
+		b.button_pressed=opt(k)
+		b.toggled.connect(change.bind(k))
+		field_node=b
+		b.position=Vector2(x+16,y+10)
+		b.size=Vector2(480,44)
+	else:
+		label(NAMES.get(k,k),x+20,y+20,17)
+		if k=="Bot ms":
+			var b=LineEdit.new()
+			b.name="DuelTime"
+			b.text=str(int(opt(k)))
+			b.max_length=4
+			b.select_all_on_focus=true
+			b.alignment=HORIZONTAL_ALIGNMENT_CENTER
+			b.text_changed.connect(update_ms.bind(b))
+			b.text_submitted.connect(func(_text): b.release_focus())
+			b.focus_exited.connect(commit_ms.bind(b))
+			field_node=b
+		elif values[0] is String:
+			var b=OptionButton.new()
+			for a in values:
+				b.add_item(a)
+			b.select(int(opt(k)))
+			if k=="Game":
+				b.item_selected.connect(switch_game)
+			else:
+				b.item_selected.connect(change.bind(k))
+			field_node=b
+		else:
+			var b=SpinBox.new()
+			b.min_value=values[0]
+			b.max_value=values[1]
+			b.step=values[2]
+			b.value=opt(k)
+			b.value_changed.connect(change.bind(k))
+			b.get_line_edit().text_changed.connect(func(_text): b.set_meta("dirty",true))
+			field_node=b
+		field_node.position=Vector2(x+249,y+12)
+		field_node.size=Vector2(247,42)
+	ui.add_child(field_node)
+	tip(field_node,HELP[k])
+	var field_area=panel(x,y,228 if not values.is_empty() else 1,64,Color.TRANSPARENT)
+	field_area.mouse_filter=Control.MOUSE_FILTER_STOP
+	tip(field_area,HELP[k])
+func preset_ms(ms):
+	put("Bot ms",ms)
+	var node=ui.get_node_or_null("DuelTime")
+	if node:
+		node.text=str(ms)
+		node.modulate=Color.WHITE
+func update_ms(text,line):
+	var value=text.strip_edges()
+	if value.is_valid_int() and int(value)>=100 and int(value)<=2000:
+		line.modulate=Color.WHITE
+		if opt("Bot ms")!=int(value):
+			put("Bot ms",int(value))
+	else:
+		line.modulate=Color("ffb674")
+func commit_ms(line):
+	if not line.is_inside_tree():
+		return
+	update_ms(line.text,line)
+	line.text=str(int(opt("Bot ms")))
+	line.modulate=Color.WHITE
+func commit_numbers():
+	var ms=ui.get_node_or_null("DuelTime")
+	if ms:
+		commit_ms(ms)
+	for n in ui.get_children():
+		if n is SpinBox and n.get_meta("dirty",false):
+			n.set_meta("dirty",false)
+			n.apply()
+func change(v,k):
+	put(k,v)
+	if k in ["Color","Weapon"]:
+		settings()
+	if k=="Fullscreen" and not testing:
+		sync_window()
+func switch_game(i):
+	commit_numbers()
+	var q=rate(opt("Game"),opt("Sensitivity"))
+	put("Game",i)
+	put("Sensitivity",bounded(snapped(inverse(i,q),0.001)))
+	settings()
+func tab(i):
+	active_tab=i
+	settings()
+func settings():
+	shell(5,"")
+	label("Cài đặt",78,98,31)
+	save_note=label("Tự động lưu   /   Hồ sơ cá nhân" if save_ok else "Không ghi được profile.cfg",928,117,16,DIM)
+	for i in 5:
+		tip(btn(TABS[i],80+i*225,164,216,tab.bind(i),active_tab==i,47),["Độ nhạy, DPI và công cụ quy đổi.","Thời gian, bot và cách tính điểm.","Màn hình, tâm ngắm và hiệu năng.","Nhấn vào phím để gán lại. Tích để chuyển sang nhấn bật / tắt.","Chọn súng, ống ngắm và phản hồi."][i])
+	var groups=[
+		{"Game":GAMES,"Sensitivity":[0 if opt("Game")==4 else 0.001,200 if opt("Game")==4 else 100,0.001],"DPI":[100,32000,50],"Custom yaw":[0.0001,1,0.0001],"Invert Y":[]},
+		{"Seconds":[10,300,5],"Speed":[0.3,3,0.1],"Size":[0.5,2,0.1],"Bot ms":[100,2000,10],"Target":["Bia cầu","Robot","Lính"],"Head only":[],"Adaptive":[],"WASD":[],"Bot level":["Dễ","Cân bằng","Khó"]},
+		{"Color":["Mint","Violet","Crimson","Sky","Lime","Amber"],"FOV":[60,130,1],"Crosshair":[2,25,1],"FPS":[0,1000,10],"Fullscreen":[],"Quality":["Tốc độ","Cân bằng","Đẹp","Ultra  •  Chân thực"],"Atmosphere":[]},
+		{},
+		{"Weapon":GUNS,"Scope":LENSES,"Gun":[],"Recoil":[],"Volume":[0,1,0.05],"Motion":[],"Flash":[],"Auto reload":[],"Laser scope":LENSES}]
+	var group=groups[active_tab]
+	var i=0
+	for k in group:
+		field(k,i,group[k])
+		i+=1
+	if active_tab==0:
+		tip(btn("Tìm sens & FOV trong Chơi",683,318,515,finder,true,64),"Thử các mức độ nhạy và góc nhìn với cả Flick lẫn Tracking, sau đó đối chứng.")
+		tip(btn("So sánh giữa các game",683,398,515,conversion_menu,false,64),"Đổi độ nhạy giữa các game khi cùng DPI và quãng xoay 360°.")
+		label("Minecraft Java   /   0–200%" if opt("Game")==4 else "Quy đổi theo góc xoay ngang, không dùng ADS.",685,497,16,DIM)
+	if active_tab==1:
+		label("Bot ms",682,561,16,DIM)
+		for mi in 4:
+			var ms=[200,350,500,600][mi]
+			tip(btn(str(ms)+" ms",766+mi*110,555,103,preset_ms.bind(ms),false,38),"Đặt thời hạn bắn của bot Duel thành %d ms."%ms)
+	if active_tab==3:
+		binding_menu()
+	if active_tab==4:
+		label("Băng đạn    P9  15    •    V12  32    •    ARC  30    •    L40  12    •    S7  5",686,545,15,accent)
+		label("Ống ngắm được lưu riêng theo từng loại súng.",686,573,15,DIM)
+	hint_default="Rê chuột lên từng mục để xem cách dùng."
+	hint_line.text=hint_default
+	tip(btn("Đặt lại mục này",80,610,204,restore_tab.bind(group)),"Chỉ khôi phục nhóm cài đặt đang mở.")
+	tip(btn("Xong   →",1000,610,198,home,true),"Về màn Chơi. Các thay đổi được lưu ngay.")
+func restore_tab(group):
+	commit_numbers()
+	if active_tab==1:
+		preset_ms(defaults["Bot ms"])
+	if active_tab==3:
+		if cfg.has_section("keys"):
+			cfg.erase_section("keys")
+		save()
+	for k in group:
+		if k!="Scope":put(k,defaults.get(k,false))
+	if active_tab==4 and cfg.has_section("optics"):
+		cfg.erase_section("optics")
+		save()
+	settings()
+func key(i):
+	return int(cfg.get_value("keys",str(i),KEYS[i]))
+func latch(i):
+	return cfg.get_value("keys","tap"+str(i),false)
+func key_label(code):
+	if code==KEY_QUOTELEFT:return " `  /  ~"
+	if code>0:
+		return OS.get_keycode_string(code)
+	return {1:"Chuột trái",2:"Chuột phải",3:"Chuột giữa",8:"Chuột 4",9:"Chuột 5"}.get(-code,"Chuột")
+func binding_menu():
+	for i in BINDS.size():
+		var x=80+int(i/7.0)*603
+		var y=231+i%7*51
+		label(BINDS[i],x,y+9,17)
+		tip(btn(key_label(key(i)),x+165,y,174,listen.bind(i),false,42),"Nhấn rồi gõ phím hoặc bấm nút chuột mới. Nếu trùng, hai phím sẽ đổi chỗ.")
+		if i in [5,6,7,8,10]:
+			var b=CheckButton.new()
+			b.text="Nhấn 1 lần"
+			b.button_pressed=latch(i)
+			b.position=Vector2(x+353,y+4)
+			b.size=Vector2(153,35)
+			b.toggled.connect(set_latch.bind(i))
+			ui.add_child(b)
+			tip(b,"Tích để nhấn một lần giữ trạng thái, nhấn lần nữa để nhả. Bỏ tích để phải giữ phím.")
+	label("Bật để nhấn một lần. Tắt để giữ phím. Esc về menu.",329,619,16,DIM)
+func set_latch(value,i):
+	cfg.set_value("keys","tap"+str(i),value)
+	save()
+func listen(i):
+	capture=i
+	panel(0,0,1280,720,Color(0.01,0.04,0.07,0.92)).mouse_filter=Control.MOUSE_FILTER_STOP
+	label("Đổi phím   /   "+BINDS[i],375,269,32,accent)
+	label("Bấm phím hoặc nút chuột mới. Esc để hủy.",375,353,21)
+func assign(code):
+	var old=key(capture)
+	for i in BINDS.size():
+		if key(i)==code:
+			cfg.set_value("keys",str(i),old)
+	cfg.set_value("keys",str(capture),code)
+	save()
+	settings()
+func held(i):
+	return locked.get(i,false) if latch(i) else actions.get(i,false)
+func conversion_menu():
+	shell(4,"Quy đổi độ nhạy")
+	label("Cùng DPI và quãng xoay ngang 360°   /   %.2f cm"%cm(),260,150,22,accent)
+	var q=rate(opt("Game"),opt("Sensitivity"))
+	for i in 5:
+		var v=inverse(i,q)
+		label(GAMES[i],265,211+65*i,21)
+		var ok=abs(bounded_for(i,v)-v)<0.000001
+		label(("%.5f"%v+("%" if i==4 else "")) if ok else "Ngoài phạm vi",602,211+65*i,21,accent)
+		if ok:
+			btn("Đang dùng" if i==opt("Game") else "Sử dụng",960,205+65*i,210,use_game.bind(i,v),i==opt("Game"))
+	label("Cùng DPI, không ADS. Minecraft Java dùng thang 0–200%. Lưu đến 0.001.",260,561,16,DIM)
+	tip(btn("Quay lại",260,625,180,settings),"Trở lại nhóm Chuột.")
+func bounded_for(i,v):
+	return clamp(v,0.0,200.0) if i==4 else clamp(v,0.001,100.0)
+func use_game(i,v):
+	put("Game",i)
+	apply_sens(v)
+func reset():
+	put("Adaptive",false)
+	for k in defaults:
+		put(k,defaults[k])
+	settings()
+func finder():
+	lab.intro()
+func hip_fov():
+	return float(lab.current[1]) if mode==3 and lab.current.size()>1 else float(opt("FOV"))
+func apply_sens(v):
+	put("Sensitivity",bounded(snapped(v,0.001)))
+	home()
+func mesh(parent,pos,dim,col,ball=false,lit=false):
+	var n=MeshInstance3D.new()
+	var m
+	if ball:
+		m=SphereMesh.new()
+		m.radial_segments=24
+		m.rings=12
+	else:
+		m=BoxMesh.new()
+	var mat=StandardMaterial3D.new()
+	mat.albedo_color=col
+	if lit:
+		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material=mat
+	n.mesh=m
+	parent.add_child(n)
+	n.position=pos
+	n.scale=dim
+	return n
+func box(p,d,col):
+	mesh(arena,p,d,col)
+func make_shader(code):
+	var sh=Shader.new()
+	sh.code=code
+	return sh
+func materials():
+	var noise=FastNoiseLite.new()
+	noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency=.023
+	noise.fractal_octaves=5
+	noise.seed=421
+	var tile=noise.get_seamless_image(256,256)
+	tile.generate_mipmaps()
+	grain_map=ImageTexture.create_from_image(tile)
+	sky_program=make_shader("""
+shader_type sky;
+uniform vec3 top_color;
+uniform vec3 rim_color;
+uniform sampler2D cloud : filter_linear_mipmap,repeat_enable;
+uniform bool night;
+void sky(){
+	vec3 dir=normalize(EYEDIR);
+	float height=max(0.001,dir.y);
+	vec3 sun=normalize(vec3(-0.54,0.57,-0.84));
+	float angle=clamp(dot(dir,sun),0.,1.);
+	vec2 uv=dir.xz/(height+.12);
+	vec3 c=mix(rim_color,top_color,smoothstep(.02,.89,pow(height,.62)));
+	if(!night){
+		float noise=texture(cloud,uv*.28).r*.72+texture(cloud,uv*.78).r*.28;
+		float sheet=smoothstep(.52,.74,noise)*smoothstep(.01,.23,height);
+		c=mix(c,vec3(.96,.962,.94),sheet*.68);
+		c+=vec3(1.,.78,.47)*(.32*pow(angle,12.)+.53*pow(angle,133.)+.6*smoothstep(.996,.998,angle));
+	}else{
+		c+=vec3(.13,.12,.29)*pow(angle,11.)+vec3(.82,.88,1.)*smoothstep(.997,.998,angle);
+		c+=smoothstep(.81,.89,texture(cloud,uv*.46).r)*vec3(.18,.1,.24);
+	}
+	COLOR=c;
+}
+""")
+	motes_program=make_shader("""
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
+uniform int zone;
+varying float dim;
+void vertex(){
+	vec3 flake_pos=MODEL_MATRIX[3].xyz;
+	float s=flake_pos.x+flake_pos.z*7.;
+	float t=TIME*.44;
+	float rise=zone==0 ? -2.5 : (zone==2?-8.:.41);
+	flake_pos.y=mod(flake_pos.y+t*rise,10.);
+	flake_pos.x+=sin(s+t)*.71;
+	flake_pos.z+=cos(t*1.7+s)*.43;
+	vec3 to_view=(VIEW_MATRIX*vec4(flake_pos,1.)).xyz;
+	float z=max(0.,-to_view.z);
+	dim=smoothstep(2.,6.,z)*(1.-smoothstep(23.,40.,z));
+	vec2 bounds=vec2(.046,.046);
+	if(zone==2)bounds=vec2(.017,.175);
+	POSITION=PROJECTION_MATRIX*vec4(to_view+vec3(VERTEX.xy*bounds,0.),1.);
+}
+void fragment(){
+	vec2 a=UV*2.-1.;
+	ALBEDO=zone==3?vec3(.73,.43,1.):(zone==1||zone==4?vec3(1.,.84,.52):vec3(.86,.94,1.));
+	ALPHA=dim*(1.-smoothstep(.14,1.,dot(a,a)))*.61;
+}
+""")
+	art_shader=make_shader("""
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+void fragment(){
+	ALBEDO=COLOR.rgb;
+}
+""")
+	view_shader=make_shader("""
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform float flash_strength=0.0;
+uniform sampler2D texture_field : filter_linear_mipmap,repeat_enable;
+uniform vec3 bounce;
+varying vec3 local;
+void vertex(){
+	local=VERTEX;
+}
+void fragment(){
+	vec3 c=COLOR.rgb;
+	float hatch=0.006*sin(dot(local.xy,vec2(520.0,690.0))+local.z*713.0);
+	float rim=0.05*pow(max(0.0,1.0-abs(normalize(cross(dFdx(VERTEX),dFdy(VERTEX))).z)),3.0);
+	vec3 n=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
+	float surface=texture(texture_field,local.xz*4.2+local.y*vec2(.72,2.7)).r;
+	float spec=pow(max(0.,dot(n,normalize(vec3(-.33,.68,.54)))),8.);
+	vec3 coating=c*(.89+.18*surface)+bounce*rim+vec3(hatch+spec*.105);
+	ALBEDO=coating+vec3(0.30,0.132,0.014)*flash_strength*smoothstep(0.0,0.52,-local.z);
+}
+""")
+	level_shader=make_shader("""
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform vec3 haze;
+uniform sampler2D surface_field : filter_linear_mipmap,repeat_enable;
+uniform int area;
+uniform bool details;
+varying vec3 world;
+void vertex(){
+	world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+}
+void fragment(){
+	vec3 c=COLOR.rgb;
+	float dist=distance(world,CAMERA_POSITION_WORLD);
+	if(details){
+		vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+		vec2 uv=world.xy*.57+vec2(world.z*.54,world.z*.066);
+		float worn=texture(surface_field,uv).r-.48;
+		float coarse=texture(surface_field,uv*.22).r;
+		float bright=smoothstep(.64,.94,max(c.r,max(c.g,c.b)));
+		float undulation=(worn*.132+(coarse-.5)*.17);
+		float bottom=smoothstep(.0,.73+coarse*.2,world.y);
+		c=c*(.64+.36*bottom+undulation);
+		float spec=pow(abs(dot(normalize(CAMERA_POSITION_WORLD-world),n)),7.);
+		c+=vec3(.032,.045,.053)*spec*(1.-bright);
+		vec3 sun=normalize(vec3(-.54,.57,-.84));
+		float sunwash=max(0.,dot(normalize(world-CAMERA_POSITION_WORLD),sun));
+		if(area!=3){
+			c+=vec3(.23,.15,.058)*pow(sunwash,8.)*smoothstep(3.,35.,dist);
+			c+=vec3(.061,.056,.051)*abs(n.y);
+		}else{
+			c+=mix(vec3(.035,.01,.068),vec3(.0,.069,.084),smoothstep(-13.,13.,world.x))*(1.-bright);
+			c+=.15*bright*c;
+		}
+	}
+	ALBEDO=mix(c,haze,smoothstep(14.,84.,dist)*.55);
+}
+""")
+	floor_shader=make_shader("""
+shader_type spatial;
+render_mode unshaded;
+uniform vec3 tint;
+uniform vec3 ink;
+uniform vec3 foot;
+uniform float height_scale=1.;
+uniform int sector;
+uniform bool cover;
+uniform bool divider;
+uniform bool depot;
+uniform sampler2D occlusion : filter_linear, repeat_disable;
+uniform bool polish;
+uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
+varying vec2 p;
+float stripe(float x,float width){
+	float aa=max(fwidth(x),0.001);
+	return 1.0-smoothstep(width,width+aa,abs(x));
+}
+void vertex(){
+	p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
+}
+void fragment(){
+	vec2 u=p+vec2(0.,5.);
+	vec2 tile=floor(u*0.333333);
+	float variation=fract(0.193*tile.x+tile.y*0.45);
+	vec2 g=abs(fract(u/3.0+0.5)-0.5)*3.0;
+	vec2 aa=max(fwidth(u),vec2(0.002));
+	vec2 edge=1.0-smoothstep(vec2(0.006),aa+0.006,g);
+	float border=min(22.-abs(p.x),28.5-abs(p.y+17.));
+	float shade=0.72+0.065*variation+0.15*smoothstep(0.,3.,border);
+	shade-=max(edge.x,edge.y)*0.14;
+	shade-=0.21*(1.0-smoothstep(0.0,0.85,border));
+	if(sector==4){
+		vec2 beam=abs(fract((u+vec2(2.92,1.62))/3.75+0.5)-0.5);
+		shade-=0.19*(1.0-smoothstep(0.01,0.037,min(beam.x,beam.y)));
+	}
+	if(sector==3){
+		shade+=0.2*max(0.,cos(u.x*2.2))*smoothstep(3.,14.,abs(u.y));
+	}
+	if(cover)shade-=0.38*(1.-smoothstep(0.,0.38,max(abs(p.x-0.8)-2.0,abs(p.y+7.7)-1.06)));
+	if(divider)shade-=0.28*(1.-smoothstep(0.,0.2,abs(p.y+0.5)-0.29));
+	vec2 delta=p-foot.xz;
+	shade-=0.45*(1.-smoothstep(0.,0.67,length(delta)))*foot.y;
+	shade-=0.22*(1.-smoothstep(0.,0.4,length((delta-vec2(.42,-.21))*vec2(.6,1.))))*foot.y;
+	if(depot && polish){
+		vec2 dir=vec2(.66,-.43)*height_scale;
+		float proj=clamp(dot(delta,dir)/dot(dir,dir),.02,1.1);
+		float width=.16+.10*proj;
+		float penumbra=.085+.09*proj;
+		float hull=1.-smoothstep(width-penumbra,width+penumbra,length(delta-dir*proj));
+		float helmet=1.-smoothstep(.10,.33,length(delta-dir*1.52));
+		shade*=1.-.33*max(hull,helmet);
+	}
+	float mark=stripe(abs(u.x)-11.68,.022)*step(abs(u.y),11.68);
+	mark+=stripe(abs(u.y)-11.68,.022)*step(abs(u.x),11.68);
+	vec3 c=tint*shade;
+	if(depot){
+		float occ=texture(occlusion,(p+vec2(24.,46.))/vec2(48.,60.)).r;
+		c*=vec3(1.)-vec3(.94,.83,.73)*occ;
+		float path=stripe(abs(p.x)-16.86,.046)*step(-35.,p.y)*step(p.y,4.);
+		float stopline=stripe(p.y+35.0,.045)*step(abs(p.x),17.);
+		c=mix(c,vec3(.97,.69,.26),.65*max(path,stopline));
+		float pulse=exp(-.55*abs(p.y+37.8))*pow(max(cos(p.x*.83776),0.),6.);
+		c+=pulse*ink*.35;
+	}
+	if(polish){
+		float grit=texture(grain,p*.69).r;
+		float erosion=texture(grain,p*.175).r;
+		float macro=texture(grain,p*.043).r;
+		c*=.76+.14*grit+.22*erosion+.126*macro;
+		float scuff=smoothstep(.64,.83,grit*erosion+.12)*smoothstep(.55,.87,macro+.23);
+		c+=scuff*.064;
+		if(sector==0) c+=vec3(.14,.18,.19)*smoothstep(.56,.8,macro*.75+erosion*.25);
+		if(sector==1) c+=vec3(.17,.13,.072)*smoothstep(.54,.81,macro*.65+grit*.35);
+		if(sector==2) c+=vec3(.088,.121,.126)*smoothstep(.49,.71,erosion*.45+macro*.55);
+		float seam=1.-smoothstep(.04,.06+aa.x,min(g.x,g.y));
+		c+=seam*.024;
+		if(sector==3){
+			float ripple=.19*grit+.4*erosion+.12*sin(5.2*p.y+.4*p.x);
+			float s=p.x+ripple+0.11*p.y;
+			float wet=pow(abs(sin(.51*s)),18.)*(.34+.18*cos(9.5*p.y));
+			c+=wet*erosion*2.2*mix(vec3(.21,.56,.64),vec3(.65,.16,.52),smoothstep(-7.,7.,s));
+		}
+	}
+	c=mix(c,ink,0.57*clamp(mark,0.,1.));
+	ALBEDO=c;
+}
+""")
+func material_for(sh):
+	var mat=ShaderMaterial.new()
+	mat.shader=sh
+	return mat
+func art(parent,key,mat=null):
+	if not art_cache.has(key):
+		var f=FileAccess.open("res://art/"+key+".afm",FileAccess.READ)
+		assert(f!=null,key)
+		var count=f.get_32()
+		var index_count=f.get_32()
+		assert(count<500000 and index_count<1500000)
+		var data=[]
+		data.resize(Mesh.ARRAY_MAX)
+		var v=var_to_bytes(PackedVector3Array())
+		v.encode_u32(4,count)
+		v.append_array(f.get_buffer(count*12))
+		data[Mesh.ARRAY_VERTEX]=bytes_to_var(v)
+		var c=var_to_bytes(PackedColorArray())
+		c.encode_u32(4,count)
+		c.append_array(f.get_buffer(count*16))
+		data[Mesh.ARRAY_COLOR]=bytes_to_var(c)
+		data[Mesh.ARRAY_INDEX]=f.get_buffer(index_count*4).to_int32_array()
+		var surface=ArrayMesh.new()
+		surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+		surface.surface_set_material(0,material_for(art_shader))
+		art_cache[key]=surface
+	var node=MeshInstance3D.new()
+	node.mesh=art_cache[key]
+	if mat!=null:
+		node.material_override=mat
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if ultra.active and parent!=weapon and key not in ["ball","flash"]:
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		if mat==null:node.material_override=ultra.unit if parent!=arena else ultra.geometry
+	parent.add_child(node)
+	return node
+func setup_view():
+	var quality=int(opt("Quality"))
+	if quality==last_quality:
+		return
+	last_quality=quality
+	get_viewport().scaling_3d_scale=0.8 if quality==0 else 1.0
+	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_8X][quality]
+func build():
+	wipe(arena)
+	wipe(weapon)
+	arena.visible=true
+	setup_view()
+	current_map=int(opt("Scene"))
+	var sky=Sky.new()
+	var top=Color(SKY_TOP[current_map])
+	var edge=Color(HORIZON[current_map])
+	var field=material_for(sky_program)
+	field.set_shader_parameter("top_color",Vector3(top.r,top.g,top.b))
+	field.set_shader_parameter("rim_color",Vector3(edge.r,edge.g,edge.b))
+	field.set_shader_parameter("cloud",grain_map)
+	field.set_shader_parameter("night",current_map==3)
+	sky.sky_material=field
+	cam.environment.background_mode=Environment.BG_SKY
+	cam.environment.sky=sky
+	ultra.configure()
+	course=null
+	var mapmat=material_for(level_shader)
+	var h=Color(HORIZON[current_map])
+	mapmat.set_shader_parameter("haze",Vector3(h.r,h.g,h.b))
+	mapmat.set_shader_parameter("surface_field",grain_map)
+	mapmat.set_shader_parameter("area",current_map)
+	mapmat.set_shader_parameter("details",opt("Quality")>0)
+	if opt("Atmosphere") and opt("Quality")>0 and mode!=3:
+		var cloud=MultiMeshInstance3D.new()
+		var flakes=MultiMesh.new()
+		flakes.transform_format=MultiMesh.TRANSFORM_3D
+		flakes.mesh=QuadMesh.new()
+		flakes.instance_count=630 if ultra.active else (490 if opt("Quality")==2 else 220)
+		var rand=RandomNumberGenerator.new()
+		rand.seed=2003
+		for j in flakes.instance_count:
+			flakes.set_instance_transform(j,Transform3D(Basis.IDENTITY,Vector3(rand.randf_range(-19,19),rand.randf_range(0,10),rand.randf_range(-37,5))))
+		cloud.multimesh=flakes
+		cloud.custom_aabb=AABB(Vector3(-24,-1,-45),Vector3(48,14,55))
+		cloud.material_override=material_for(motes_program)
+		cloud.material_override.set_shader_parameter("zone",current_map)
+		arena.add_child(cloud)
+	if ultra.active:
+		ultra.build()
+	else:
+		var landscape=art(arena,"map"+str(current_map),mapmat)
+		landscape.scale=Vector3(1.5,1.24,1.9)
+		landscape.position=Vector3(0,-.055,-7.5)
+	var floor_obj=MeshInstance3D.new()
+	floor_obj.mesh=PlaneMesh.new()
+	floor_obj.mesh.size=Vector2(290,290) if ultra.active else Vector2(46,59)
+	floor_obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floor_obj.position=Vector3(0,0,-17)
+	floor_mat=ultra.terrain if ultra.active else material_for(floor_shader)
+	var c=Color(CONCRETE[current_map])
+	floor_mat.set_shader_parameter("tint",Vector3(c.r,c.g,c.b))
+	floor_mat.set_shader_parameter("grain",grain_map)
+	floor_mat.set_shader_parameter("ink",Vector3(accent.r,accent.g,accent.b))
+	floor_mat.set_shader_parameter("sector",current_map)
+	floor_mat.set_shader_parameter("divider",not free_zone())
+	floor_mat.set_shader_parameter("cover",mode==2 and not free_zone())
+	floor_mat.set_shader_parameter("polish",opt("Quality")!=0)
+	floor_mat.set_shader_parameter("depot",mode==4)
+	if mode==4:
+		if not shade_cache.has(current_map):
+			var pixels=FileAccess.get_file_as_bytes("res://art/shade%d.bin"%current_map)
+			shade_cache[current_map]=ImageTexture.create_from_image(Image.create_from_data(768,768,false,Image.FORMAT_R8,pixels))
+		floor_mat.set_shader_parameter("occlusion",shade_cache[current_map])
+		if not ultra.active:art(arena,"depot%d"%current_map,mapmat)
+	floor_obj.material_override=floor_mat
+	arena.add_child(floor_obj)
+	if not free_zone():
+		if ultra.active:art(arena,"lowwall")
+		else:art(arena,"divider").scale.x=1.5
+		if mode==2:
+			art(arena,"shutter")
+			sign3d("02",Vector3(0,2.87,-6.64),110)
+			sign3d("P E E K    /    H A L L",Vector3(0,2.16,-6.64),20)
+	actor_joints=[]
+	bot=Node3D.new()
+	arena.add_child(bot)
+	var style=1 if mode==4 else int(opt("Target"))
+	if mode==3 or style==0:
+		art(bot,"ball")
+	else:
+		art(bot,"operator" if ultra.active else "bot"+str(style))
+		for j in [-1,1]:
+			var arm=art(bot,"arm"+str(style))
+			arm.visible=mode!=4
+			arm.position=Vector3(j*0.347,-0.357,0)
+			var thigh=art(bot,"leg"+str(style))
+			thigh.position=Vector3(j*0.135,-0.84,0)
+			var shin=art(thigh,"boot"+str(style))
+			shin.position=Vector3(0,-0.34,0.025)
+			actor_joints.append([arm,thigh,shin])
+	bot.scale=Vector3.ONE*(1.0 if mode in [3,4] else opt("Size"))
+	if mode==4:
+		course=DuelCourse.new(self)
+	cam.keep_aspect=Camera3D.KEEP_WIDTH
+	cam.fov=hip_fov()
+	cam.position=Vector3(0,1.65,2)
+	cam.rotation=Vector3.ZERO
+	cam.near=0.013
+	weapon.visible=opt("Gun")
+	weapon_mat=ultra.gun_material() if ultra.active else material_for(view_shader)
+	weapon_mat.set_shader_parameter("texture_field",grain_map)
+	weapon_mat.set_shader_parameter("bounce",Vector3(h.r,h.g,h.b))
+	gear.fresh()
+	ads=0
+	fx_age=1
+	pace=0
+	sway=0
+	stride=0
+	next_hud=0
+	hit_mark=0
+	previous_position=cam.position
+	pose_weapon(0.0)
+const COVER=AABB(Vector3(-0.53,0,0.4),Vector3(1.06,2.05,0.22))
+var base_pos=Vector3.ZERO
+var jump_y=0.0
+var vy=0.0
+var crouch=0.0
+var lean=Vector2.ZERO
+var seen=-1
+var waiting=0.0
+var late=0
+var message=""
+var info
+func start(m):
+	commit_numbers()
+	mode=m
+	locked.clear()
+	actions.clear()
+	zoomed=false
+	time_live=0
+	base_pos=Vector3(0,0,2)
+	jump_y=0
+	vy=0
+	crouch=0
+	lean=Vector2.ZERO
+	late=0
+	waiting=0
+	seen=-1
+	wipe(ui)
+	build()
+	sens=opt("Sensitivity")
+	clock=opt("Seconds")
+	if m==3:
+		sens=lab.current[0]
+		clock=lab.seconds
+	elapsed=-2.0
+	hits=0
+	shots=0
+	reaction=0
+	tracked=0
+	difficulty=1
+	if m!=3 and opt("Adaptive"):
+		for row in history:
+			if row[0]==MODES[m]:
+				difficulty=1.15 if row[1]>=90 else (0.85 if row[1]<60 else 1.0)
+				break
+		if m==0 and opt("Target")==0:
+			bot.scale/=difficulty
+	kick=0
+	cooldown=0
+	playing=true
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	panel(320,16,640,48,Color(0.03,0.06,0.1,0.88)).z_index=2
+	hud=label("",342,26,19)
+	cue=label("",568,226,30)
+	if m==4:
+		panel(19,78,504,44,Color(0.025,0.05,0.09,0.89)).z_index=2
+		info=label("Duel   •   Bot %d ms"%opt("Bot ms"),31,88,17)
+		timer_strip=panel(19,121,0,3,Color("ffab66"))
+		timer_strip.z_index=3
+		cue.position=Vector2(390,155)
+		cue.size=Vector2(500,45)
+		cue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		cue.add_theme_constant_override("outline_size",5)
+		cue.add_theme_color_override("font_outline_color",BG)
+	gear.hud()
+	if m==3:lab.hud()
+	bearing=label("",487,92,22,INK)
+	reticle=Control.new()
+	reticle.z_index=-1
+	ui.add_child(reticle)
+	hud.z_index=3
+	cue.z_index=3
+	bearing.z_index=3
+	if mode==4:
+		info.z_index=3
+	if m in [1,3]:
+		cue.position=Vector2(440,189)
+		cue.size=Vector2(400,47)
+		cue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		cue.add_theme_constant_override("outline_size",4)
+		cue.add_theme_color_override("font_outline_color",BG)
+	reticle.position=Vector2(640,360)
+	reticle.draw.connect(draw_cross)
+	spawn()
+	previous_bot=bot.position
+	pose_bot(0.0)
+func draw_cross():
+	if hit_mark>0:
+		for i in 4:
+			var arm=Vector2.RIGHT.rotated(PI*0.25+i*PI*0.5)
+			reticle.draw_line(arm*9,arm*17,BG,4,true)
+			reticle.draw_line(arm*9,arm*17,Color.WHITE,2,true)
+	if gear.pulse() and gear.lock:
+		reticle.draw_arc(Vector2.ZERO,13.,0.,TAU,32,Color("53ffd1"),2,true)
+	if ads>=0.9:
+		reticle.draw_circle(Vector2.ZERO,3.2,Color("ff4343"))
+		if last_scope==4:
+			reticle.draw_arc(Vector2.ZERO,19.,0.,TAU,60,Color("ff5537"),1.7,true)
+			for aim in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
+				reticle.draw_line(aim*19,aim*26,Color("ff5537"),2.)
+		if last_scope in [2,3,5]:
+			reticle.draw_arc(Vector2.ZERO,690,0,TAU,144,Color(0.01,0.02,0.03,0.97),815)
+			reticle.draw_arc(Vector2.ZERO,280,0,TAU,144,BG,8,true)
+			reticle.draw_arc(Vector2.ZERO,273,0,TAU,144,Color("456270"),2,true)
+			for j in 13:
+				reticle.draw_arc(Vector2.ZERO,270-j*2,0,TAU,140,Color(.014,.025,.039,.26*pow(1.-j/13.,2)),2.2,true)
+			if last_scope==5:
+				for dir in [-1,1]:
+					for j in range(1,9):
+						var y=24.*j
+						reticle.draw_line(Vector2(dir*5,y),Vector2(dir*(6+j*8),y),Color(.02,.02,.02,.81),1.0)
+						reticle.draw_circle(Vector2(dir*(10+j*8),y),1.7,Color(.04,.04,.04,.75))
+			if last_scope==2:reticle.draw_arc(Vector2.ZERO,58.,-PI*.89,-PI*.11,48,Color("e3341a"),3.,true)
+			for v in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+				reticle.draw_line(v*10,v*282,BG,1.3,true)
+				reticle.draw_line(v*224,v*280,BG,5)
+				for i in range(1,7):
+					var p=v*i*31
+					var t=v.orthogonal()*(8 if i%2==0 else 4)
+					reticle.draw_line(p-t,p+t,BG,1.5,true)
+		return
+	for v in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		reticle.draw_line(v*3,v*(3+opt("Crosshair")),BG,4)
+		reticle.draw_line(v*3,v*(3+opt("Crosshair")),accent,2)
+func shoot_fx():
+	fx_age=0.0
+	fx_seed+=1
+	burst.rotation.z=fx_seed*2.166
+func pose_weapon(dt):
+	if hit_mark>0:
+		hit_mark-=dt
+		if hit_mark<=0:
+			reticle.queue_redraw()
+	var old=ads
+	ads=move_toward(ads,1.0 if zoomed else 0.0,dt/[0.135,0.146,0.175,0.202,0.232][active_weapon])
+	var ease=ads*ads*(3.0-2.0*ads)
+	var power=lerpf(1.0,magnification(),ease)
+	var hfov=tan(deg_to_rad(hip_fov())*0.5)
+	if old!=ads or dt==0:
+		cam.fov=rad_to_deg(2.0*atan(hfov/power))
+		if dt>0 and is_instance_valid(reticle):
+			reticle.queue_redraw()
+	var delta=cam.position.distance_to(previous_position)
+	previous_position=cam.position
+	pace+=min(delta,0.14)*2.36
+	sway=move_toward(sway,min(1.0,delta/max(0.001,dt)*0.25),dt*6.0)
+	var move=(1.0-ease) if opt("Motion") and mode!=3 else 0.0
+	var clock_fx=Time.get_ticks_msec()*0.001
+	var breathing=(0.0022*sin(clock_fx*2.6)+0.006*sin(pace*2.0)*sway)*move
+	var travel=0.009*sin(pace)*sway*move
+	var a=fx_age
+	fx_age+=dt
+	var amp=[0.9,0.52,0.79,1.17,1.36][active_weapon]
+	var recoil=amp*minf(1.0,(a+0.005)*90.0)*exp(-17.0*a)*cos(a*23.0)
+	var macro=0.175
+	var ratio=hfov/1.257
+	var back=[-0.495,-0.59,-0.617,-0.66,-0.69][active_weapon]
+	var pose=Vector3(0.258+travel,-0.213+breathing,back)
+	if active_weapon==0:
+		pose=Vector3(0.174+travel,-0.17+breathing,back)
+	pose=pose.lerp(Vector3(0,-AIM_HEIGHT[last_scope],-0.39),ease)
+	pose.y-=sin(ads*PI)*0.016
+	pose.z+=recoil*0.056
+	weapon.position=pose*Vector3(ratio,ratio,1)*macro
+	weapon.scale=Vector3(ratio,ratio,1)*macro
+	weapon.rotation=Vector3((0.049*(1-ease)+recoil*0.094*(1-0.66*ease))*ratio,0.18*(1.0-ease)*ratio,-0.032*(1.0-ease)-0.083*sin(ads*PI)+0.023*recoil)
+	weapon.visible=opt("Gun") and (last_scope not in [2,3,5] or ads<0.90)
+	moving_part.position.z=0.052*sin(min(1.0,a/0.083)*PI)
+	hands.position.z=-recoil*0.005
+	burst.visible=opt("Flash") and a<0.034 and ease<0.75
+	burst.scale=Vector3.ONE*max(0.05,(1.0-a/0.034))*amp
+	if a<0.1 or fire_light!=0.0:
+		fire_light=max(0.0,1.0-a/0.058) if opt("Flash") else 0.0
+		weapon_mat.set_shader_parameter("flash_strength",fire_light)
+	gear.animate()
+func pose_bot(dt):
+	if mode==4:
+		course.animate(dt)
+		return
+	var b=bot.position
+	var travel=b-previous_bot
+	previous_bot=b
+	floor_mat.set_shader_parameter("foot",Vector3(b.x,1.0 if bot.visible and not actor_joints.is_empty() else 0.0,b.z))
+	if actor_joints.is_empty() or not bot.visible:
+		return
+	if not free_zone():
+		bot.rotation.y=atan2(cam.position.x-b.x,cam.position.z-b.z)
+	var step_size=min(0.13,Vector2(travel.x,travel.z).length())
+	var speed=min(1.0,step_size/max(dt,0.0001)*0.4)
+	stride+=step_size*4.8
+	var gait=sin(stride)*speed
+	for i in 2:
+		var arm=actor_joints[i][0]
+		var thigh=actor_joints[i][1]
+		var calf=actor_joints[i][2]
+		var dir=1 if i==0 else -1
+		var step=gait*dir
+		arm.rotation.x=-0.34-0.22*step
+		arm.rotation.z=-dir*0.13
+		thigh.rotation.z=-dir*0.09+step*0.26
+		thigh.rotation.x=-0.08+step*0.23
+		calf.rotation.x=0.13+maxf(0.0,-step)*0.49
+func sign3d(t,p,sz):
+	var l=Label3D.new()
+	l.text=t
+	l.font_size=sz
+	l.pixel_size=0.01
+	l.outline_size=0
+	l.position=p
+	l.modulate=accent
+	arena.add_child(l)
+func spawn():
+	bot.visible=true
+	if mode==3:
+		lab.target()
+		return
+	if mode==4:
+		course.enter()
+		return
+	age=0
+	visible_age=0
+	side=[-1,1].pick_random()
+	delay=randf_range(0.35,1.45)
+	var y=randf_range(1.1,3.4) if mode==3 or opt("Target")==0 else 1.6*opt("Size")
+	bot.position=Vector3(randf_range(-5,5)*difficulty,y,-9)
+	if mode==0:
+		bot.position.z=-randf_range(9.,27.)
+		bot.position.x=randf_range(-1.,1.)*min(14.,-bot.position.z*.68)*difficulty
+	if mode in [2,4]:
+		bot.position.x=0
+	if free_zone():
+		for attempt in 40:
+			ring_phase=randf_range(-PI,PI)
+			bot.position=Vector3(sin(ring_phase)*16,bot.position.y,-16+cos(ring_phase)*20)
+			if bot.position.distance_to(cam.position)>4 and (mode!=4 or cam.is_position_in_frustum(bot.position)):
+				break
+		bot.rotation.y=atan2(cam.position.x-bot.position.x,cam.position.z-bot.position.z)
+		return
+	for i in 30:
+		if not hidden_by_box(bot.position):
+			break
+		if mode in [2,4]:
+			break
+		bot.position.x=randf_range(-6.5,6.5)
+func hidden_by_box(p):
+	if mode==4:
+		return course.blocked(cam.position,p)
+	if free_zone():
+		return false
+	if range_wall.intersects_segment(cam.position,p)!=null:
+		return true
+	if mode==2 and AABB(Vector3(-2,0,-7.25),Vector3(4,4,0.5)).intersects_segment(cam.position,p)!=null:
+		return true
+	return false
+func on_target():
+	if mode==4 and (course.phase==DuelCourse.Phase.DOWN or (course.phase==DuelCourse.Phase.OPEN and course.door_progress<=.62)):
+		return false
+	if not bot.visible:
+		return false
+	var origin=cam.position
+	var dir=-cam.global_basis.z
+	var d=bot.position-origin
+	var t=d.dot(dir)
+	if t<0:
+		return false
+	var p=origin+dir*t
+	if p.distance_to(bot.position)<=0.24*bot.scale.x and not hidden_by_box(p):
+		return true
+	if mode==3 or mode==1 or opt("Head only") or (mode!=4 and opt("Target")==0):
+		return false
+	var hit=AABB(Vector3(-0.31,-0.87,-0.17),Vector3(0.62,0.62,0.34)).intersects_ray(bot.to_local(origin),bot.global_basis.inverse()*dir)
+	return hit!=null and not hidden_by_box(bot.to_global(hit))
+var audio=AudioStreamPlayer.new()
+func make_sound():
+	add_child(audio)
+	var wav=AudioStreamWAV.new()
+	wav.format=AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate=22050
+	var data=PackedByteArray()
+	data.resize(2200)
+	for i in 1100:
+		data.encode_s16(i*2,int(13000*sin(i*0.29)*exp(-i/290.0)))
+	wav.data=data
+	audio.stream=wav
+func move_player(dt,axes,ctrl,low,mouse_side):
+	var aim=axes if ctrl else Vector2.ZERO
+	aim.x=clamp(aim.x+mouse_side,-1,1)
+	lean=lean.move_toward(aim,dt*7)
+	crouch=move_toward(crouch,0.62 if low else 0.0,dt*4)
+	vy-=19*dt
+	jump_y=max(0.0,jump_y+vy*dt)
+	if jump_y<=0:
+		vy=0
+	if not ctrl and (free_zone() or opt("WASD") or mode==4):
+		var goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(2 if low else 4)
+		goal.x=clamp(goal.x,-19.4,19.4)
+		goal.z=clamp(goal.z,(-36.4 if mode==4 else -42.7) if free_zone() else .62,5.7 if mode==4 else 9.6)
+		base_pos=course.slide(base_pos,goal,.40) if mode==4 else goal
+	var eye=base_pos+Vector3(lean.x*0.7,1.65-crouch+jump_y+lean.y*0.46,0).rotated(Vector3.UP,cam.rotation.y)
+	cam.position=course.slide(base_pos,eye,.21) if mode==4 else eye
+	cam.rotation.z=-lean.x*0.19
+func fire():
+	if cooldown>0 or elapsed<0 or mode==1 or (mode==3 and lab.part!=0):
+		return
+	if mode==4:
+		course.trigger()
+		return
+	if not gear.consume():return
+	shots+=1
+	cooldown=0.09 if mode==3 else [0.23,0.075,0.105,0.35,0.82][active_weapon]
+	shoot_fx()
+	if on_target():
+		hits+=1
+		hit_mark=0.105
+		reticle.queue_redraw()
+		reaction+=visible_age if mode==2 else age
+		if opt("Volume")>0:
+			audio.volume_db=linear_to_db(opt("Volume"))
+			audio.play()
+		spawn()
+	if opt("Recoil") and mode!=3:
+		cam.rotation.x=min(1.4,cam.rotation.x+[0.018,0.008,0.012,0.023,0.042][active_weapon])
+func orbit(t):
+	var a=ring_phase+t*side
+	bot.position.x=16*sin(a)
+	bot.position.z=-16+20*cos(a)
+	bot.rotation.y=atan2(cam.position.x-bot.position.x,cam.position.z-bot.position.z)
+func _input(e):
+	if e is InputEventKey and e.echo:
+		return
+	var code=0
+	if e is InputEventKey:
+		code=e.keycode
+	elif e is InputEventMouseButton and e.button_index in [1,2,3,8,9]:
+		code=-e.button_index
+	if capture>=0:
+		if code and e.pressed:
+			get_viewport().set_input_as_handled()
+			if code==KEY_ESCAPE:
+				settings()
+			else:
+				assign(code)
+		return
+	if not playing:
+		return
+	if gear.handle(e,code):return
+	if code==KEY_ESCAPE and e.pressed:
+		if mode==3:lab.pause()
+		else:home()
+		return
+	if e is InputEventMouseMotion:
+		if mode==3 and (elapsed<0 or lab.part==1):return
+		var v=e.screen_relative*deg_to_rad(rate(opt("Game"),sens))/lerpf(1.0,magnification(),ads*ads*(3.0-2.0*ads))
+		cam.rotation.y-=v.x
+		cam.rotation.x=clamp(cam.rotation.x+v.y*(1 if opt("Invert Y") else -1),-1.4,1.4)
+	if not code:
+		return
+	for i in KEYS.size():
+		if key(i)!=code:
+			continue
+		actions[i]=e.pressed
+		if not e.pressed:
+			return
+		if latch(i):
+			locked[i]=not held(i)
+			if i in [6,7] and held(i):
+				locked[13-i]=false
+		if i==4 and mode!=3 and elapsed>=0 and jump_y<=0:
+			vy=5.6
+		if i==9:
+			fire()
+		return
+func magnification():
+	return ZOOMS[last_scope]
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not testing:
+		if mode==3:lab.pause()
+		else:home()
+func accuracy():
+	return 100.0*tracked/max(0.001,elapsed) if mode==1 else 100.0*hits/max(1,shots)
+func _process(dt):
+	if not playing:
+		return
+	var prefix=MODES[mode]
+	next_hud-=dt
+	if next_hud<=0.0 and mode!=3:
+		hud.text="%s      %02d s      %d hits      %.1f%%      %d FPS"%[prefix,ceil(clock),hits,accuracy(),Engine.get_frames_per_second()]
+		if mode==1:hud.text="Tracking      %02d s      %.1f s bám      %.1f%%      %d FPS"%[ceil(clock),tracked,accuracy(),Engine.get_frames_per_second()]
+		next_hud=0.08
+	gear.step(dt)
+	if mode!=1 and mode!=3:gear.refresh()
+	elapsed+=dt
+	cue.text="READY  %d"%ceil(-elapsed) if elapsed<0 else ""
+	if elapsed<0:
+		if mode in [1,3]:gear.refresh()
+		if mode==3:hud.text="Flick    /    Bắn từng bia, sau đó giữ laser để bám"
+		pose_weapon(dt)
+		return
+	if mode==3:
+		lab.step(dt)
+		return
+	clock-=dt
+	age+=dt
+	cooldown-=dt
+	if mode!=3:
+		var axes=Vector2(int(held(3))-int(held(2)),int(held(0))-int(held(1)))
+		var lateral=int(held(7))-int(held(6))
+		move_player(dt,axes,held(8),held(5),lateral)
+		var want_ads=held(10) and not gear.busy() and not gear.menu
+		if zoomed!=want_ads:
+			zoomed=want_ads
+			reticle.queue_redraw()
+		if held(9) and active_weapon in [1,2] and mode in [0,2,4]:
+			fire()
+	pose_weapon(dt)
+	if (free_zone() or mode==4) and bot.visible:
+		var local=cam.to_local(bot.position)
+		var angle=rad_to_deg(atan2(local.x,-local.z))
+		bearing.text=("←   Trái  %d°"%abs(angle) if angle<0 else "Phải  %d°   →"%angle) if not cam.is_position_in_frustum(bot.position) else ""
+	else:
+		bearing.text=""
+	var t=age*opt("Speed")*difficulty
+	if mode==1:
+		if free_zone():
+			orbit(t*0.52)
+		else:
+			bot.position.x=4.5*sin(t*1.23)+sin(t*2.2)
+		bot.position.y=1.65*opt("Size")+0.65*(1+sin(t*2.7))
+		gear.trace(minf(dt,dt+clock))
+		gear.refresh()
+		if gear.lock:
+			cue.text="LOCK"
+			cue.add_theme_color_override("font_color",accent)
+	elif mode==4:
+		course.tick(dt)
+	elif mode==2:
+		var f=max(0.0,age-delay)*opt("Speed")*difficulty
+		if free_zone():
+			orbit(t*0.53)
+			bot.visible=age>delay
+		else:
+			bot.position.x=side*min(4.8,5*f,5*(2.1-f))
+		if not hidden_by_box(bot.position):
+			visible_age+=dt
+		if f>=(4.0 if free_zone() else 2.1):
+			spawn()
+	pose_bot(dt)
+	if clock<=0:
+		finish()
+func finish():
+	playing=false
+	if mode==3:
+		lab.finish_trial()
+		return
+	var samples=course.attempts if mode==4 else hits
+	history.push_front([MODES[mode],accuracy(),hits,reaction*1000/max(1,samples),sens,Time.get_datetime_string_from_system(false,true),tracked,late,shots,samples,course.enemy_shots if mode==4 else 0,gear.best if mode==1 else 0.,int(opt("FOV")),GAMES[opt("Game")],int(opt("DPI")),int(opt("Bot ms")) if mode==4 else 0,"hit_only" if mode==4 else ""])
+	history.resize(min(200,history.size()))
+	cfg.set_value("data","history",history)
+	save()
+	stats()
+func advice():
+	if history.is_empty():
+		return "Khởi động với Flick, sau đó thử Tracking và Peek."
+	var worst=101
+	var name_of_mode=""
+	for m in MODES.slice(0,3):
+		var n=0
+		var total=0.0
+		for row in history.slice(0,12):
+			if row[0]==m:
+				total+=row[1]
+				n+=1
+		if n==0:
+			return "Thử thêm "+m+" để có dữ liệu so sánh."
+		if total/n<worst:
+			worst=total/n
+			name_of_mode=m
+	return "Tập thêm 3 lượt "+name_of_mode+" rồi so sánh với hôm trước."
+func stats():
+	shell(2,"Lịch sử luyện tập")
+	tip(btn("Lịch sử sens & FOV",24,298,166,lab.history_view),"Góc nhìn và độ nhạy đã đo, đối chứng và đề xuất cá nhân.")
+	label("Gợi ý   •   "+advice(),260,130,18,accent)
+	if history.size()>0 and history[0][0]=="Duel":
+		var latest=history[0]
+		if latest.size()>=17:
+			label("Duel    /    Bạn %d trên %d phát    •    Bot %d trên %d phát    •    %d mẫu trúng"%[latest[2],latest[8],latest[7],latest[10],latest[9]],260,165,16,DIM)
+		else:
+			label("Duel trước v0.6    /    Chỉ số cũ có thể bao gồm phát trượt.",260,165,16,DIM)
+	elif history.size()>0 and history[0][0]=="Tracking" and history[0].size()>=12:
+		label("Laser    /    Bám liên tục tốt nhất   %.2f s"%history[0][11],260,165,16,DIM)
+	label("THỜI GIAN",275,205,14,DIM)
+	label("BÀI TẬP",530,205,14,DIM)
+	label("TỈ LỆ",695,205,14,DIM)
+	label("TRÚNG / BÁM",840,205,14,DIM)
+	label("TB (ms)",1005,205,14,DIM)
+	label("SENS",1150,205,14,DIM)
+	for i in min(7,history.size()):
+		var row=history[i]
+		var y=245+i*49
+		panel(260,y-7,970,43,PANEL)
+		label(row[5],275,y,16)
+		label(row[0],530,y,16)
+		label("%.1f%%"%row[1],695,y,17,accent)
+		label("%.1f s"%row[6] if row[0]=="Tracking" else str(row[2]),840,y,17)
+		label("%.0f ms"%row[3] if (row[9] if row.size()>9 else (row[8] if row[0]=="Duel" and row.size()>8 else row[2]))>0 else "—",1005,y,17)
+		label("%.3f"%row[4],1150,y,17)
+	if history.is_empty():
+		label("Hoàn thành một lượt để xem kết quả.",275,285)
+	else:
+		btn("Tập lại",260,630,185,start.bind(MODES.find(history[0][0])),true)
+	btn("Xuất CSV",1020,630,190,files.bind("csv"))
+	notice=label("",480,640,16,accent)
+func block_pos(i):
+	return Vector3((int(i)%7-3)*2,1.3,-6+floor(float(i)/7)*1.25)
+func editor():
+	shell(3,"Map Editor   /   Custom")
+	label("Chọn ô để đặt hoặc gỡ vật cản. Tối đa 4 khối.",260,133,19)
+	label("VÙNG MỤC TIÊU",475,201,15,accent)
+	for i in 28:
+		btn("■" if i in blocks else "+",260+i%7*86,247+int(i/7.0)*72,78,change_block.bind(i),i in blocks,64)
+	label("▲   NGƯỜI CHƠI",478,550,15,accent)
+	btn("Chơi thử",927,249,275,preview,true)
+	btn("Nhập JSON",927,316,275,files.bind("load"))
+	btn("Xuất JSON",927,383,275,files.bind("save"))
+	btn("Dọn bản đồ",927,450,275,clear_map)
+	notice=label("Đã đặt %d / 4 khối"%blocks.size(),260,621,17,DIM)
+func clear_map():
+	blocks=[]
+	store_map()
+func change_block(i):
+	if i in blocks:
+		blocks.erase(i)
+	elif blocks.size()<4:
+		blocks.append(i)
+	store_map()
+func store_map():
+	cfg.set_value("data","blocks",blocks)
+	save()
+	editor()
+func preview():
+	put("Map",2)
+	start(0)
+func files(action):
+	dialog=FileDialog.new()
+	ui.add_child(dialog)
+	dialog.access=FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE if action=="load" else FileDialog.FILE_MODE_SAVE_FILE
+	dialog.add_filter("*.csv" if action=="csv" else "*.json")
+	dialog.current_file="aimforge.csv" if action=="csv" else "arena.json"
+	dialog.file_selected.connect(file_action.bind(action))
+	dialog.popup_centered(Vector2i(850,520))
+func file_action(path,action):
+	if action=="load":
+		notice.text="Map không hợp lệ"
+		var f=FileAccess.open(path,FileAccess.READ)
+		if not f or f.get_length()>4096:
+			return
+		var data=JSON.parse_string(f.get_as_text())
+		if not data is Array or data.size()>4:
+			return
+		var validated=[]
+		for i in data:
+			if typeof(i)!=TYPE_FLOAT or i<0 or i>=28 or i!=floor(i) or int(i) in validated:
+				return
+			validated.append(int(i))
+		blocks=validated
+		store_map()
+	else:
+		var f=FileAccess.open(path,FileAccess.WRITE)
+		if not f:
+			notice.text="Không ghi được tệp"
+			return
+		if action=="csv":
+			f.store_csv_line(["mode","percent","hits","mean_ms","sens","date","tracking_seconds","late","shots","reaction_samples","bot_shots","best_lock_seconds","horizontal_fov","game","dpi","bot_ms","reaction_rule"])
+			for row in history:
+				var out=row.duplicate()
+				while out.size()<17:out.append("")
+				if row.size()<17 and row[0]=="Duel":out[16]="legacy"
+				f.store_csv_line(PackedStringArray(out))
+		else:
+			f.store_string(JSON.stringify(blocks))
+		notice.text="Đã xuất tệp"
+func smoke():
+	var probe=ConfigFile.new()
+	probe.set_value("data","ok",true)
+	assert(probe.save("res://test.tmp")==OK)
+	probe.clear()
+	assert(probe.load("res://test.tmp")==OK and probe.get_value("data","ok"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://test.tmp"))
+	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().has("--screens"):
+		await captures()
+	settings()
+	conversion_menu()
+	finder()
+	stats()
+	editor()
+	change_block(2)
+	file_action("res://map-test.tmp","save")
+	clear_map()
+	file_action("res://map-test.tmp","load")
+	assert(blocks==[2])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://map-test.tmp"))
+	clear_map()
+	for i in 3:
+		start(i)
+		elapsed=1
+		bot.position=Vector3(0,1.65,-9)
+		assert(on_target()==(i!=2))
+		fire()
+		_process(0.016)
+		finish()
+	file_action("res://csv-test.tmp","csv")
+	assert(FileAccess.get_file_as_string("res://csv-test.tmp").contains("Tracking"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://csv-test.tmp"))
+	verify_lab()
+	verify_equipment()
+	assert(is_equal_approx(rate(4,100),0.15))
+	for i in 5:
+		assert(is_equal_approx(rate(i,inverse(i,0.07)),0.07))
+	active_tab=1
+	settings()
+	var input=ui.get_node("DuelTime")
+	input.text="600"
+	input.text_changed.emit(input.text)
+	home()
+	assert(opt("Bot ms")==600)
+	start(4)
+	elapsed=1
+	assert(course.range_ms==600)
+	for i in 80:
+		_process(.016)
+	assert(course.phase==DuelCourse.Phase.RUN)
+	assert(bot.visible)
+	var wave=course.wave
+	var last_pos=bot.position
+	cam.rotation.y=PI
+	fire()
+	assert(course.wave==wave and bot.visible and course.phase!=DuelCourse.Phase.DOWN)
+	assert(bot.position==last_pos and shots==1 and course.attempts==0)
+	cam.rotation.y=0
+	bot.position=Vector3(0,1.6,-1.2)
+	cam.look_at(bot.position)
+	course.known=cam.position
+	course.corner=false
+	course.set_phase(DuelCourse.Phase.AIM)
+	course.load_pose=0
+	course.animate(.14)
+	course.tick(.005)
+	assert(course.locked_at>=0)
+	course.locked_at=1000000
+	course.tick(.002,1450000)
+	assert(late==0)
+	course.solution=cam.position+Vector3(2.,1.,0)
+	course.locked_at=1000000
+	course.tick(.002,1601000)
+	assert(late==0 and course.enemy_shots==1 and playing)
+	course.set_phase(DuelCourse.Phase.AIM)
+	course.tick(.002)
+	course.solution=course.torso()
+	course.locked_at=1000000
+	course.tick(.002,1601000)
+	assert(late==1 and course.enemy_shots==2 and playing and bot.visible)
+	cooldown=0
+	var sample_time=mini(Time.get_ticks_usec()-1,317000)
+	seen=Time.get_ticks_usec()-sample_time
+	cam.rotation.x+=.34
+	fire()
+	assert(hits==0 and course.attempts==0 and seen>0)
+	cooldown=0
+	cam.look_at(bot.position)
+	fire()
+	assert(hits==1 and course.phase==DuelCourse.Phase.DOWN)
+	assert(course.attempts==1 and reaction>=sample_time/1000000.)
+	course.tick(.8)
+	assert(course.wave==wave+1)
+	finish()
+	active_tab=1
+	settings()
+	preset_ms(500)
+	assert(opt("Bot ms")==500)
+	var field_ms=ui.get_node("DuelTime")
+	field_ms.text="5"
+	field_ms.text_changed.emit("5")
+	assert(opt("Bot ms")==500)
+	assert(cfg.save("res://save-test.tmp")==OK)
+	var profile=ConfigFile.new()
+	assert(profile.load("res://save-test.tmp")==OK and profile.get_value("options","Bot ms")==500)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://save-test.tmp"))
+	print("TIMING_AND_DUEL_OK")
+	print("DUEL_MOVEMENT_CONVERSION_OK")
+	for i in 5:
+		tab(i)
+		put("Weapon",i)
+		put("Scope",3)
+		put("Laser scope",3)
+		put("Scene",i)
+		put("Zone",1)
+		start([0,1,2,4,0][i])
+		elapsed=1
+		var a=bot.position
+		move_player(4,Vector2(0,1),false,false,0)
+		assert(base_pos.z< -10 or mode==4)
+		move_player(8,Vector2(0,-1),false,false,0)
+		assert(base_pos.z>6 or mode==4)
+		actions[10]=true
+		put("Scope",3)
+		_process(0.01)
+		assert(zoomed and ads>0 and ads<1)
+		for k in 26:
+			_process(0.01)
+		assert(cam.fov<50 and not weapon.visible)
+		shoot_fx()
+		pose_weapon(0.01)
+		assert(burst.visible==false)
+		pose_weapon(0.01)
+		assert(moving_part.position.z>0)
+		actions[10]=false
+		_process(0.01)
+		assert(not zoomed)
+		for k in 26:
+			_process(0.01)
+		assert(weapon.visible and is_equal_approx(cam.fov,103.0))
+		shoot_fx()
+		pose_weapon(0.012)
+		assert(burst.visible==(mode!=1))
+		pose_weapon(0.17)
+		pose_weapon(0.012)
+		assert(not burst.visible)
+	assert(key(6)==-9 and key(7)==-8)
+	capture=6
+	assign(KEY_Q)
+	set_latch(true,6)
+	start(0)
+	var e=InputEventKey.new()
+	e.keycode=KEY_Q
+	e.pressed=true
+	_input(e)
+	e.pressed=false
+	_input(e)
+	assert(held(6))
+	e.pressed=true
+	_input(e)
+	assert(not held(6))
+	set_latch(false,6)
+	_input(e)
+	assert(held(6))
+	e.pressed=false
+	_input(e)
+	assert(not held(6))
+	put("Zone",0)
+	start(0)
+	move_player(5,Vector2(0,1),false,false,0)
+	assert(base_pos.z>0)
+	print("ZONES_BINDINGS_SCOPE_OK")
+	for q in [0,2,3,1]:
+		put("Quality",q)
+		put("FOV",[60,103,130,90][q])
+		put("Gun",q!=0)
+		put("Flash",false)
+		put("Motion",false)
+		start(0)
+		assert(weapon.visible==(q!=0))
+		shoot_fx()
+		pose_weapon(0.01)
+		assert(not burst.visible and fire_light==0.0)
+		assert(get_viewport().msaa_3d==[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_8X][q])
+		assert(ultra.active==(q==3) and ultra.sun.shadow_enabled==(q==3))
+		assert(is_equal_approx(cam.fov,float(opt("FOV"))))
+	put("Gun",true)
+	put("Flash",true)
+	put("Motion",true)
+	print("QUALITY_AND_ANIMATION_OK")
+	home()
+	print("AIMFORGE_TEST_OK")
+	get_tree().quit()
+
+
+
+func capture_frame(filename):
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("res://../work/"+filename+".png")
+
+func captures():
+	seed(85)
+	put("Drill",4)
+	put("Bot ms",600)
+	home()
+	await capture_frame("duel_home")
+	tab(1)
+	await capture_frame("duel_ms")
+	for i in 5:
+		put("Scene",i)
+		put("Zone",0)
+		start(4)
+		elapsed=1
+		actions.clear()
+		for step in 140:
+			_process(.016)
+		await capture_frame("duel"+str(i))
+		cam.position=Vector3(2.5,6.5,3.5)
+		cam.look_at(Vector3(0,1.0,-17))
+		await capture_frame("overview"+str(i))
+		base_pos=Vector3(0,0,2)
+		cam.position=base_pos+Vector3(0,1.65,0)
+		cam.rotation=Vector3.ZERO
+		for step in 640:
+			_process(.016)
+		await capture_frame("near"+str(i))
+	put("Scene",0)
+	put("Zone",0)
+	put("Drill",0)
+	home()
+
+func verify_lab():
+	var base=lab.read_current()
+	lab.begin(0)
+	assert(lab.pool.size()==3)
+	for step in 4:
+		var count=lab.jobs.size()
+		for j in count:
+			assert(mode==3 and lab.part==0)
+			elapsed=1.
+			var id=lab.jobs[j][0]
+			hits=4+id*2
+			shots=10
+			clock=.001
+			_process(.016)
+			assert(lab.part==1)
+			clock=.001
+			_process(.016)
+			assert(lab.part==2 and gear.pulse())
+			tracked=1.8+id*1.1
+			clock=.001
+			_process(.016)
+		if step<3:
+			lab.advance(lab.evaluate())
+	assert(lab.confirmed and lab.read_current()==base)
+	lab.apply()
+	assert(lab.read_current()==lab.pair)
+	lab.restore(cfg.get_value("calibration","previous"))
+	assert(lab.read_current()==base)
+	lab.rounds[0][1][3]=false
+	lab.evaluate()
+	assert(not lab.confirmed)
+	lab.train(lab.pair,false)
+	for j in 3:lab.finish_trial()
+	print("PAIRED_LAB_OK")
+func verify_equipment():
+	start(0)
+	elapsed=1.
+	var e=InputEventMouseButton.new()
+	e.button_index=5
+	e.pressed=true
+	_input(e)
+	assert(gear.busy())
+	_process(.6)
+	assert(active_weapon==3)
+	var k=InputEventKey.new()
+	k.keycode=key(11)
+	k.pressed=true
+	_input(k)
+	assert(gear.menu)
+	k.keycode=KEY_1
+	_input(k)
+	_process(.41)
+	assert(not gear.menu and active_weapon==0)
+	fire()
+	assert(gear.ammo[0]==14)
+	k.keycode=key(12)
+	_input(k)
+	assert(gear.loading>0)
+	_process(.4)
+	assert(gear.mag.position.y<0.)
+	_process(.92)
+	assert(gear.ammo[0]==15)
+	gear.ammo[0]=0
+	_process(.02)
+	assert(gear.loading>0)
+	gear.choose(3)
+	_process(.61)
+	assert(gear.ammo[0]==0 and active_weapon==3)
+	put("Auto reload",false)
+	gear.ammo[3]=0
+	fire()
+	assert(not gear.busy())
+	gear.reload_mag()
+	assert(gear.loading>0)
+	put("Auto reload",true)
+	for i in 5:
+		gear.choose(i)
+		_process(.65)
+		assert(active_weapon==i)
+	start(1)
+	elapsed=1.
+	actions[9]=true
+	bot.position=Vector3(0,1.65,-9)
+	gear.trace(.275)
+	assert(gear.lock and gear.rays[0].visible and tracked==.275)
+	bot.position.x+=2
+	gear.trace(.05)
+	assert(not gear.lock and tracked==.275 and gear.best==.275)
+	assert(shots==0)
+	print("EQUIPMENT_LASER_OK")
+

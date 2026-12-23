@@ -1,0 +1,4 @@
+.godot/
+*.exe
+*.log
+profile.cfg
