@@ -179,6 +179,9 @@ func show_menu(open):
 			items[j].modulate=g.accent if j==g.active_weapon else Color.WHITE
 func choose(id):
 	if menu:show_menu(false)
+	if g.combat() and g.course.fight.player.backup:
+		g.course.fight.say("Chỉ dùng P9 đến khi băng bó")
+		return
 	if not enabled() or g.unavailable() or (id==g.active_weapon and changing<=0):return
 	loading=0.0
 	if changing>0 and not swapped:
@@ -192,7 +195,7 @@ func choose(id):
 func reload_mag():
 	if not enabled() or g.unavailable() or busy() or ammo[g.active_weapon]>=CAP[g.active_weapon] or g.elapsed<0:return
 	loading=SECS[g.active_weapon]
-	g.radio.play("drop",.81)
+	g.radio.foley(g.cam,"out",.91)
 	g.locked[10]=false
 func handle(e,code):
 	if not enabled() or (g.unavailable() and not menu):return false
@@ -229,16 +232,13 @@ func step(dt):
 		if not swapped and changing<=duration*.51:
 			swapped=true
 			equip(target)
-			if g.combat():
-				g.course.fight.primary=target
-				g.course.fight.player.backup=false
 		if changing==0:target=-1
 	elif loading>0:
 		var old=loading
 		loading=maxf(0.,loading-dt)
 		var sec=SECS[g.active_weapon]
-		if old>.32*sec and loading<=.32*sec:g.radio.play("seat",.73)
-		if old>.155*sec and loading<=.155*sec:g.radio.play("rack",.81)
+		if old>.32*sec and loading<=.32*sec:g.radio.foley(g.cam,"seat",.73)
+		if old>.155*sec and loading<=.155*sec:g.radio.foley(g.cam,"rack",.81)
 		if loading==0:ammo[g.active_weapon]=CAP[g.active_weapon]
 	elif ammo[g.active_weapon]<=0 and g.cooldown<=0 and g.opt("Auto reload"):
 		reload_mag()
@@ -349,4 +349,3 @@ func trace(dt):
 	dot.position=end
 	dot.scale=Vector3.ONE*clampf(distance*.009,.006,.16)
 	dot.mesh.material.albedo_color=glow
-

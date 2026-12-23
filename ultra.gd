@@ -332,10 +332,16 @@ void fragment(){
 		rough=.96;
 		spec=.14;
 	}else if(kind==3){
-		if(c.b>c.r*1.09 || (c.b>.5 && c.r>.58))c=vec3(.355,.335,.237)*(.68+grains*.63);
-		if(c.r>.76 && c.g<.43)c=vec3(.68,.32,.103);
-		c*=.77+grit*.43;
-		rough=.61;
+		bool lens=c.b>c.r*1.28 && c.r<.26 && c.b<.42 && c.g>c.r*1.14;
+		bool steel=abs(c.b-c.r)<.043 && c.b<.51;
+		if(c.b>c.r*1.09 && !lens || (c.b>.5 && c.r>.58))c=vec3(.28,.284,.206)*(.72+grains*.46);
+		if(c.r>.76 && c.g<.43)c=vec3(.58,.25,.08);
+		float textile=.91+.06*sin(uv.x*1300.)*cos(uv.y*1380.);
+		c*=lens?1.:((.81+grit*.29)*(steel?1.:textile));
+		rough=lens?.14:(steel?.39+grit*.18:.78+grains*.18);
+		metal=lens?.32:(steel?.56:.025);
+		spec=lens?.86:(steel?.45:.22);
+		AO=clamp(.73+.33*grit,.66,1.);
 	}else{
 		float runoff=texture(grain,uv*vec2(2.45,.13)).r;
 		float age=(grains-.5)*.38+(grit-.5)*.34+(runoff-.5)*.33+(alt-.5)*.45;
@@ -445,4 +451,3 @@ void fragment(){
 	ALBEDO=c;
 }
 """
-

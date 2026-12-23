@@ -1,16 +1,24 @@
-AIM FORGE 0.8   •   Windows x64   •   Godot 4.8   •   Chơi ngoại tuyến
+AIM FORGE 0.9   •   Windows x64   •   Godot 4.8   •   Chơi ngoại tuyến
 
 CÁCH CÀI
 Chọn một gói duy nhất. Thoát game trước khi giải nén.
-• Đang dùng 0.7 — Giải nén AimForge-0.8-Patch.zip ngay cạnh AimForge.exe.
-  Thay các tệp trùng tên và chép cả thư mục sound. Giữ art, engine và profile.cfg hiện có.
-  Kiểm tra motion.gd, combat.gd và radio.gd nằm cạnh main.gd.
-• Cài mới — Giải nén toàn bộ AimForge-0.8-Win64.zip vào thư mục có quyền ghi.
+• Đang dùng 0.8 — Giải nén AimForge-0.9-Patch.zip ngay cạnh AimForge.exe.
+  Chép đè đúng các tệp trùng tên trong art và sound. Giữ những tệp khác cùng engine và profile.cfg.
+  Kiểm tra squad.gd, youtube.gd và radio.gd nằm cạnh main.gd.
+• Cài mới — Giải nén toàn bộ AimForge-0.9-Win64.zip vào thư mục có quyền ghi.
   Mở AimForge.exe. Muốn chuyển hồ sơ cũ, đóng cả hai bản, chép profile.cfg sang thư mục mới.
-Bản đúng hiện V0.8 ở đầu màn Chơi. Không chạy trực tiếp trong trình xem ZIP.
+Bản đúng hiện V0.9 ở đầu màn Chơi. Không chạy trực tiếp trong trình xem ZIP.
 Khi chia sẻ, gửi gói Win64 gốc để tránh kèm hồ sơ cá nhân. Người nhận không cần cài Godot hay Blender.
 
-MỚI TRONG 0.8
+MỚI TRONG 0.9
+• Chơi → Cài đặt → Duel. Chọn 1–5 bot. Tắt Tăng dần để duy trì quân số đã chọn.
+  Nếu bật, mỗi lần hạ đủ số địch hiện tại sẽ tăng một bot, đếm lại từ đầu, tối đa 5.
+• Giữ Shift khi dùng WASD để chạy. Đổi phím ở Điều khiển. Tiếng bước chân và thay đạn có hướng.
+• Ác mộng giảm Bot ms còn 72% (tối thiểu 80 ms). HUD và CSV hiển thị giá trị thực tế.
+• Bot vừa di chuyển vừa bắn, đổi súng theo khoảng cách và có thể nghiêng, cúi hoặc rút lui.
+• Hạ cụm chắn kính V12 1,45×. Ultra có mũ, kính, túi đạn, áo giáp mới và dáng khập khiễng theo bên chân đau.
+
+CÁC BÀI TẬP
 • Chọn Tracking và Đấu súng 360°. Bạn đứng ở tâm sân, chỉ xoay góc nhìn và bám đầu bot hoặc bia cầu.
   Mục tiêu đổi độ cao, tốc độ, bán kính và hướng. Đứng cố định chỉ áp dụng trong Tracking 360°.
 • Ở Peek và Tracking tự do, bot có thể khựng, nhử, đổi hướng hoặc rút sau chắn. Tốc độ trong
@@ -21,22 +29,26 @@ MỚI TRONG 0.8
 DUEL VÀ MÁU
 • Cài đặt → Bài tập → Duel • Người chơi nhận sát thương. Mặc định bật, cũng đổi được trên màn Chơi.
   Tắt để tập miễn sát thương, bot vẫn có máu và hồi phục. Phát trúng của bot sẽ báo Bạn quá chậm.
-• Hai bên bắt đầu với 100 HP, 3 ống, cùng súng, tốc độ tối đa 4 m/s, gia tốc, nhịp bắn, thời gian nạp và
-  số viên từng loại giống nhau. Mỗi bên tự tiêu đạn. Khi bạn đổi loại súng, bot còn súng chính cũng đổi theo.
+• Hai bên bắt đầu với 100 HP, 3 ống. Đi 2,75 m/s hoặc chạy tối đa 5,6 m/s.
+  Súng cùng loại dùng chung thông số băng, tốc độ bắn và thời gian nạp. Mỗi bot chọn súng độc lập.
 • Trúng đầu hạ ngay. Mỗi phát trúng thân của P9, V12, ARC, L40 và S7 lần lượt gây 32, 22, 34, 48 và 72 HP.
   Tay nhận khoảng 57% sát thương thân, chân khoảng 68%. Mục Chỉ tính đầu dành cho các bài ngoài Duel.
 • Trúng tay có 22% khả năng rơi súng, hoặc rơi khi sát thương trên một tay lần đầu đạt 32 HP.
-  Sau 1,13 giây, người bị thương tự rút P9 bằng tay còn lại. Chấn thương chân làm chậm và có thể gây khập khiễng.
+  Sau 1,13 giây, người bị thương tự rút P9 bằng tay trái và bị khóa đổi súng. Băng bó xong tự cầm lại súng cũ bên phải. Chấn thương chân làm chậm và có thể gây khập khiễng.
 • Nhấn H để hồi tối đa 45 HP và băng bó trong 2,35 giây. Trúng đạn sẽ ngắt thao tác. Chỉ trừ ống khi hoàn tất.
   Đổi phím ở Cài đặt → Điều khiển. Khi bị thương nặng bot tìm chỗ nấp để hồi phục nếu còn ống.
-• Hết máu thì đối phương được một điểm. Sau khoảng 1,7 giây cả hai trở lại với đủ máu, đạn và ống.
+• Hết máu thì đối phương được một điểm. Khi đấu nhiều bot, bot bị hạ trở lại sau 1,68 giây, bạn giữ máu và đạn.
+  Nếu bạn bị hạ hoặc đấu cố định 1 bot, cả hai bên trở lại với đủ máu, đạn và ống.
   Đồng hồ buổi tập vẫn chạy. Tỉ lệ chính xác được tính riêng bằng số phát trúng chia số phát bắn.
 
 KHO NHẠC
 • Mở Chơi → Kho nhạc hoặc Cài đặt → Âm thanh. Chọn Afterlight để nghe ngay, hoặc thêm nhạc của bạn.
-• Dùng + Tệp trên máy hoặc dán URL HTTPS trực tiếp tới MP3, WAV hay Ogg Vorbis, tối đa 32 MB mỗi bài.
-  Chỉ dùng tệp bạn được quyền sử dụng. Trang nghe nhạc, liên kết xem video và phát trực tuyến không được hỗ trợ.
-• Nhạc đã thêm được sao chép vào thư mục music. Danh sách lưu trong profile.cfg. Nút Gỡ chỉ gỡ khỏi danh sách.
+• Dùng + Tệp trên máy hoặc dán URL HTTPS trực tiếp tới MP3, WAV hay Ogg Vorbis, tối đa 256 MB mỗi bài.
+  Chỉ dùng tệp bạn có quyền sử dụng. Tệp trực tiếp được tải xong trước khi giải mã.
+• Dán link HTTPS YouTube hoặc youtu.be. Trình duyệt mở trình phát YouTube, giữ tab mở và bấm Phát nếu cần.
+  Phát tối đa 120 phút đầu, stereo qua trình duyệt. Link YouTube chỉ lưu ID. Loa 3D và giảm nhạc khi bắn dành cho tệp.
+  Nếu video chặn nhúng hoặc yêu cầu đăng nhập, chọn video khác hoặc đăng nhập trong trình duyệt.
+• Tệp nhạc đã thêm được sao chép vào thư mục music. Danh sách lưu trong profile.cfg. Nút Gỡ chỉ gỡ khỏi danh sách.
   Để chuyển sang máy khác, chép cả profile.cfg và music. Không chia sẻ chúng cùng bản phát hành công khai.
 • Có nút lặp, chuyển bài, tua, chọn Stereo hoặc Loa 3D. Trong sân, âm thanh loa có hướng và đổi theo khoảng cách.
   F7 phát hoặc tạm dừng, F8 chuyển bài khi ở trong sân. Phím đã gán trong Điều khiển được ưu tiên.
@@ -93,14 +105,14 @@ Quy đổi cm/360° tại cùng DPI áp dụng cho thao tác xoay ngang khi chư
 Chơi → Duel. Chọn Trường bắn để giữ vạch chắn hoặc Đấu súng 360° để di chuyển khắp sân.
 Mỗi sân Duel có 20 chỗ nấp và 5 cửa mỗi đầu. Bot chọn đường theo A*, ghi nhớ vị trí cuối cùng đã thấy,
 nghiêng trái hoặc phải, chờ ở góc và thay đổi cự ly. AI theo luật chạy ngay trên máy, không cần dịch vụ mạng.
-Cài đặt → Bài tập → AI đối thủ thay đổi độ lệch và nhịp cập nhật điểm ngắm. Dễ, Cân bằng hoặc Khó.
+Cài đặt → Bài tập → AI đối thủ thay đổi độ lệch và nhịp cập nhật điểm ngắm. Dễ, Cân bằng, Khó hoặc Ác mộng.
 Bot ms từ 100 đến 2000 quyết định thời gian phản ứng sau khi bot kê súng và có đường ngắm.
 Bạn có thể đổi hướng để tránh đạn hoặc nấp kín để ngắt ngắm. Bot vẫn quan sát khi bạn quay lưng.
 Mỗi phát được kiểm tra theo đường đạn và vật chắn. Thời gian Bot ms tính tới phát đầu của loạt bắn.
 Thời gian phản xạ tính từ khi nhìn thấy mục tiêu đến phát trúng. Trượt vẫn tính vào số phát để đo độ chính xác.
 Lịch sử cũ giữ nguyên. Xuất CSV để xem bot_shots, late (số phát bot bắn trúng), reaction_samples, best_lock_seconds,
 horizontal_fov, game, dpi, bot_ms và reaction_rule. Các lượt Duel cũ mang nhãn legacy hoặc hit_only.
-Phiên 0.8 dùng health hoặc invulnerable. Có thêm player_rounds, bot_rounds, dealt và received.
+Phiên 0.9 dùng health hoặc invulnerable. Có thêm player_rounds, bot_rounds, dealt và received.
 
 LASER VÀ VŨ KHÍ
 Tracking tự trang bị laser. Giữ nút bắn và bám đầu bot hoặc bia cầu. Tia xanh và LOCK báo bám đúng.
@@ -113,10 +125,9 @@ Cài đặt → Điều khiển cho phép gán lại phím chọn súng và nạ
 Nếu hồ sơ cũ đã dùng R hoặc ` cho thao tác khác, xem phím thay thế trong Điều khiển.
 
 ĐIỀU KHIỂN VÀ HIỂN THỊ
-WASD di chuyển, C ngồi, Space nhảy, Ctrl + WASD nghiêng tự do, chuột 5 trái, chuột 4 phải.
+WASD đi bộ, giữ Shift để chạy, C ngồi, Space nhảy, Ctrl + WASD nghiêng tự do, chuột 5 trái, chuột 4 phải.
 Chuột phải ngắm, chuột trái bắn. SMG và Carbine bắn liên tục. Esc về menu trong bài tập thông thường.
 Hiển thị → Đồ họa có Tốc độ (80%, tắt MSAA), Cân bằng (100%, MSAA 2×), Đẹp (100%, MSAA 4×)
 và Ultra • Chân thực (100%, MSAA 8×).
 Mặc định giới hạn 240 FPS. Đặt 0 để bỏ giới hạn. Có thể tắt hạt môi trường và chớp đầu nòng.
 Chạy .\AimForge.exe --test rồi tìm AIMFORGE_TEST_OK trong forge.log để kiểm tra cài đặt.
-

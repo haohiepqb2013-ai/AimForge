@@ -87,7 +87,7 @@ func reset_brain():
 	sampled=false
 	seen_at=-1
 func anchor():
-	return pos2(g.bot.position)-shift
+	return pos2(actor.position)-shift
 func aim_from():
 	return rifle.to_global(Vector3(0,.02,.03))
 func torso():
@@ -96,25 +96,26 @@ func torso():
 	return center
 func can_see():
 	if phase in [Phase.DOWN,Phase.OPEN]:return false
-	var d=g.cam.position-g.bot.position
-	var f=g.bot.global_basis.z
-	if d.length()>2.4 and f.dot(d.normalized())<.23:return false
-	if not blocked(g.bot.position,g.cam.position):
+	var d=g.cam.position-actor.position
+	var f=actor.global_basis.z
+	var zoom=g.ZOOMS[g.optic(fight.active_id)] if fight.active_id>=0 and load_pose>.9 else 1.
+	if d.length()>2.4 and f.dot(d.normalized())<.23+.53*(1.-1./zoom):return false
+	if not blocked(actor.position,g.cam.position):
 		sight_point=g.cam.position
 		return true
 	var body=torso()
-	if not blocked(g.bot.position,body):
+	if not blocked(actor.position,body):
 		sight_point=body
 		return true
 	return false
 func clear_fire():
-	return can_see() and not blocked(aim_from(),sight_point) and not blocked(g.bot.position,aim_from())
+	return can_see() and not blocked(aim_from(),sight_point) and not blocked(actor.position,aim_from())
 func observe(dt):
 	since_seen+=dt
 	keep_angle=maxf(0.,keep_angle-dt)
 	if can_see():
 		var steady=known.distance_to(sight_point)<.018
-		var facing=-g.cam.global_basis.z.dot((g.bot.position-g.cam.position).normalized())>.965
+		var facing=-g.cam.global_basis.z.dot((actor.position-g.cam.position).normalized())>.965
 		holding=holding+dt if facing and steady else 0.
 		if holding>.27:keep_angle=2.1
 		known=sight_point
@@ -129,18 +130,22 @@ func observe(dt):
 func sample_aim(now):
 	# Track the last visible point at a finite rate. More lateral movement can dodge a shot.
 	if now<next_sample:return
-	next_sample=now+[225000,157000,97000][skill]
+	next_sample=now+[225000,157000,97000,68000][skill]
 	var point=sight_point
 	var mid=torso()+Vector3.UP*.028
-	if not blocked(g.bot.position,mid) and not blocked(aim_from(),mid):point=mid
+	if not blocked(actor.position,mid) and not blocked(aim_from(),mid):point=mid
 	solution=point+error
 	if fight and fight.burst_count>0:
 		solution+=Vector3(randfn(0.,.048),randfn(.013,.055),randfn(0.,.048))
 	aim_set=true
 func engage(now):
 	locked_at=now
-	var distance=g.bot.position.distance_to(sight_point)
-	var sigma=[.209,.137,.083][skill]+distance*[.017,.010,.006][skill]
+	var distance=actor.position.distance_to(sight_point)
+	var zoom=g.ZOOMS[g.optic(fight.active_id)]
+	var sigma=([.209,.137,.083,.059][skill]+distance*[.017,.010,.006,.004][skill])/sqrt(zoom)
+	sigma*= [1.17,1.12,1.,.94,.87][fight.active_id]
+	if walking:sigma+=.054+.021*momentum
+	if fight.enemy.backup:sigma+=.047
 	error=Vector3(randfn(0.,sigma),randfn(0.,sigma*.91),randfn(0.,sigma))
 	if fight:
 		fight.burst_count=randi_range(2,4) if fight.active_id in [1,2] else 1
@@ -156,6 +161,15 @@ func discharge():
 	var dir=(solution-origin).normalized()
 	var entry=fight.ray(self,true,origin,dir)
 	var struck=entry[1]
+	for ally in g.squad.units:
+		if ally==self:continue
+		var ahead=ally.fight.ray(ally,false,origin,dir)[1]
+		if ahead<minf(struck,origin.distance_to(solution)):
+			# Hold fire when a teammate crosses the shot.
+			locked_at=-1
+			aim_set=false
+			fight.burst_count=0
+			return
 	g.radio.shot(fight.active_id,origin)
 	if fight:
 		fight.bot_ammo[fight.active_id]-=1
@@ -186,7 +200,11 @@ func discharge():
 	if fight and fight.burst_count>0 and fight.bot_ammo[fight.active_id]>0:
 		next_sample=0
 		return
-	set_phase(Phase.AIM,.23)
+	if phase==Phase.AIM:set_phase(Phase.AIM,.23)
+	else:
+		locked_at=-1
+		aim_set=false
+		fight.bot_lockout=maxf(fight.bot_lockout,.31-.05*skill)
 func flank():
 	# Reposition at fighting distance, occasionally breaking contact to reacquire an angle.
 	var p=anchor()
@@ -226,7 +244,7 @@ func flank():
 	set_phase(Phase.STRAFE)
 func take_cover():
 	held_angle=keep_angle>0 and skill>0
-	var wait=randf_range(.22,.49)
+	var wait=randf_range(.22,.49)*(.6 if skill==3 else 1.)
 	if held_angle:wait+=randf_range(.36,.77)
 	set_phase(Phase.HIDE,wait)
 func aim():
@@ -234,7 +252,7 @@ func aim():
 	if corner:held_angle=keep_angle>0 and skill>0
 func lock_step(now):
 	if fight and not fight.ready_to_fire():
-		if fight.bot_reload>0 or g.gear.changing>0 or fight.enemy.busy():
+		if fight.bot_reload>0 or fight.enemy.busy():
 			locked_at=-1
 			aim_set=false
 		return
@@ -244,7 +262,7 @@ func lock_step(now):
 			else:flank()
 		return
 	if corner:
-		if shift.length()<LEAN-.018 or abs(g.bot.rotation.z)<.45:
+		if shift.length()<LEAN-.018 or abs(actor.rotation.z)<.45:
 			if age>.64:withdraw()
 			return
 		if can_see() and not protects(solids[pick],anchor(),lean_out,sight_point):
@@ -268,40 +286,59 @@ func lock_step(now):
 			if corner:withdraw()
 			else:flank()
 
-func _init(game):
+var actor
+var joints
+var slot=0
+var dodge=0.
+var dodge_delay=0.
+var tilt=0.
+var duck=false
+var decision=0.
+var pursuing=false
+
+func _init(game,lead=null,model=[]):
 	g=game
-	skill=int(g.opt("Bot level"))
+	actor=g.bot if not lead else model[0]
+	joints=g.actor_joints if not lead else model[1]
+	if lead:slot=g.squad.units.size()
+	skill=clampi(int(g.opt("Bot level")),0,3)
 	trace=g.mesh(g.arena,Vector3.ZERO,Vector3.ONE,Color("ffad55"),false,true)
 	trace.visible=false
 	range_ms=int(g.opt("Bot ms"))
-	var index=g.current_map
-	var layout=JSON.parse_string(FileAccess.get_file_as_string("res://art/routes.json"))[index]
-	for item in layout:
-		var span=Vector3(item[2],item[3],item[4])
-		var start=Vector3(item[0],0,item[1])-span*Vector3(0.5,0,0.5)
-		solids.append(AABB(start,span))
-	for end in 2:
-		for k in 5:
-			var leaf=g.art(g.arena,"gate")
-			leaf.position=Vector3((k-2)*7.5,0,-38 if not end else 7)
-			leaf.rotation.y=PI*end
-			doors.append(leaf)
+	if skill==3:range_ms=maxi(80,roundi(.72*range_ms))
+	if lead:
+		doors=lead.doors
+		nav=lead.nav
+		solids=lead.solids
+	else:
+		var index=g.current_map
+		var layout=JSON.parse_string(FileAccess.get_file_as_string("res://art/routes.json"))[index]
+		for item in layout:
+			var span=Vector3(item[2],item[3],item[4])
+			var start=Vector3(item[0],0,item[1])-span*Vector3(0.5,0,0.5)
+			solids.append(AABB(start,span))
+		for end in 2:
+			for k in 5:
+				var leaf=g.art(g.arena,"gate")
+				leaf.position=Vector3((k-2)*7.5,0,-38 if not end else 7)
+				leaf.rotation.y=PI*end
+				doors.append(leaf)
+		nav.region=BOUNDS
+		nav.cell_size=Vector2.ONE*.5
+		nav.default_compute_heuristic=AStarGrid2D.HEURISTIC_OCTILE
+		nav.default_estimate_heuristic=AStarGrid2D.HEURISTIC_OCTILE
+		nav.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		nav.update()
+		for box in solids:
+			var lo=Vector2i(ceil((box.position.x-.54)*2),ceil((box.position.z-.54)*2))
+			var hi=Vector2i(floor((box.end.x+.54)*2),floor((box.end.z+.54)*2))
+			nav.fill_solid_region(Rect2i(lo,hi-lo+Vector2i.ONE),true)
 	# Door light is a visual cue only. All player and AI rays use the same blockers.
 	marker=g.mesh(g.arena,Vector3.ZERO,Vector3(2.3,0.11,0.15),Color("ff6637"),false,true)
 	marker.visible=false
-	nav.region=BOUNDS
-	nav.cell_size=Vector2.ONE*.5
-	nav.default_compute_heuristic=AStarGrid2D.HEURISTIC_OCTILE
-	nav.default_estimate_heuristic=AStarGrid2D.HEURISTIC_OCTILE
-	nav.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	nav.update()
-	for box in solids:
-		var lo=Vector2i(ceil((box.position.x-.54)*2),ceil((box.position.z-.54)*2))
-		var hi=Vector2i(floor((box.end.x+.54)*2),floor((box.end.z+.54)*2))
-		nav.fill_solid_region(Rect2i(lo,hi-lo+Vector2i.ONE),true)
 	fight=preload("res://combat.gd").new(g)
 	rifle=Node3D.new()
-	g.bot.add_child(rifle)
+	actor.add_child(rifle)
 	muzzle=g.art(rifle,"flash")
 	muzzle.rotation.y=PI
 	muzzle.position=Vector3(0,.02,.89)
@@ -309,7 +346,7 @@ func _init(game):
 	aim_dot=g.mesh(rifle,Vector3(0,.112,.235),Vector3.ONE*.066,Color("ff5522"),true,true)
 	aim_dot.visible=false
 	for j in 2:
-		limbs.append([g.art(g.bot,"upper"),g.art(g.bot,"lower")])
+		limbs.append([g.art(actor,"upper"),g.art(actor,"lower")])
 	if fight:fight.init_body(self)
 	if g.opt("Quality")>0 and g.opt("Flash"):
 		impact_fx=MultiMeshInstance3D.new()
@@ -433,31 +470,28 @@ func plan(dest):
 		route.remove_at(0)
 func enter():
 	reset_brain()
-	if fight and wave>0:
-		g.base_pos=Vector3(0,0,2)
-		g.cam.position=Vector3(0,1.65,2)
+	dodge=0.
+	dodge_delay=0.
+	pursuing=false
+	decision=1.65+slot*.13
 	if door>=0:
 		doors[door].position.y=0
 	var bank=5 if g.free_zone() and g.cam.position.z< -15.5 else 0
-	var options=[]
-	for j in 5:
-		var idx=bank+j
-		if idx!=previous_gate:
-			options.append(idx)
-	door=options.pick_random()
+	door=g.squad.gate(self,bank)
 	previous_gate=door
 	wave+=1
 	momentum=0.
 	moving_weight=0.
+	if wave>1 or slot>0:fight.primary=posmod(int(g.opt("Weapon"))+slot+wave-1,5)
 	if fight:fight.reset_wave(self)
 	pick=-1
 	var entry=doors[door].position
 	var face=1 if door<5 else -1
 	# Keep the entire lowered rifle behind the moving door until it opens.
-	g.bot.position=Vector3(entry.x,LOCK_HEIGHT,entry.z-1.22*face)
-	g.bot.rotation=Vector3(0,0 if face==1 else PI,0)
-	g.bot.visible=true
-	g.seen=-1
+	actor.position=Vector3(entry.x,LOCK_HEIGHT,entry.z-1.22*face)
+	actor.rotation=Vector3(0,0 if face==1 else PI,0)
+	actor.visible=true
+	seen_at=-1
 	marker.position=entry+Vector3(0,3.96,.66*face)
 	marker.visible=true
 	route.clear()
@@ -537,6 +571,8 @@ func approach(short_move=false):
 			var slot=firing_slot(b,normal,normal.orthogonal()*side)
 			if slot.is_empty():continue
 			var rating=(abs(remaining-6.2) if short_move else abs(gain-7.6)*.74)+travel*.4+randf_range(0.,1.5)
+			for ally in g.squad.units:
+				if ally!=self and ally.pick==i and ally.corner:rating+=12.
 			if side*side_turn>0:rating-=.37
 			if rating<score:
 				score=rating
@@ -571,10 +607,59 @@ func close_in():
 	plan(near)
 	repath=.52
 	set_phase(Phase.CLOSE)
+func evade():
+	if phase in [Phase.DOWN,Phase.OPEN] or dodge_delay>0 or fight.enemy.busy():return
+	if randf()>[.24,.42,.63,.85][skill]:return
+	dodge_delay=randf_range(1.4,2.1)-skill*.24
+	dodge=randf_range(.26,.57)
+	duck=randf()<.48
+	tilt=[-1.,1.].pick_random()
+	if corner and phase==Phase.AIM and skill>=2 and randf()<.35:withdraw()
+
+func tactics(dt):
+	dodge=maxf(0.,dodge-dt)
+	dodge_delay=maxf(0.,dodge_delay-dt)
+	decision-=dt
+	if decision>0 or phase in [Phase.OPEN,Phase.DOWN] or fight.enemy.busy() or fight.recovering:return
+	decision=randf_range(1.5,2.25)-skill*.31
+	if since_seen>1.25:return
+	var dist=anchor().distance_to(pos2(known))
+	var me=fight.enemy
+	var foe=fight.player
+	pursuing=foe.hp<me.hp and foe.hp<=55 and me.hp>42
+	if me.hp<foe.hp and me.hp<=48 and fight.backoff<=0:
+		fight.retreat(self)
+		return
+	if pursuing and dist>5. and phase!=Phase.CLOSE:close_in()
+	elif holding>.33:evade()
+	if me.backup or fight.bot_reload>0 or fight.bot_lockout>0 or fight.burst_count>0:return
+	var desired=0 if dist<3.4 else (1 if dist<9. else (2 if dist<18. else (3 if dist<28. else 4)))
+	if desired==fight.primary or randf()>[.19,.37,.68,1.][skill]:return
+	if fight.bot_ammo[desired]==0:return
+	fight.primary=desired
+	fight.mirror_weapon(self)
+	fight.bot_lockout=g.gear.CHANGE[desired]
+	g.radio.play("switch",.62,actor.position)
+	locked_at=-1
+	aim_set=false
+
+func moving_fire(now):
+	if not clear_fire() or fight.enemy.busy() or fight.bot_reload>0:
+		locked_at=-1
+		aim_set=false
+		fight.burst_count=0
+		return
+	if not fight.ready_to_fire():return
+	if locked_at<0:engage(now)
+	sample_aim(now)
+	if load_pose>=.81 and now-locked_at>=range_ms*1000:discharge()
+
 func follow(dt):
 	var p=anchor()
 	var initial=p
-	var vmax=fight.walk_speed(fight.enemy)
+	var fast=fight.recovering or pursuing or phase in [Phase.RUN,Phase.CLOSE] or (skill>=2 and phase==Phase.STRAFE)
+	var vmax=fight.walk_speed(fight.enemy,fast)
+	if duck and dodge>0:vmax*=.5
 	momentum=fight.accelerate(momentum,vmax,dt)
 	var budget=dt*momentum
 	while not route.is_empty() and budget>0:
@@ -590,28 +675,29 @@ func follow(dt):
 		walking=true
 		gait+=displacement.length()*(3.12 if not fight or not fight.enemy.limp() else 4.25)
 		foot_sound+=displacement.length()
-		if foot_sound>1.33:
-			g.radio.play("step",.38,g.bot.position)
-			foot_sound=0.
-	g.bot.position.x=p.x+shift.x
-	g.bot.position.z=p.y+shift.y
+		var spacing=1.27 if momentum>3.5 else .92
+		if foot_sound>=spacing:
+			g.radio.foley(actor,"sprint" if momentum>3.5 else "step",.81 if momentum>3.5 else .65)
+			foot_sound-=spacing
+	actor.position.x=p.x+shift.x
+	actor.position.z=p.y+shift.y
 func visible_to_player():
-	if phase==Phase.DOWN or (phase==Phase.OPEN and door_progress<=.62) or not g.bot.visible:return false
-	var p=g.bot.position
+	if phase==Phase.DOWN or (phase==Phase.OPEN and door_progress<=.62) or not actor.visible:return false
+	var p=actor.position
 	if g.cam.is_position_in_frustum(p) and not blocked(g.cam.position,p):return true
-	var chest=g.bot.to_global(Vector3(0,-.46,0))
+	var chest=actor.to_global(Vector3(0,-.46,0))
 	return g.cam.is_position_in_frustum(chest) and not blocked(g.cam.position,chest)
 func screen_contact(now):
 	if visible_to_player():
-		if g.seen<0 and not sampled:g.seen=now
+		if seen_at<0 and not sampled:seen_at=now
 	else:
-		g.seen=-1
+		seen_at=-1
 		sampled=false
 func trigger():
 	if phase==Phase.DOWN:return
 	var now=Time.get_ticks_usec()
 	screen_contact(now)
-	if locked_at>=0 and now-locked_at>=range_ms*1000:discharge()
+	if phase==Phase.AIM and locked_at>=0 and now-locked_at>=range_ms*1000:discharge()
 	if phase==Phase.DOWN or not g.gear.consume():return
 	g.shots+=1
 	g.cooldown=g.INTERVAL[g.active_weapon]
@@ -619,8 +705,8 @@ func trigger():
 	var zone=fight.ray(self,false,g.cam.position,-g.cam.global_basis.z)[0]
 	if zone>=0:
 		var prefix=""
-		if g.seen>=0 and now>g.seen:
-			var ms=(now-g.seen)/1000.0
+		if seen_at>=0 and now>seen_at:
+			var ms=(now-seen_at)/1000.0
 			g.reaction+=ms/1000.
 			attempts+=1
 			prefix="%.0f ms  ·  "%ms
@@ -630,7 +716,7 @@ func trigger():
 		sampled=true
 		feedback=prefix+fight.strike(self,false,zone)
 		alert=.68
-		g.seen=-1
+		seen_at=-1
 	else:
 		impact()
 		if impact_age<=.001:g.radio.play("plate",.32,impact_fx.position)
@@ -649,6 +735,7 @@ func tick(dt,simulated_usec=-1):
 	trace_left=maxf(0.,trace_left-dt)
 	if trace_left<=0:trace.visible=false
 	observe(dt)
+	tactics(dt)
 	age+=dt
 	walking=false
 	var treating=fight!=null and fight.tick(self,dt)
@@ -669,7 +756,7 @@ func tick(dt,simulated_usec=-1):
 		if age>=limit:
 			enter()
 	else:
-		if abs(doors[door].position.z-g.bot.position.z)>2.2:
+		if abs(doors[door].position.z-actor.position.z)>2.2:
 			doors[door].position.y=move_toward(doors[door].position.y,0,dt*4.0)
 			marker.visible=false
 		match phase:
@@ -699,14 +786,17 @@ func tick(dt,simulated_usec=-1):
 					close_in()
 			Phase.AIM:
 				lock_step(now)
+	if walking and phase in [Phase.RUN,Phase.STRAFE,Phase.CLOSE,Phase.SWING]:moving_fire(now)
 	if not walking:momentum=move_toward(momentum,0.,dt*28.)
 	screen_contact(now)
+	if g.course!=self:return
+	g.seen=seen_at
 	if alert>0:g.cue.text=feedback
-	var dist=pos2(g.bot.position).distance_to(pos2(g.cam.position))
+	var dist=pos2(actor.position).distance_to(pos2(g.cam.position))
 	var state=NAMES[phase]
 	if phase==Phase.AIM and limit<=0:
 		if locked_at<0 and held_angle:state="Kê góc"
-		elif corner and shift.length()>.48:state="Nghiêng trái" if lean_out.dot(pos2(g.bot.basis.x))>0 else "Nghiêng phải"
+		elif corner and shift.length()>.48:state="Nghiêng trái" if lean_out.dot(pos2(actor.basis.x))>0 else "Nghiêng phải"
 	var line="%d ms   /   %.1f m   /   %s   /   Bạn %d  •  Bot %d"%[range_ms,dist,state,g.hits,g.late]
 	if fight:
 		if fight.enemy.heal>0:state="Băng bó"
@@ -735,15 +825,18 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 		hip=hip.lerp(pivot+Vector3(lean_axis.x,0,lean_axis.y)*sign_x*.135,brace)
 	var right=Vector3(lean_axis.x,0,lean_axis.y)
 	var forward=Vector3(-lean_axis.y,0,lean_axis.x)
-	var cycle=fposmod(gait+j*PI,TAU)/TAU
-	var airborne=smoothstep(.38,.99,cycle)
-	var reach=(.5-cycle/.38) if cycle<.38 else (airborne-.5)
+	var hurt=fight.enemy.limp()
+	var bad=0 if fight.enemy.damage[4]>=fight.enemy.damage[5] else 1
+	var limp=hurt and j==bad
+	var stance=(.31 if limp else .69) if hurt else .5
+	var cycle=fposmod(gait/TAU+(0. if j==0 else (.69 if hurt and bad==0 else (.31 if hurt else .5))),1.)
+	var airborne=smoothstep(stance,1.,cycle)
+	var reach=(.5-cycle/stance) if cycle<stance else (airborne-.5)
 	var lift=sin(PI*airborne)
-	var limp=fight and fight.enemy.limp() and (fight.enemy.damage[4+j]>=23)
-	var stride_len=(.37 if limp else .68)*moving_weight
+	var stride_len=((.31 if limp else .56) if hurt else .68)*moving_weight
 	var target=Vector3(feet.x,.062,feet.y)+right*sign_x*(.179+.062*crouched)
 	target+=Vector3(last_step.x,0,last_step.y)*reach*stride_len
-	target.y+=moving_weight*(lift*(.105 if limp else .187)+(.09 if limp else 0.))
+	target.y+=moving_weight*lift*(.115 if limp else .187)
 	if fall>0:
 		target=target.lerp(root.to_global(Vector3(sign_x*.235,-1.52,.036)),fall)
 	var d=target-hip
@@ -754,9 +847,11 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	bone(chain[1],hip,knee,root.rotation.y,.35)
 	bone(chain[2],knee,target,root.rotation.y,.35)
 func animate(dt):
-	var root=g.bot
+	var root=actor
 	var feet=anchor()
 	var want=lean_out*LEAN if phase==Phase.AIM and corner and limit<=0 else Vector2.ZERO
+	if dodge>0 and not duck and not corner and phase!=Phase.DOWN:
+		want=pos2(root.basis.x)*tilt*.285
 	var lean_to=shift.move_toward(want,dt*4.25)
 	var point=slide(eye(feet),eye(feet+lean_to),.16)
 	shift=pos2(point)-feet
@@ -766,16 +861,24 @@ func animate(dt):
 	var turn=atan2(toward.x,toward.z)
 	var running=walking and phase in [Phase.RUN,Phase.CLOSE,Phase.SWING,Phase.STRAFE]
 	moving_weight=move_toward(moving_weight,1. if running else 0.,dt*7.8)
-	if running:
+	if running and since_seen>.2 and not fight.recovering:
 		turn=lerp_angle(turn,atan2(last_step.x,last_step.y),.6 if phase!=Phase.SWING else .18)
 	root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*15,0,1))
-	var low=phase==Phase.HIDE or (phase==Phase.RUN and route.size()<3) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
+	var low=(dodge>0 and duck) or phase==Phase.HIDE or (phase==Phase.RUN and route.size()<3) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
 	crouched=move_toward(crouched,1.0 if low else 0.0,dt*6.0)
-	load_pose=move_toward(load_pose,1.0 if phase==Phase.AIM else (.54 if phase==Phase.SWING else 0.0),dt*8.0)
+	load_pose=move_toward(load_pose,1.0 if phase==Phase.AIM or (running and since_seen<.25) else (.54 if phase==Phase.SWING else 0.0),dt*8.0)
 	var fall=smoothstep(.0,.42,age) if phase==Phase.DOWN and (not fight or not fight.last_loss) else 0.0
 	var limp=fight and fight.enemy.limp()
 	var bounce=(.039*sin(2.*gait-1.16)-.042)*moving_weight
-	if limp:bounce-=(.059+.049*cos(gait))*moving_weight
+	var side=1. if fight.enemy.damage[4]>=fight.enemy.damage[5] else -1.
+	var load_good=.5+.5*sin(gait*side-.45)
+	if limp:
+		bounce=(-.113+.079*load_good+.011*sin(2.*gait))*moving_weight
+		var sway=Vector2(cos(root.rotation.y),-sin(root.rotation.y))*(.025+.053*load_good)*side*moving_weight
+		if not corner and dodge<=0:
+			shift=sway
+			root.position.x=feet.x+sway.x
+			root.position.z=feet.y+sway.y
 	if fight:
 		bounce-=.045*sin(PI*fight.enemy.flinch/.31)
 		if fight.enemy.drop>0:bounce-=.22*sin(PI*fight.enemy.drop/fight.HANDOVER)
@@ -783,7 +886,7 @@ func animate(dt):
 	root.rotation.x=-1.49*fall+(.16+.035*cos(2.*gait))*moving_weight
 	var lean_axis=Vector2(cos(root.rotation.y),-sin(root.rotation.y))
 	var signed_lean=shift.dot(lean_axis)
-	root.rotation.z=-asin(clampf(signed_lean/.98,-.64,.64))+(.105 if limp else .042)*sin(gait)*moving_weight
+	root.rotation.z=-asin(clampf(signed_lean/.98,-.64,.64))+(-side*(.041+.072*load_good) if limp else .042*sin(gait))*moving_weight
 	var shoulder_side=signf(signed_lean) if abs(signed_lean)>.03 else -1.
 	var brace=clampf(shift.length()/LEAN,0.,1.)
 	var fire_kick=actor_flash/.065
@@ -792,16 +895,16 @@ func animate(dt):
 	rifle.position=Vector3(lerpf(-.132,shoulder_side*.206,brace),-.451+.237*load_pose,.29-fire_kick*.064)+Vector3(.041*sin(gait),.025*sin(gait*2.+.3),.021*cos(gait))*moving_weight
 	rifle.rotation=Vector3(.52*(1-load_pose)-pitch*load_pose-fire_kick*.125,lerpf(.33,atan2(-rifle.position.x,distance),load_pose),0)
 	if fight:fight.pose_bot(self)
-	if aim_set and phase==Phase.AIM and load_pose>.88:
+	if aim_set and load_pose>.8:
 		var delta=root.to_local(solution)-rifle.position
 		rifle.rotation.y=atan2(delta.x,delta.z)
 		rifle.rotation.x=-atan2(delta.y,Vector2(delta.x,delta.z).length())-fire_kick*.11
 	for j in 2:
 		var sign_x=-1 if j==0 else 1
-		var chain=g.actor_joints[j]
+		var chain=joints[j]
 		footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall)
 		var shoulder=Vector3(.304*sign_x,-.365,.04*sign_x*cos(gait)*moving_weight)
-		var reverse=(fight and fight.enemy.left) if brace<=.45 else shoulder_side>0
+		var reverse=fight.enemy.left or (brace>.45 and shoulder_side>0)
 		var support=(j==1)!=reverse
 		var reach=.45 if not fight else [.117,.282,.37,.416,.44][fight.active_id]
 		var palm=rifle.transform*Vector3(0,-.06,reach if support else 0.)
@@ -811,4 +914,3 @@ func animate(dt):
 		limb(limbs[j][1],elbow,palm)
 	g.floor_mat.set_shader_parameter("foot",Vector3(feet.x,1.0,feet.y))
 	g.floor_mat.set_shader_parameter("height_scale",clampf(root.position.y/LOCK_HEIGHT,.04,1.03))
-
