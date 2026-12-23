@@ -9,9 +9,9 @@ const GAMES=["Valorant","CS2 / Apex","Overwatch 2","Custom","Minecraft Java"]
 const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
 const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7"]
-const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh"]
-const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu"]
-const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H]
+const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
+const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh"]
+const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT]
 const INTERVAL=[.23,.075,.105,.35,.82]
 var radio
 var motion
@@ -20,7 +20,7 @@ var move_speed=0.
 func combat():
 	return mode==4 and course!=null and course.fight!=null
 func unavailable():
-	return combat() and (course.fight.player.busy() or course.phase==DuelCourse.Phase.DOWN)
+	return combat() and (course.fight.player.busy() or (squad and squad.single() and course.phase==DuelCourse.Phase.DOWN))
 var ultra
 var gear
 var lab
@@ -58,7 +58,7 @@ var level_shader
 var floor_shader
 var view_shader
 const MUZZLES=[0.295,0.53,0.76,0.86,1.06]
-const AIM_HEIGHT=[.1,.134,.147,.15,.145,.161]
+const AIM_HEIGHT=[.1,.134,.147,.15,.157,.161]
 const ZOOMS=[1.,1.25,2.,4.,1.45,6.]
 const STOCK=[0,4,1,3,5]
 const LENSES=["Thước ngắm 1×","Chấm đỏ 1.25×","Ống gọn 2×","Ống tầm xa 4×","Holo 1.45×","Ống chính xác 6×"]
@@ -82,6 +82,7 @@ var last_help=""
 const SAVE="res://profile.cfg"
 const DuelCourse=preload("res://duel.gd")
 var course
+var squad
 var timer_strip
 var save_ok=true
 var save_note
@@ -120,7 +121,7 @@ var delay=0.0
 var testing=false
 var dialog
 var notice
-var defaults={"Damage":true,"Laser scope":1,"Bot level":1,"Auto reload":true,"Atmosphere":true,"Quality":1,"Motion":true,"Flash":true,"Scene":0,"Zone":0,"Drill":0,"Weapon":2,"Scope":1,"Bot ms":200,"Game":0,"DPI":800,"Sensitivity":0.35,"Custom yaw":0.01,"FOV":103,"Seconds":30,"Speed":1.0,"Size":1.0,"Target":1,"Gun":true,"Recoil":false,"Color":0,"Map":0,"Crosshair":7,"FPS":240,"Test":0,"Fullscreen":false,"Volume":0.3,"Head only":false,"Invert Y":false,"WASD":true}
+var defaults={"Bots":1,"Waves":false,"Damage":true,"Laser scope":1,"Bot level":1,"Auto reload":true,"Atmosphere":true,"Quality":1,"Motion":true,"Flash":true,"Scene":0,"Zone":0,"Drill":0,"Weapon":2,"Scope":1,"Bot ms":200,"Game":0,"DPI":800,"Sensitivity":0.35,"Custom yaw":0.01,"FOV":103,"Seconds":30,"Speed":1.0,"Size":1.0,"Target":1,"Gun":true,"Recoil":false,"Color":0,"Map":0,"Crosshair":7,"FPS":240,"Test":0,"Fullscreen":false,"Volume":0.3,"Head only":false,"Invert Y":false,"WASD":true}
 func opt(k):
 	if k=="Scope":return optic(int(opt("Weapon")))
 	if k=="Adaptive":
@@ -169,7 +170,7 @@ func _ready():
 			cfg.set_value("optics",str(int(opt("Weapon"))),int(cfg.get_value("options","Scope")))
 			cfg.erase_section_key("options","Scope")
 		# Preserve older custom layouts that already use R or the backtick.
-		for i in [11,12,13]:
+		for i in [11,12,13,14]:
 			if cfg.has_section_key("keys",str(i)):continue
 			var occupied=[]
 			for j in KEYS.size():
@@ -286,7 +287,7 @@ func shell(page,title):
 			n.add_theme_color_override("font_color",accent)
 			panel(x+24,73,102,3,accent)
 		tip(n,["Chọn khu tập, bối cảnh và bài tập.","Xem kết quả các lượt gần nhất và xuất tệp CSV.","Chỉnh độ nhạy, phím, hình ảnh và vũ khí."][i])
-	label("V0.8   /   OFFLINE",976,28,14,DIM)
+	label("V0.9   /   PREVIEW",976,28,14,DIM)
 	tip(btn("Thoát",1139,18,104,get_tree().quit,false,40),"Đóng AIM FORGE. Các cài đặt đã được lưu tự động.")
 	if page!=0 and page!=5:
 		panel(0,77,218,643,Color("101923"))
@@ -402,8 +403,8 @@ func bounded(v):
 	return clamp(v,0.0,200.0) if opt("Game")==4 else clamp(v,0.001,100.0)
 func cm():
 	return 914.4/(opt("DPI")*rate(opt("Game"),opt("Sensitivity")))
-const NAMES={"Damage":"Duel  •  Người chơi nhận sát thương","Bot level":"AI đối thủ","Auto reload":"Tự nạp đạn","Atmosphere":"Hiệu ứng môi trường","Quality":"Đồ họa","Motion":"Chuyển động tay","Flash":"Chớp đầu nòng","Game":"Trò chơi","Sensitivity":"Độ nhạy","Custom yaw":"Yaw riêng","Invert Y":"Đảo trục dọc","Seconds":"Thời gian (s)","Speed":"Tốc độ","Size":"Kích thước","Bot ms":"Bot ms","Target":"Mục tiêu","Adaptive":"Tự điều chỉnh","Head only":"Chỉ tính đầu","Color":"Màu nhấn","Crosshair":"Tâm ngắm","Fullscreen":"Toàn màn hình","Gun":"Hiện súng","Weapon":"Loại súng","Scope":"Ống của súng","Laser scope":"Ống laser","Recoil":"Độ giật","Volume":"Âm lượng","WASD":"Di chuyển"}
-const HELP={"Damage":"Bật để bạn và bot cùng có 100 HP và 3 ống. Tắt để miễn sát thương cho bạn. Bot vẫn có máu và biết băng bó.","Bot level":"Thay đổi độ lệch khi bot bắn và tốc độ cập nhật vị trí. Bot ms vẫn quyết định thời gian phản ứng.","Auto reload":"Nạp băng mới khi hết đạn. Bạn cũng có thể bấm phím Nạp đạn trong lúc chơi.","Atmosphere":"Tuyết, hạt bụi, đốm sáng hoặc mưa tùy sân. Tự tắt ở chế độ Tốc độ và khi đo độ nhạy.","Quality":"Tốc độ 80%. Cân bằng 2×. Đẹp 4×. Ultra 8× thêm bóng động, địa hình và vật liệu chi tiết, có thể giảm FPS.","Flash":"Tắt chớp khi bắn mà vẫn giữ chuyển động của súng.","Motion":"Bật chuyển động tay khi đi và khi đứng yên. Khi ngắm, chuyển động được giảm dần.","Game":"Chọn game để tự đổi độ nhạy theo cm/360°. Minecraft Java dùng thang 0–200%.","Sensitivity":"Nhập con số trong game. Chọn đúng trò chơi trước khi nhập.","DPI":"DPI thực của chuột, dùng để tính cm/360°. Ứng dụng không đổi DPI phần cứng.","Custom yaw":"Số độ quay trên một count ở độ nhạy 1, chỉ dùng cho Custom.","Invert Y":"Đảo hướng nhìn khi đưa chuột lên hoặc xuống.","Seconds":"Thời lượng một lượt. Bài đo độ nhạy có thời gian riêng.","Speed":"Tốc độ bài tập. Duel có HP cố định cùng tốc độ tối đa cho cả hai bên.","Size":"Hệ số kích thước mục tiêu. Duel và bài đo giữ kích thước chuẩn.","Bot ms":"100–2000 ms từ khi bot kê súng và thấy bạn đến khi nó bắn. Gõ số để lưu ngay, không cần Enter.","Target":"Chọn bia cầu hoặc hình người. Duel dùng robot.","Adaptive":"Dựa vào tỉ lệ của lượt trước để điều chỉnh bài tiếp theo.","Head only":"Chỉ tính đầu ở bài tập thường. Duel bật sát thương luôn tính riêng từng bộ phận.","Color":"Đổi màu nhấn, tâm ngắm và đèn trong sân.","Crosshair":"Chiều dài mỗi vạch tâm ngắm.","Fullscreen":"Bật chế độ toàn màn hình. Tắt để trở lại kích thước cũ.","Gun":"Ẩn hoặc hiện mô hình súng trong góc nhìn thứ nhất.","Weapon":"Mỗi dòng có ngoại hình, độ giật và nhịp bắn khác nhau. SMG và Carbine bắn liên tục.","Laser scope":"Chọn kính cho súng laser trong Tracking. Bài đo giữ cùng thước ngắm cho mọi mức thử.","Scope":"Lưu riêng cho súng vừa chọn. Độ nhạy khi ngắm thay đổi theo mức phóng đại.","Recoil":"Sau mỗi phát, tâm ngắm sẽ nhích lên. Tắt khi cần đo độ nhạy.","Volume":"Âm lượng tiếng súng, trúng đích, bước chân và hiệu ứng. Âm lượng nhạc nằm trong Âm thanh.","WASD":"Cho phép đi lại trong trường bắn. Trong Tracking 360° bạn đứng cố định tại tâm sân.","FOV":"Góc nhìn ngang khi không ngắm, tính theo độ.","FPS":"Giới hạn khung hình mỗi giây. Đặt 0 để bỏ giới hạn."}
+const NAMES={"Bots":"Số bot ban đầu","Waves":"Tăng dần   /   n + 1","Damage":"Duel  •  Người chơi nhận sát thương","Bot level":"AI đối thủ","Auto reload":"Tự nạp đạn","Atmosphere":"Hiệu ứng môi trường","Quality":"Đồ họa","Motion":"Chuyển động tay","Flash":"Chớp đầu nòng","Game":"Trò chơi","Sensitivity":"Độ nhạy","Custom yaw":"Yaw riêng","Invert Y":"Đảo trục dọc","Seconds":"Thời gian (s)","Speed":"Tốc độ","Size":"Kích thước","Bot ms":"Bot ms","Target":"Mục tiêu","Adaptive":"Tự điều chỉnh","Head only":"Chỉ tính đầu","Color":"Màu nhấn","Crosshair":"Tâm ngắm","Fullscreen":"Toàn màn hình","Gun":"Hiện súng","Weapon":"Loại súng","Scope":"Ống của súng","Laser scope":"Ống laser","Recoil":"Độ giật","Volume":"Âm lượng","WASD":"Di chuyển"}
+const HELP={"Bots":"Chọn từ 1 đến 5 đối thủ cùng lúc. Bot bị hạ xuất hiện lại sau một khoảng nghỉ.","Waves":"Hạ đủ n bot để tăng lên n + 1. Đếm lại từ 0 mỗi khi tăng, tối đa 5 bot.","Damage":"Bật để bạn và bot cùng có 100 HP và 3 ống. Tắt để miễn sát thương cho bạn. Bot vẫn có máu và biết băng bó.","Bot level":"Thay đổi độ lệch khi bot bắn và tốc độ cập nhật vị trí. Ác mộng giảm 28% thời gian phản ứng đã đặt, tối thiểu 80 ms.","Auto reload":"Nạp băng mới khi hết đạn. Bạn cũng có thể bấm phím Nạp đạn trong lúc chơi.","Atmosphere":"Tuyết, hạt bụi, đốm sáng hoặc mưa tùy sân. Tự tắt ở chế độ Tốc độ và khi đo độ nhạy.","Quality":"Tốc độ 80%. Cân bằng 2×. Đẹp 4×. Ultra 8× thêm bóng động, địa hình và vật liệu chi tiết, có thể giảm FPS.","Flash":"Tắt chớp khi bắn mà vẫn giữ chuyển động của súng.","Motion":"Bật chuyển động tay khi đi và khi đứng yên. Khi ngắm, chuyển động được giảm dần.","Game":"Chọn game để tự đổi độ nhạy theo cm/360°. Minecraft Java dùng thang 0–200%.","Sensitivity":"Nhập con số trong game. Chọn đúng trò chơi trước khi nhập.","DPI":"DPI thực của chuột, dùng để tính cm/360°. Ứng dụng không đổi DPI phần cứng.","Custom yaw":"Số độ quay trên một count ở độ nhạy 1, chỉ dùng cho Custom.","Invert Y":"Đảo hướng nhìn khi đưa chuột lên hoặc xuống.","Seconds":"Thời lượng một lượt. Bài đo độ nhạy có thời gian riêng.","Speed":"Tốc độ bài tập. Duel có HP cố định cùng tốc độ tối đa cho cả hai bên.","Size":"Hệ số kích thước mục tiêu. Duel và bài đo giữ kích thước chuẩn.","Bot ms":"100–2000 ms từ khi bot kê súng và thấy bạn đến khi nó bắn. Gõ số để lưu ngay, không cần Enter.","Target":"Chọn bia cầu hoặc hình người. Duel dùng robot.","Adaptive":"Dựa vào tỉ lệ của lượt trước để điều chỉnh bài tiếp theo.","Head only":"Chỉ tính đầu ở bài tập thường. Duel bật sát thương luôn tính riêng từng bộ phận.","Color":"Đổi màu nhấn, tâm ngắm và đèn trong sân.","Crosshair":"Chiều dài mỗi vạch tâm ngắm.","Fullscreen":"Bật chế độ toàn màn hình. Tắt để trở lại kích thước cũ.","Gun":"Ẩn hoặc hiện mô hình súng trong góc nhìn thứ nhất.","Weapon":"Mỗi dòng có ngoại hình, độ giật và nhịp bắn khác nhau. SMG và Carbine bắn liên tục.","Laser scope":"Chọn kính cho súng laser trong Tracking. Bài đo giữ cùng thước ngắm cho mọi mức thử.","Scope":"Lưu riêng cho súng vừa chọn. Độ nhạy khi ngắm thay đổi theo mức phóng đại.","Recoil":"Sau mỗi phát, tâm ngắm sẽ nhích lên. Tắt khi cần đo độ nhạy.","Volume":"Âm lượng tiếng súng, trúng đích, bước chân và hiệu ứng. Âm lượng nhạc nằm trong Âm thanh.","WASD":"Cho phép đi lại trong trường bắn. Trong Tracking 360° bạn đứng cố định tại tâm sân.","FOV":"Góc nhìn ngang khi không ngắm, tính theo độ.","FPS":"Giới hạn khung hình mỗi giây. Đặt 0 để bỏ giới hạn."}
 func field(k,i,values):
 	var x=80+int(i/4.0)*603
 	var y=236+(i%4)*76
@@ -507,16 +508,17 @@ func settings():
 	label("Cài đặt",78,98,31)
 	save_note=label("Tự động lưu   /   Hồ sơ cá nhân" if save_ok else "Không ghi được profile.cfg",928,117,16,DIM)
 	for i in TABS.size():
-		tip(btn(TABS[i],80+i*188,164,178,tab.bind(i),active_tab==i,47),["Độ nhạy, DPI và công cụ quy đổi.","Thời gian, bot và cách tính điểm.","Màn hình, tâm ngắm và hiệu năng.","Nhấn vào phím để gán lại. Tích để chuyển sang nhấn bật / tắt.","Chọn súng, ống ngắm và phản hồi.","Kho nhạc, loa trong sân và âm lượng."][i])
+		tip(btn(TABS[i],80+i*161,164,152,tab.bind(i),active_tab==i,47),["Độ nhạy, DPI và công cụ quy đổi.","Thời gian, bot và cách tính điểm.","Màn hình, tâm ngắm và hiệu năng.","Nhấn vào phím để gán lại. Tích để chuyển sang nhấn bật / tắt.","Chọn súng, ống ngắm và phản hồi.","Kho nhạc, loa trong sân và âm lượng.","Số đối thủ và cách tăng độ khó trong lượt chơi."][i])
 	if active_tab==5:
 		radio.draw()
 		return
 	var groups=[
 		{"Game":GAMES,"Sensitivity":[0 if opt("Game")==4 else 0.001,200 if opt("Game")==4 else 100,0.001],"DPI":[100,32000,50],"Custom yaw":[0.0001,1,0.0001],"Invert Y":[]},
-		{"Seconds":[10,300,5],"Speed":[0.3,3,0.1],"Size":[0.5,2,0.1],"Bot ms":[100,2000,10],"Target":["Bia cầu","Robot","Lính"],"Head only":[],"Adaptive":[],"WASD":[],"Bot level":["Dễ","Cân bằng","Khó"],"Damage":[]},
+		{"Seconds":[10,300,5],"Speed":[0.3,3,0.1],"Size":[0.5,2,0.1],"Bot ms":[100,2000,10],"Target":["Bia cầu","Robot","Lính"],"Head only":[],"Adaptive":[],"WASD":[],"Bot level":["Dễ","Cân bằng","Khó","Ác mộng"],"Damage":[]},
 		{"Color":["Mint","Violet","Crimson","Sky","Lime","Amber"],"FOV":[60,130,1],"Crosshair":[2,25,1],"FPS":[0,1000,10],"Fullscreen":[],"Quality":["Tốc độ","Cân bằng","Đẹp","Ultra  •  Chân thực"],"Atmosphere":[]},
 		{},
-		{"Weapon":GUNS,"Scope":LENSES,"Gun":[],"Recoil":[],"Volume":[0,1,0.05],"Motion":[],"Flash":[],"Auto reload":[],"Laser scope":LENSES}]
+		{"Weapon":GUNS,"Scope":LENSES,"Gun":[],"Recoil":[],"Volume":[0,1,0.05],"Motion":[],"Flash":[],"Auto reload":[],"Laser scope":LENSES},{},
+		{"Bots":[1,5,1],"Waves":[],"Bot level":["Dễ","Cân bằng","Khó","Ác mộng"],"Damage":[]}]
 	var group=groups[active_tab]
 	var i=0
 	for k in group:
@@ -531,6 +533,15 @@ func settings():
 		for mi in 4:
 			var ms=[200,350,500,600][mi]
 			tip(btn(str(ms)+" ms",424+mi*114,613,106,preset_ms.bind(ms),false,38),"Đặt thời hạn bắn của bot Duel thành %d ms."%ms)
+	if active_tab==6:
+		panel(683,236,515,294,Color("14202d"))
+		label("DUEL    /    QUÂN SỐ",711,262,17,accent)
+		label("Cố định",711,305,20)
+		label("Giữ 1–5 đối thủ. Bot bị hạ sẽ quay lại.",711,338,16,DIM)
+		label("Tăng dần   •   n + 1",711,388,20)
+		label("Ví dụ   2 bot → hạ 2 → 3 bot → hạ 3 → 4 bot",711,422,16,DIM)
+		label("Tối đa 5 bot. Đặt lại khi bắt đầu lượt mới.",711,456,16,DIM)
+		label("Đổi thời lượng và Bot ms ở mục Bài tập.",711,494,15,accent)
 	if active_tab==3:
 		binding_menu()
 	if active_tab==4:
@@ -565,8 +576,8 @@ func key_label(code):
 	return {1:"Chuột trái",2:"Chuột phải",3:"Chuột giữa",8:"Chuột 4",9:"Chuột 5"}.get(-code,"Chuột")
 func binding_menu():
 	for i in BINDS.size():
-		var x=80+int(i/7.0)*603
-		var y=231+i%7*51
+		var x=80+int(i/8.0)*603
+		var y=225+i%8*47
 		label(BINDS[i],x,y+9,17)
 		tip(btn(key_label(key(i)),x+165,y,174,listen.bind(i),false,42),"Nhấn rồi gõ phím hoặc bấm nút chuột mới. Nếu trùng, hai phím sẽ đổi chỗ.")
 		if i in [5,6,7,8,10]:
@@ -910,6 +921,27 @@ func setup_view():
 	last_quality=quality
 	get_viewport().scaling_3d_scale=0.8 if quality==0 else 1.0
 	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_8X][quality]
+func make_actor():
+	var joints=[]
+	var model=Node3D.new()
+	arena.add_child(model)
+	var style=1 if mode==4 else int(opt("Target"))
+	if mode==3 or style==0:
+		art(model,"ball")
+	else:
+		art(model,"operator" if ultra.active else "bot"+str(style))
+		for j in [-1,1]:
+			var arm=art(model,"arm"+str(style))
+			arm.visible=mode!=4
+			arm.position=Vector3(j*0.347,-0.357,0)
+			var thigh=art(model,"leg"+str(style))
+			thigh.position=Vector3(j*0.135,-0.84,0)
+			var shin=art(thigh,"boot"+str(style))
+			shin.position=Vector3(0,-0.34,0.025)
+			joints.append([arm,thigh,shin])
+	model.scale=Vector3.ONE*(1.0 if mode in [3,4] else opt("Size"))
+	return [model,joints]
+
 func build():
 	var keyset=[int(opt("Scene")),int(opt("Quality")),int(opt("Color")),opt("Gun")]
 	if mode==3 and prepared_lab==keyset and is_instance_valid(bot) and bot.is_inside_tree():
@@ -943,6 +975,7 @@ func build():
 	cam.environment.sky=sky
 	ultra.configure()
 	course=null
+	squad=null
 	var mapmat=material_for(level_shader)
 	var h=Color(HORIZON[current_map])
 	mapmat.set_shader_parameter("haze",Vector3(h.r,h.g,h.b))
@@ -1000,24 +1033,9 @@ func build():
 			art(arena,"shutter")
 			sign3d("02",Vector3(0,2.87,-6.64),110)
 			sign3d("P E E K    /    H A L L",Vector3(0,2.16,-6.64),20)
-	actor_joints=[]
-	bot=Node3D.new()
-	arena.add_child(bot)
-	var style=1 if mode==4 else int(opt("Target"))
-	if mode==3 or style==0:
-		art(bot,"ball")
-	else:
-		art(bot,"operator" if ultra.active else "bot"+str(style))
-		for j in [-1,1]:
-			var arm=art(bot,"arm"+str(style))
-			arm.visible=mode!=4
-			arm.position=Vector3(j*0.347,-0.357,0)
-			var thigh=art(bot,"leg"+str(style))
-			thigh.position=Vector3(j*0.135,-0.84,0)
-			var shin=art(thigh,"boot"+str(style))
-			shin.position=Vector3(0,-0.34,0.025)
-			actor_joints.append([arm,thigh,shin])
-	bot.scale=Vector3.ONE*(1.0 if mode in [3,4] else opt("Size"))
+	var model=make_actor()
+	bot=model[0]
+	actor_joints=model[1]
 	if mode==4:
 		course=DuelCourse.new(self)
 	cam.keep_aspect=Camera3D.KEEP_WIDTH
@@ -1226,7 +1244,7 @@ func pose_weapon(dt):
 	if combat():course.fight.pose_player()
 func pose_bot(dt):
 	if mode==4:
-		course.animate(dt)
+		for unit in squad.units:unit.animate(dt)
 		return
 	var b=bot.position
 	var travel=b-previous_bot
@@ -1283,7 +1301,8 @@ func spawn():
 		lab.target()
 		return
 	if mode==4:
-		course.enter()
+		squad=preload("res://squad.gd").new(self)
+		squad.begin()
 		return
 	age=0
 	visible_age=0
@@ -1344,7 +1363,7 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 	if motion.locked_center():
 		motion.anchor()
 		return
-	if combat() and course.phase==DuelCourse.Phase.DOWN:return
+	if combat() and (course.fight.player.hp<=0 or (squad.single() and course.phase==DuelCourse.Phase.DOWN)):return
 	var aim=axes if ctrl else Vector2.ZERO
 	aim.x=clamp(aim.x+mouse_side,-1,1)
 	lean=lean.move_toward(aim,dt*7)
@@ -1354,8 +1373,9 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 	if jump_y<=0:
 		vy=0
 	if not ctrl and (free_zone() or opt("WASD") or mode==4):
-		var max_speed=course.fight.walk_speed(course.fight.player) if combat() else 4.
-		move_speed=course.fight.accelerate(move_speed,max_speed,dt) if combat() and axes.length_squared()>0 else (0. if combat() else 4.)
+		var fast=held(14) and not low
+		var max_speed=course.fight.walk_speed(course.fight.player,fast) if combat() else (5.6 if fast else 2.75)
+		move_speed=course.fight.accelerate(move_speed,max_speed,dt) if combat() and axes.length_squared()>0 else (0. if combat() else max_speed)
 		var goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(.5 if low else 1.)*move_speed
 		goal.x=clamp(goal.x,-19.4,19.4)
 		goal.z=clamp(goal.z,(-36.4 if mode==4 else -42.7) if free_zone() else .62,5.7 if mode==4 else 9.6)
@@ -1367,7 +1387,7 @@ func fire():
 	if cooldown>0 or elapsed<0 or mode==1 or (mode==3 and lab.part!=0):
 		return
 	if mode==4:
-		course.trigger()
+		squad.trigger()
 		return
 	if not gear.consume():return
 	shots+=1
@@ -1434,7 +1454,7 @@ func _input(e):
 			locked[i]=not held(i)
 			if i in [6,7] and held(i):
 				locked[13-i]=false
-		if i==13 and combat() and elapsed>=0 and course.phase!=DuelCourse.Phase.DOWN:
+		if i==13 and combat() and elapsed>=0 and (not squad.single() or course.phase!=DuelCourse.Phase.DOWN):
 			course.fight.start_heal(course.fight.player)
 		if i==4 and mode!=3 and elapsed>=0 and jump_y<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
 			vy=5.6
@@ -1500,7 +1520,7 @@ func _process(dt):
 			cue.text="LOCK"
 			cue.add_theme_color_override("font_color",accent)
 	elif mode==4:
-		course.tick(dt)
+		squad.tick(dt)
 	elif mode==2 and bot.visible and not hidden_by_box(bot.position):
 		visible_age+=dt
 	pose_bot(dt)
@@ -1511,8 +1531,8 @@ func finish():
 	if mode==3:
 		lab.finish_trial()
 		return
-	var samples=course.attempts if mode==4 else hits
-	history.push_front([MODES[mode],accuracy(),hits,reaction*1000/max(1,samples),sens,Time.get_datetime_string_from_system(false,true),tracked,late,shots,samples,course.enemy_shots if mode==4 else 0,gear.best if mode==1 else 0.,int(opt("FOV")),GAMES[opt("Game")],int(opt("DPI")),int(opt("Bot ms")) if mode==4 else 0,("health" if opt("Damage") else "invulnerable") if combat() else ""])
+	var samples=squad.total("attempts") if mode==4 else hits
+	history.push_front([MODES[mode],accuracy(),hits,reaction*1000/max(1,samples),sens,Time.get_datetime_string_from_system(false,true),tracked,late,shots,samples,squad.total("enemy_shots") if mode==4 else 0,gear.best if mode==1 else 0.,int(opt("FOV")),GAMES[opt("Game")],int(opt("DPI")),course.range_ms if mode==4 else 0,("health" if opt("Damage") else "invulnerable") if combat() else ""])
 	if combat():history[0].append_array(course.fight.rounds+course.fight.total_damage)
 	history.resize(min(200,history.size()))
 	cfg.set_value("data","history",history)
@@ -1732,6 +1752,7 @@ func smoke():
 	cooldown=0
 	var sample_time=mini(Time.get_ticks_usec()-1,317000)
 	seen=Time.get_ticks_usec()-sample_time
+	course.seen_at=seen
 	cam.rotation.x+=.34
 	fire()
 	assert(hits==0 and course.attempts==0 and seen>0)
@@ -1767,6 +1788,7 @@ func smoke():
 		start([0,1,2,4,0][i])
 		elapsed=1
 		var a=bot.position
+		actions[14]=true
 		move_player(4,Vector2(0,1),false,false,0)
 		assert(base_pos.z< -10 or mode==4)
 		move_player(8,Vector2(0,-1),false,false,0)
@@ -1842,6 +1864,7 @@ func smoke():
 	print("QUALITY_AND_ANIMATION_OK")
 	verify_duel_health()
 	verify_movement()
+	verify_preview()
 	home()
 	print("AIMFORGE_TEST_OK")
 	get_tree().quit()
@@ -2102,3 +2125,115 @@ func verify_movement():
 	assert(original==bot.get_instance_id() and gear.rays[0].get_instance_id()==beams)
 	print("FLIGHT_PEEK_AND_REUSE_OK")
 
+func verify_preview():
+	seed(907)
+	put("Bots",2)
+	put("Waves",true)
+	put("Damage",true)
+	put("Scene",0)
+	put("Zone",1)
+	put("Bot level",3)
+	put("Bot ms",500)
+	put("Weapon",2)
+	tab(6)
+	start(4)
+	elapsed=1.
+	var first=squad.units[0]
+	var second=squad.units[1]
+	assert(first.range_ms==360 and first.door!=second.door)
+	assert(first.fight.player==second.fight.player and first.fight.enemy!=second.fight.enemy)
+	assert(first.fight.bot_ammo!=[] and first.actor!=second.actor)
+	var me=first.fight.player
+	move_player(.25,Vector2.RIGHT,false,false,0)
+	assert(is_equal_approx(move_speed,2.75))
+	actions[14]=true
+	move_player(.25,Vector2.LEFT,false,false,0)
+	assert(is_equal_approx(move_speed,5.6))
+	actions.clear()
+	base_pos=Vector3(0,0,2)
+	cam.position=Vector3(0,1.65,2)
+	for c in squad.units:
+		c.set_phase(c.Phase.AIM)
+		c.corner=false
+		c.actor.position=Vector3(0,1.6,-1.6+1.6*c.slot)
+		c.actor.rotation=Vector3.ZERO
+		c.animate(.21)
+	cam.look_at(second.actor.position)
+	assert(squad.pick(true)==second)
+	var f=second.fight
+	assert(f.volumes(second,false)[0][3]<.17 and f.volumes(second,false)[1][3]<.20)
+	var edge=second.actor.position+Vector3(.19,.045,0)
+	assert(f.ray(second,false,cam.position,(edge-cam.position).normalized())[0]!=0)
+	fire()
+	assert(second.fight.enemy.hp==0 and first.fight.enemy.hp==100 and squad.quota==2)
+	first.fight.strike(first,true,2)
+	first.fight.strike(first,true,2)
+	assert(me.drop>0 and me.saved==2)
+	squad.tick(.6)
+	assert(me.drop>0)
+	squad.tick(.56)
+	assert(me.left and active_weapon==0 and me.backup)
+	gear.choose(4)
+	gear.step(1.)
+	assert(active_weapon==0)
+	first.fight.strike(first,false,0)
+	assert(squad.quota==3 and squad.progress==0)
+	squad.tick(.1)
+	assert(me.hp==62 and squad.units.size()==3)
+	assert(first.fight.start_heal(me))
+	for j in 24:squad.tick(.1)
+	assert(not me.backup and not me.left and active_weapon==2 and me.meds==2)
+	for n in [3,4,5]:
+		assert(squad.units.size()==n)
+		var doors={}
+		for c in squad.units:
+			assert(not doors.has(c.door))
+			doors[c.door]=true
+			c.fight.strike(c,false,0)
+		squad.tick(1.8)
+		assert(squad.units.size()==mini(n+1,5))
+	assert(first.fight.rounds[0]==14)
+	first.fight.strike(first,true,0)
+	squad.tick(1.8)
+	for c in squad.units:
+		assert(c.fight.player==first.fight.player and c.fight.player.hp==100 and c.fight.enemy.hp==100)
+	finish()
+	put("Waves",false)
+	put("Bots",1)
+	put("Damage",false)
+	for level in 4:
+		put("Bot level",level)
+		start(4)
+		var c=course
+		c.set_phase(c.Phase.STRAFE)
+		c.actor.position=Vector3(0,1.6,-1.6)
+		c.actor.rotation=Vector3.ZERO
+		c.route=PackedVector2Array([Vector2(1.5,-1.6)])
+		c.known=cam.position
+		c.load_pose=1.
+		c.animate(0.)
+		c.tick(.01,1000000)
+		c.tick(.01,1600000)
+		assert(c.walking and c.enemy_shots==1 and c.phase==c.Phase.STRAFE)
+		c.fight.enemy.hp=30
+		c.fight.enemy.drop=.01
+		c.fight.tick(c,.02)
+		assert(c.fight.active_id==0 and c.fight.enemy.left)
+		assert(c.fight.start_heal(c.fight.enemy))
+		c.fight.tick(c,2.45)
+		assert(not c.fight.enemy.left and c.fight.active_id==2)
+		finish()
+	var yt=radio.yt
+	var id="of9sUvtd2vk"
+	assert(yt.parse("https://youtu.be/of9sUvtd2vk?si=WhoUNV8hjmJVeJIw")==id)
+	assert(yt.parse("https://www.youtube.com/watch?t=10&v="+id)==id)
+	assert(yt.parse("https://youtu.be/invalid")=="invalid" and yt.parse("https://youtu.be.other/a")=="")
+	assert(yt.start(id,false))
+	var header=" HTTP/1.1\r\nHost: "+yt.origin.substr(7)+"\r\n\r\n"
+	assert(yt.respond("GET /other"+header)=="")
+	assert(yt.respond("GET "+yt.token+header).contains("youtube.com/iframe_api"))
+	var path=yt.token+"sync/"+id+"/"+str(yt.seq)+"/1/189/8500"
+	assert(yt.respond("GET "+path+header).contains(id) and yt.position==189 and yt.duration==7200)
+	yt.stop()
+	assert(radio.effects.has("sprint") and radio.effects.has("out"))
+	print("PREVIEW09_SQUAD_SPRINT_MOVING_FIRE_HANDOVER_MEDIA_OK")
