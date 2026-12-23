@@ -1,0 +1,508 @@
+extends RefCounted
+# Shared damage and movement rules, applied after a ray intersects a real hit volume.
+const CHEST=[32,22,34,48,72]
+const DRESS=2.35
+const HANDOVER=1.13
+const LABELS=["Đầu","Thân","Tay phải","Tay trái","Chân phải","Chân trái"]
+const REGEN=45
+const SPEED=4.
+class Fighter:
+	var hp=100
+	var meds=3
+	var damage=[0,0,0,0,0,0]
+	var heal=0.
+	var drop=0.
+	var left=false
+	var clutch=0.
+	var slow=0.
+	var flinch=0.
+	var last=1
+	var wound=0.
+	var brace=false
+	var wrapped=1
+	var backup=false
+	func speed_scale():
+		if hp<=0:return 0.
+		var activity=.33 if heal>0 else (.58 if drop>0 else 1.)
+		var injury=.46 if limp() else (.71 if damage[4]+damage[5]>0 else 1.)
+		if slow>0:injury=minf(injury,.64)
+		return activity*injury
+	func limp():
+		return maxi(damage[4],damage[5])>=32 or damage[4]+damage[5]>=46
+	func busy():
+		return heal>0 or drop>0 or hp<=0
+	func can_heal():
+		return hp<100 and not busy() and meds>0
+	func hurt(zone,id):
+		if hp<=0:return 0
+		var points=100 if zone==0 else roundi(CHEST[id]*(1. if zone==1 else (.57 if zone<=3 else .68)))
+		points=mini(hp,points)
+		last=zone
+		hp-=points
+		var prior=damage[zone]
+		damage[zone]+=points
+		heal=0.
+		flinch=.31
+		wound=1.3
+		if zone==1:clutch=1.1
+		if zone>=2:slow=1.17
+		var limit=32 if zone<=3 else 54
+		var lost=prior<limit and damage[zone]>=limit
+		if zone in [2,3] and not lost:lost=randf()<.22
+		if zone>=2 and lost and hp>0 and drop<=0.:
+			drop=HANDOVER
+		return points
+	func step(dt):
+		slow=maxf(0.,slow-dt)
+		clutch=maxf(0.,clutch-dt)
+		flinch=maxf(0.,flinch-dt)
+		wound=maxf(0.,wound-dt)
+		if drop>0:
+			drop=maxf(0.,drop-dt)
+			if drop<=0:
+				left=not left
+				backup=true
+		if heal>0:
+			heal=maxf(0.,heal-dt)
+			if heal<=0.:
+				hp=mini(100,hp+REGEN)
+				meds-=1
+				damage.fill(0)
+				slow=0.
+				brace=true
+				wrapped=last
+				return true
+		return false
+
+var g
+var player=Fighter.new()
+var enemy=Fighter.new()
+var rounds=[0,0]
+var bot_ammo=[]
+var bot_reload=0.
+var bot_lockout=0.
+var burst_count=0
+var recovering=false
+var recover_time=0.
+var backoff=0.
+var hp_panels=[]
+var life_text=[]
+var small=[]
+var tint=[]
+var bandages=[]
+var last_notice=""
+var notify_time=0.
+var primary=-1
+var active_id=-1
+var gun_holder
+var player_kit
+var bot_kit
+var injured_marker
+var last_loss=false
+var total_damage=[0,0]
+func _init(game):
+	g=game
+	bot_ammo=g.gear.CAP.duplicate()
+func ready_to_fire():
+	return not enemy.busy() and bot_reload<=0 and bot_lockout<=0 and g.gear.changing<=0 and bot_ammo[active_id]>0
+func accelerate(current,limit,dt):
+	return minf(limit,move_toward(current,limit,dt*28.))
+func walk_speed(who):
+	return SPEED*who.speed_scale()
+func init_body(c):
+	bot_kit=med_kit(g.bot)
+	for i in 2:
+		var wrap=g.mesh(g.actor_joints[i][2],Vector3(0,-.13,0),Vector3(.184,.082,.189),Color("e3dcba"))
+		wrap.visible=false
+		bandages.append(wrap)
+		var strip=g.mesh(c.limbs[i][0],Vector3(0,-.145,0),Vector3(.179,.077,.175),Color("e3dcba"))
+		strip.visible=false
+		bandages.append(strip)
+	injured_marker=g.mesh(g.bot,Vector3(.065,-.54,.267),Vector3(.204,.076,.042),Color("e6dfc2"))
+	injured_marker.rotation.z=-.19
+	injured_marker.visible=false
+func med_kit(parent):
+	var kit=Node3D.new()
+	parent.add_child(kit)
+	for row in [[0.,.137,.037,"d1d8ce"],[.017,.056,.041,"408f7c"],[.078,.017,.046,"43484c"],[-.076,.024,.033,"334843"]]:
+		g.mesh(kit,Vector3(0,row[0],0),Vector3(row[2],row[1],row[2]),Color(row[3]))
+	kit.visible=false
+	return kit
+func mirror_weapon(c):
+	var requested=0 if enemy.backup else primary
+	if active_id==requested:return
+	active_id=requested
+	bot_reload=0.
+	burst_count=0
+	if is_instance_valid(gun_holder):
+		c.rifle.remove_child(gun_holder)
+		gun_holder.queue_free()
+	gun_holder=Node3D.new()
+	c.rifle.add_child(gun_holder)
+	gun_holder.rotation.y=PI
+	gun_holder.scale=Vector3.ONE*.9
+	var prefix="u" if g.ultra.active else ""
+	for part in ["body","cycle","mag"]:
+		g.art(gun_holder,prefix+part+str(active_id))
+	g.art(gun_holder,"lens"+str(g.optic(active_id)))
+	c.muzzle.position.z=g.MUZZLES[active_id]*.9+.04
+	c.aim_dot.position.z=.12
+func reset_wave(c):
+	if primary<0:primary=g.active_weapon
+	if c.wave>1:
+		if g.active_weapon!=primary:g.gear.equip(primary)
+		player=Fighter.new()
+		enemy=Fighter.new()
+		g.actions.clear()
+		g.locked.clear()
+		g.cam.rotation=Vector3.ZERO
+		g.base_pos=Vector3(0,0,2)
+		g.move_speed=0.
+		g.jump_y=0
+		g.vy=0
+		g.crouch=0
+		g.lean=Vector2.ZERO
+		g.cam.position=Vector3(0,1.65,2)
+		c.known=g.cam.position
+		g.gear.ammo=g.gear.CAP.duplicate()
+		g.gear.loading=0.
+		g.gear.changing=0.
+		g.cooldown=0.
+		bot_ammo=g.gear.CAP.duplicate()
+		bot_reload=0.
+		bot_lockout=0.
+		burst_count=0
+		recovering=false
+		backoff=0.
+		notify_time=0.
+		for part in bandages:part.visible=false
+		injured_marker.visible=false
+		bot_kit.visible=false
+	mirror_weapon(c)
+func say(t,seconds=1.08):
+	last_notice=t
+	notify_time=seconds
+func start_heal(target):
+	var human=target==player
+	if not target.can_heal() or (human and (g.gear.busy() or g.gear.menu)) or (not human and bot_reload>0):
+		if human:say("Đã đủ máu" if player.hp==100 else ("Hết ống hồi máu" if player.meds==0 else "Đang bận"))
+		return false
+	target.heal=DRESS
+	if human:
+		g.locked[10]=false
+		g.zoomed=false
+		g.radio.play("wrap")
+	else:
+		g.radio.play("wrap",.65,g.bot.position)
+		g.course.locked_at=-1
+		g.course.aim_set=false
+	return true
+func retreat(c):
+	c.locked_at=-1
+	c.aim_set=false
+	burst_count=0
+	c.corner=false
+	var home=c.anchor()
+	var best=INF
+	var dest=home
+	# Look for a nearby occluded spot using the last observed opponent location.
+	for block in c.solids:
+		if block.size.y<1.75:continue
+		var mid=c.pos2(block.get_center())
+		var dir=mid-c.pos2(c.known)
+		if dir.length()>0.1:
+			var axis=Vector2(sign(dir.x),0) if abs(dir.x/block.size.x)>abs(dir.y/block.size.z) else Vector2(0,sign(dir.y))
+			var step=mid+axis*(.96+absf(c.pos2(block.size).dot(axis))*.5)
+			var point=Vector2(c.snap(step))*.5
+			var cost=point.distance_to(home)
+			if cost>=best or cost>13.7 or (not g.free_zone() and point.y> -1.37):continue
+			if not c.blocked(c.known,c.eye(point)):continue
+			best=cost
+			dest=point
+	c.plan(dest)
+	recovering=true
+	recover_time=0.
+	c.set_phase(c.Phase.RUN)
+func strike(c,human,zone):
+	var victim=player if human else enemy
+	var dropped=victim.drop>0
+	if human and not g.opt("Damage"):
+		g.radio.play("hurt",.51)
+		return "Bạn quá chậm"
+	var amount=victim.hurt(zone,active_id if human else g.active_weapon)
+	total_damage[1 if human else 0]+=amount
+	if human:g.radio.play("hurt",.77)
+	else:g.radio.play("head" if zone==0 else "hit",.92)
+	if victim.hp<=0:
+		rounds[1 if human else 0]+=1
+		last_loss=human
+		c.set_phase(c.Phase.DOWN,1.68)
+		c.marker.visible=false
+		g.seen=-1
+		g.gear.loading=0.
+		if g.gear.menu:g.gear.show_menu(false)
+		g.actions.clear()
+		g.locked.clear()
+		victim.drop=0.
+		g.radio.play("out" if human else "confirm")
+		return ("Bạn bị hạ" if human else "Hạ bot")+("  ·  Trúng đầu" if zone==0 else "  ·  "+LABELS[zone])
+	if not dropped and victim.drop>0:
+		g.radio.play("drop",.93,g.bot.position if not human else null)
+		if human:
+			if g.gear.menu:g.gear.show_menu(false)
+			g.gear.changing=0.
+			g.gear.loading=0.
+			g.locked[10]=false
+			g.zoomed=false
+		else:bot_reload=0.
+	if not human and not recovering and (enemy.drop>0 or (enemy.hp<=58 and enemy.meds>0 and backoff<=0)):
+		retreat(c)
+	return ("Bạn  •  " if human else "Bot  •  ")+LABELS[zone]+"  −%d HP"%amount
+func reload_enemy(c):
+	if bot_reload<=0 and bot_ammo[active_id]==0 and not enemy.busy() and bot_lockout<=0. and g.gear.changing<=0:
+		bot_reload=g.gear.SECS[active_id]
+		c.locked_at=-1
+		burst_count=0
+		g.radio.play("drop",.62,g.bot.position)
+func tick(c,dt):
+	notify_time=maxf(0.,notify_time-dt)
+	if c.phase==c.Phase.DOWN:return false
+	mirror_weapon(c)
+	var disarmed=player.drop>0
+	if player.step(dt):g.radio.play("heal")
+	if disarmed and player.drop<=0:
+		g.gear.equip(0)
+		g.radio.play("switch")
+		say("Đổi tay   •   Rút P9")
+	if enemy.step(dt):
+		g.radio.play("heal",.82,g.bot.position)
+		backoff=4.1
+		recovering=false
+		c.flank()
+	mirror_weapon(c)
+	bot_lockout=maxf(0.,bot_lockout-dt)
+	backoff=maxf(0.,backoff-dt)
+	if g.gear.changing>0:bot_reload=0.
+	if bot_reload>0:
+		bot_reload=maxf(0.,bot_reload-dt)
+		if bot_reload<=0:
+			bot_ammo[active_id]=g.gear.CAP[active_id]
+			g.radio.play("rack",.68,g.bot.position)
+	reload_enemy(c)
+	if not recovering:return false
+	recover_time+=dt
+	if enemy.heal>0:
+		c.walking=false
+		return true
+	c.walking=false
+	if c.shift.length()>.05:return true
+	if not c.route.is_empty() and recover_time<5.:
+		c.follow(dt)
+		return true
+	if enemy.drop>0 or bot_reload>0:return true
+	if enemy.hp<=67 and enemy.can_heal() and backoff<=0. and c.blocked(c.known,g.bot.position):
+		c.set_phase(c.Phase.HIDE,DRESS)
+		start_heal(enemy)
+		return true
+	recovering=false
+	backoff=2.1
+	c.flank()
+	return true
+# A ray is tested against the head sphere, torso and articulated limb capsules.
+# Return the nearest surface, clipped by cover, for either actor.
+func sphere(o,d,point,r):
+	var delta=point-o
+	var t=d.dot(delta)
+	var discr=r*r-delta.length_squared()+t*t
+	if discr<0. or t<=0.:return INF
+	return maxf(0.,t-sqrt(discr))
+func capsule(o,d,a,b,r):
+	var axis=b-a
+	var n=axis.length_squared()
+	var best=minf(sphere(o,d,a,r),sphere(o,d,b,r))
+	if n<.000001:return best
+	var start=o-a
+	var v=d-axis*d.dot(axis)/n
+	var p=start-axis*start.dot(axis)/n
+	var q=v.length_squared()
+	if q<.000001:return best
+	var t=-v.dot(p)
+	var discr=t*t-q*(p.length_squared()-r*r)
+	if discr>=0.:
+		var dist=(t-sqrt(discr))/q
+		var extent=(start+dist*d).dot(axis)/n
+		if dist>0. and extent>=0. and extent<=1.:best=minf(best,dist)
+	return best
+func volumes(c,human):
+	var parts=[]
+	var head=g.cam.position if human else g.bot.position
+	var spine=c.torso()+Vector3.UP*.036 if human else g.bot.to_global(Vector3(0,-.382,0))
+	var hips=g.base_pos+Vector3.UP*(.76+g.jump_y-g.crouch*.55) if human else g.bot.to_global(Vector3(0,-.78,0))
+	parts.append([0,head,head,.202])
+	parts.append([1,spine,hips,.244])
+	for j in 2:
+		var s=1. if j==0 else -1.
+		var shoulder
+		var elbow
+		var palm
+		var hip
+		var knee
+		var ankle
+		if human:
+			var right=Vector3.RIGHT.rotated(Vector3.UP,g.cam.rotation.y)*s
+			var forward=Vector3.FORWARD.rotated(Vector3.UP,g.cam.rotation.y)
+			shoulder=spine+right*.308
+			elbow=shoulder-Vector3.UP*.19+forward*.191
+			palm=spine+right*.127+forward*.42
+			hip=hips+right*.135
+			ankle=g.base_pos+right*.175+Vector3.UP*(.074+g.jump_y)
+			knee=hip.lerp(ankle,.5)+forward*(.042+g.crouch*.31)
+		else:
+			var chain=g.actor_joints[j]
+			shoulder=c.limbs[j][0].global_position
+			elbow=c.limbs[j][1].global_position
+			palm=c.limbs[j][1].to_global(Vector3.DOWN*.295)
+			hip=chain[1].global_position
+			knee=chain[2].global_position
+			ankle=chain[2].to_global(Vector3(0,-.335,.028))
+		parts.append([2+j,shoulder,elbow,.103])
+		parts.append([2+j,elbow,palm,.087])
+		parts.append([4+j,hip,knee,.111])
+		parts.append([4+j,knee,ankle,.093])
+	return parts
+func ray(c,human,o,dir):
+	if c.phase==c.Phase.DOWN or (c.phase==c.Phase.OPEN and c.door_progress<=.62):return [-1,INF]
+	var closest=INF
+	var zone=-1
+	for part in volumes(c,human):
+		var t=capsule(o,dir,part[1],part[2],part[3])
+		if t<closest:
+			closest=t
+			zone=part[0]
+	if zone<0 or c.blocked(o,o+dir*closest):return [-1,INF]
+	return [zone,closest]
+func hud():
+	primary=g.active_weapon
+	mirror_weapon(g.course)
+	for j in 2:
+		var x=18 if j==0 else 945
+		var y=551 if j==0 else 635
+		var bg=g.panel(x,y,317,75,Color(.027,.055,.084,.93))
+		bg.z_index=2
+		var name=g.label("",x+14,y+8,16)
+		name.z_index=3
+		life_text.append(name)
+		g.panel(x+14,y+36,288,5,Color("324055")).z_index=2
+		var hp=g.panel(x+14,y+36,288,5,g.accent)
+		hp.z_index=3
+		hp_panels.append(hp)
+		var hint=g.label("",x+14,y+47,14,g.DIM)
+		hint.z_index=3
+		small.append(hint)
+	for rect in [Rect2(0,0,1280,8),Rect2(0,712,1280,8),Rect2(0,8,8,704),Rect2(1272,8,8,704)]:
+		var light=g.panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,Color("ee634f"))
+		light.z_index=5
+		light.modulate.a=0
+		tint.append(light)
+	render(g.course)
+func render(c):
+	if life_text.is_empty():return
+	for j in 2:
+		var who=player if j==0 else enemy
+		var title=("BẠN" if not j else "BOT")+"   %03d HP    •    %d ống"%[who.hp,who.meds]
+		title+=("   /   Tay trái" if who.left else "   /   Tay phải")
+		var note="[%s]   Hồi máu"%g.key_label(g.key(13)) if j==0 else "Đạn   %d / %d"%[bot_ammo[active_id],g.gear.CAP[active_id]]
+		if who.limp():note+="   •   Khập khiễng"
+		elif who.slow>0:note+="   •   Chậm"
+		elif who.clutch>0:note+="   •   Trúng thân"
+		elif who.brace:note+="   •   Đã băng bó"
+		if j and enemy.backup:note="P9   •   "+note
+		if j and bot_reload>0:note="Nạp đạn   %.1f s"%bot_reload
+		if who.drop>0:note="Rơi súng   /   Đổi tay   %.1f s"%who.drop
+		if who.heal>0:note="Băng bó   /   Hồi máu   %.1f s"%who.heal
+		if not j and notify_time>0 and not who.busy():note=last_notice
+		if who.hp<=0:note="Đã bị hạ"
+		if j==0 and not g.opt("Damage"):
+			title="BẠN    •    Miễn sát thương"
+			note="Bot bắn trúng   %d lần"%g.late
+		life_text[j].text=title
+		small[j].text=note
+		hp_panels[j].size.x=2.88*who.hp
+		hp_panels[j].color=Color("ff725e") if who.hp<=35 else (g.accent if j==0 else Color("ffb371"))
+	for edge in tint:edge.modulate.a=.26 if player.hp<=0 else clampf(player.flinch*2.8,0.,.86)
+	if c.phase==c.Phase.DOWN:
+		g.cue.text=("Bạn bị hạ" if last_loss else "Hạ bot")+("   •   Trúng đầu" if (player if last_loss else enemy).last==0 else "")+"   /   %.1f s"%maxf(.0,c.limit-c.age)
+func pose_player():
+	var gun=g.weapon
+	if not is_instance_valid(player_kit) or player_kit.get_parent()!=gun:
+		player_kit=med_kit(gun)
+	player_kit.visible=false
+	if player.hp<=0:
+		gun.visible=false
+		return
+	if player.drop>0:
+		var f=1.-player.drop/HANDOVER
+		var tumble=sin(PI*f)
+		gun.position+=Vector3(-.012,-.142,.008)*tumble
+		gun.rotation.z-=1.17*tumble
+		gun.rotation.x-=.86*tumble
+		g.gear.support.position+=Vector3(-.29,.07,0)*tumble
+		g.hands.visible=f<.18 or f>.75
+	else:g.hands.visible=true
+	if player.left:
+		gun.position.x*=-1.
+		gun.rotation.y*=-1.
+		gun.rotation.z*=-1.
+		gun.scale.x*=-1.
+	if player.heal>0:
+		var f=1.-player.heal/DRESS
+		var u=smoothstep(0.,.15,f)*(1.-smoothstep(.84,1.,f))
+		gun.position+=Vector3(.009,-.025,.001)*u
+		gun.rotation.x-=.31*u
+		gun.rotation.z+=.41*u
+		var reach=Vector3(-.30,.12+.05*cos(f*TAU*3),-.22)
+		g.gear.support.position=g.gear.support.position.lerp(reach-Vector3(-.058,-.045,-g.gear.GRIP[g.active_weapon]),u)
+		player_kit.position=reach+Vector3(.009,.081,.0)
+		player_kit.rotation.z=-.46+.22*sin(f*TAU)
+		player_kit.visible=u>.75
+	elif player.clutch>0 and not g.gear.busy() and player.drop<=0:
+		var u=sin(PI*player.clutch/1.1)
+		g.gear.support.position+=Vector3(-.18,-.18,.32)*u
+		gun.rotation.z-=u*.109
+func pose_bot(c):
+	var lift=0.
+	bot_kit.visible=false
+	if enemy.heal>0:lift=sin(PI*enemy.heal/DRESS)
+	if bot_reload>0:lift=sin(PI*bot_reload/g.gear.SECS[active_id])
+	if enemy.drop>0:
+		var f=1.-enemy.drop/HANDOVER
+		var slide=smoothstep(0.,.39,f)*(1.-smoothstep(.61,1.,f))
+		c.rifle.position=c.rifle.position.lerp(g.bot.to_local(c.eye(c.anchor())+Vector3(0,-1.49,0)+g.bot.global_basis.z*.33),slide)
+		c.rifle.rotation.z+=1.53*slide
+		c.rifle.rotation.x=lerpf(c.rifle.rotation.x,0.,slide)
+	elif enemy.left and c.shift.length()<.1:
+		c.rifle.position.x=abs(c.rifle.position.x)
+	c.rifle.position.y-=.20*lift
+	c.rifle.rotation.z+=.77*lift
+	if enemy.brace:
+		if enemy.wrapped>=2:
+			var i=(enemy.wrapped%2)*2+int(enemy.wrapped<4)
+			bandages[i].visible=true
+		elif enemy.wrapped==1:injured_marker.visible=true
+func palm_pos(c,j,grip,shoulder):
+	var support=j==(0 if enemy.left else 1)
+	if enemy.drop>0:
+		var r=1.-enemy.drop/HANDOVER
+		return grip.lerp(shoulder+Vector3(.0,-.39,.16),smoothstep(.05,.23,r)*(1.-smoothstep(.65,.96,r)))
+	if enemy.heal>0:
+		var t=1.-enemy.heal/DRESS
+		var target=Vector3(.075 if support else -.028,-.56+.069*sin(t*TAU*3),.282)
+		if support:
+			bot_kit.position=target+Vector3.UP*.06
+			bot_kit.rotation.z=-.63
+			bot_kit.visible=true
+		return grip.lerp(target,smoothstep(0.,.13,t)*(1.-smoothstep(.8,1.,t)))
+	if support and enemy.clutch>0:return grip.lerp(Vector3(.045,-.50,.275),smoothstep(0.,.16,enemy.clutch))
+	if support and bot_reload>0:return c.rifle.transform*Vector3(0,-.21,.155)
+	return grip
+

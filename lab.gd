@@ -21,6 +21,10 @@ var confirmed=false
 var message=""
 var matches=0
 var usable=0
+var veil
+var intro_time=0.
+var previous_look=Vector3.ZERO
+var laser_ready=false
 var screen_progress
 var step_text
 var run_seed=0
@@ -40,6 +44,13 @@ func format_sen(s):
 	return ("%.3f"%s)+("%" if g.opt("Game")==4 else "")
 func heading(t,sub):
 	g.shell(0,"")
+	# This panel is outside all timed trials and never intercepts input.
+	var curtain=g.panel(0,77,1280,608,g.BG)
+	curtain.z_index=8
+	var tween=curtain.create_tween()
+	tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(curtain,"modulate:a",0.,.24)
+	tween.tween_callback(curtain.queue_free)
 	g.panel(0,77,1280,608,g.BG)
 	g.label("CHƠI    /    SENS  +  FOV",53,99,14,g.accent)
 	g.label(t,51,125,30)
@@ -166,6 +177,7 @@ func train(v,pre):
 	seconds=15. if pre else 10.
 	launch()
 func launch():
+	laser_ready=false
 	var job=jobs[trial]
 	if not practice:current=pool[job[0]]
 	run_seed=job[1]
@@ -187,23 +199,52 @@ func target():
 			return
 	g.bot.position=Vector3(2.5 if prev.x<0 else -2.5,1.73,-9.5)
 func hud():
+	intro_time=0.
+	veil=g.panel(0,0,1280,720,Color("0c1521"))
+	veil.z_index=1
+	veil.modulate.a=.87
 	screen_progress=g.panel(320,64,1,3,g.accent)
 	screen_progress.z_index=3
-	g.panel(320,74,640,41,Color(.025,.05,.09,.88))
+	g.panel(320,74,640,41,Color(.025,.05,.09,.88)).z_index=2
 	step_text=g.label("",343,82,17)
+	step_text.z_index=3
 	var text=("Làm nóng" if warmup else "Thích nghi") if practice else "0%d / 04     %s"%[stage+1,STEPS[stage]]
 	step_text.text="%s      •      Lượt %d / %d"%[text,trial+1,jobs.size()]
 	if stage!=3 or practice:step_text.text+="      •      %s   /   %d°"%[format_sen(current[0]),current[1]]
 	step_text.add_theme_constant_override("outline_size",4)
 	step_text.add_theme_color_override("font_outline_color",g.BG)
+func transition(dt):
+	intro_time+=dt
+	var amount=.87*(1.-smoothstep(.0,.36,intro_time))
+	if g.elapsed>=0:
+		if part==1:
+			amount=.88*smoothstep(.0,.2,1.-g.clock)
+			amount*=smoothstep(.04,.49,g.clock)
+		else:
+			amount=0.
+	veil.modulate.a=amount
 func step(dt):
+	transition(dt)
 	if part==0 and not g.bot.visible:
 		g.cam.rotation=Vector3.ZERO
 		g.bot.visible=true
 	var use=minf(g.clock,dt)
 	g.clock=maxf(0.,g.clock-dt)
 	g.cooldown-=dt
+	if part==1:
+		# Re-centre during the unscored second. Switch equipment only at maximum fade.
+		var f=1.-g.clock
+		var t=smoothstep(.04,.74,f)
+		g.cam.rotation=Vector3(lerp_angle(previous_look.x,0.,t),lerp_angle(previous_look.y,0.,t),0.)
+		if f>=.33 and not laser_ready:
+			laser_ready=true
+			g.gear.equip(2)
 	g.pose_weapon(dt)
+	if part==1:
+		var t=1.-g.clock
+		var dip=smoothstep(.0,.33,t)*(1.-smoothstep(.38,.88,t))
+		g.weapon.position.y-=.076*dip
+		g.weapon.rotation.x-=.63*dip
 	if part==2:
 		var t=seconds-g.clock
 		var phase=run_seed*.781
@@ -223,13 +264,13 @@ func step(dt):
 		part=1
 		g.clock=1.
 		g.bot.visible=false
+		previous_look=g.cam.rotation
 		g.actions.clear()
 	elif part==1:
 		part=2
 		g.cam.rotation=Vector3.ZERO
 		g.bot.visible=true
 		g.clock=seconds
-		g.gear.equip(2)
 		g.pose_weapon(0.)
 	else:
 		finish_trial()
