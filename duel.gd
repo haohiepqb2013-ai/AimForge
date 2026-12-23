@@ -38,6 +38,10 @@ var impact_fx
 var impact_age=1.0
 var impact_velocities=[]
 
+var fight
+var momentum=0.
+var moving_weight=0.
+var foot_sound=0.
 var enemy_shots=0
 var skill=1
 var known=Vector3.ZERO
@@ -62,6 +66,7 @@ var strafe_count=0
 var keep_angle=0.0
 var last_hit=false
 var seen_at=-1
+var sampled=false
 var aim_set=false
 
 func reset_brain():
@@ -79,6 +84,7 @@ func reset_brain():
 	aim_set=false
 	trace.visible=false
 	trace_left=0.
+	sampled=false
 	seen_at=-1
 func anchor():
 	return pos2(g.bot.position)-shift
@@ -125,43 +131,41 @@ func sample_aim(now):
 	if now<next_sample:return
 	next_sample=now+[225000,157000,97000][skill]
 	var point=sight_point
-	var mid=torso()+Vector3.UP*.10
+	var mid=torso()+Vector3.UP*.028
 	if not blocked(g.bot.position,mid) and not blocked(aim_from(),mid):point=mid
 	solution=point+error
+	if fight and fight.burst_count>0:
+		solution+=Vector3(randfn(0.,.048),randfn(.013,.055),randfn(0.,.048))
 	aim_set=true
 func engage(now):
 	locked_at=now
 	var distance=g.bot.position.distance_to(sight_point)
 	var sigma=[.209,.137,.083][skill]+distance*[.017,.010,.006][skill]
 	error=Vector3(randfn(0.,sigma),randfn(0.,sigma*.91),randfn(0.,sigma))
+	if fight:
+		fight.burst_count=randi_range(2,4) if fight.active_id in [1,2] else 1
+		error.y-=.033
 	next_sample=0
 	sample_aim(now)
-func intersects_player(o,d):
-	# Actual head and torso hit tests at discharge. A blocked hit cannot score.
-	var best=INF
-	for point in [g.cam.position,torso()]:
-		var head=point==g.cam.position
-		var extent=Vector3(.188,.185,.188) if head else Vector3(.242,.278 if g.crouch>.26 else .35,.242)
-		var hit=AABB(point-extent,extent*2.).intersects_ray(o,d)
-		if hit==null or blocked(o,hit):continue
-		if head:
-			var diff=point-o
-			var t=diff.dot(d)
-			if t<=0 or (diff-d*t).length()>.188:continue
-		best=minf(best,hit.distance_to(o))
-	return best
 func discharge():
 	if locked_at<0 or not clear_fire():
 		locked_at=-1
 		return
+	if fight and not fight.ready_to_fire():return
 	var origin=aim_from()
 	var dir=(solution-origin).normalized()
-	var struck=intersects_player(origin,dir)
+	var entry=fight.ray(self,true,origin,dir)
+	var struck=entry[1]
+	g.radio.shot(fight.active_id,origin)
+	if fight:
+		fight.bot_ammo[fight.active_id]-=1
+		fight.bot_lockout=g.INTERVAL[fight.active_id]
+		fight.burst_count-=1
 	enemy_shots+=1
 	last_hit=struck!=INF
 	if last_hit:
 		g.late+=1
-		feedback="Bạn quá chậm"
+		feedback=fight.strike(self,true,entry[0])
 	else:
 		feedback="Bot bắn trượt"
 	alert=.69 if last_hit else .42
@@ -178,6 +182,10 @@ func discharge():
 	trace.visible=g.opt("Flash")
 	if length>.25:
 		trace.transform=Transform3D(Basis(Quaternion(Vector3.BACK,dir)).scaled_local(Vector3(.011,.011,length)),origin+dir*length*.5)
+	if phase==Phase.DOWN:return
+	if fight and fight.burst_count>0 and fight.bot_ammo[fight.active_id]>0:
+		next_sample=0
+		return
 	set_phase(Phase.AIM,.23)
 func flank():
 	# Reposition at fighting distance, occasionally breaking contact to reacquire an angle.
@@ -225,6 +233,11 @@ func aim():
 	set_phase(Phase.AIM)
 	if corner:held_angle=keep_angle>0 and skill>0
 func lock_step(now):
+	if fight and not fight.ready_to_fire():
+		if fight.bot_reload>0 or g.gear.changing>0 or fight.enemy.busy():
+			locked_at=-1
+			aim_set=false
+		return
 	if limit>0:
 		if age>=limit:
 			if corner:withdraw()
@@ -241,6 +254,7 @@ func lock_step(now):
 		if load_pose>=.9:
 			if locked_at<0:engage(now)
 			if now-locked_at>=range_ms*1000:
+				if fight:sample_aim(now)
 				discharge()
 			else:sample_aim(now)
 	else:
@@ -285,7 +299,9 @@ func _init(game):
 		var lo=Vector2i(ceil((box.position.x-.54)*2),ceil((box.position.z-.54)*2))
 		var hi=Vector2i(floor((box.end.x+.54)*2),floor((box.end.z+.54)*2))
 		nav.fill_solid_region(Rect2i(lo,hi-lo+Vector2i.ONE),true)
-	rifle=g.art(g.bot,"enemy_rifle")
+	fight=preload("res://combat.gd").new(g)
+	rifle=Node3D.new()
+	g.bot.add_child(rifle)
 	muzzle=g.art(rifle,"flash")
 	muzzle.rotation.y=PI
 	muzzle.position=Vector3(0,.02,.89)
@@ -294,6 +310,7 @@ func _init(game):
 	aim_dot.visible=false
 	for j in 2:
 		limbs.append([g.art(g.bot,"upper"),g.art(g.bot,"lower")])
+	if fight:fight.init_body(self)
 	if g.opt("Quality")>0 and g.opt("Flash"):
 		impact_fx=MultiMeshInstance3D.new()
 		var sparks=MultiMesh.new()
@@ -416,6 +433,9 @@ func plan(dest):
 		route.remove_at(0)
 func enter():
 	reset_brain()
+	if fight and wave>0:
+		g.base_pos=Vector3(0,0,2)
+		g.cam.position=Vector3(0,1.65,2)
 	if door>=0:
 		doors[door].position.y=0
 	var bank=5 if g.free_zone() and g.cam.position.z< -15.5 else 0
@@ -427,6 +447,9 @@ func enter():
 	door=options.pick_random()
 	previous_gate=door
 	wave+=1
+	momentum=0.
+	moving_weight=0.
+	if fight:fight.reset_wave(self)
 	pick=-1
 	var entry=doors[door].position
 	var face=1 if door<5 else -1
@@ -551,7 +574,9 @@ func close_in():
 func follow(dt):
 	var p=anchor()
 	var initial=p
-	var budget=dt*float(g.opt("Speed"))*(4.4 if phase==Phase.SWING else 6.35)
+	var vmax=fight.walk_speed(fight.enemy)
+	momentum=fight.accelerate(momentum,vmax,dt)
+	var budget=dt*momentum
 	while not route.is_empty() and budget>0:
 		var dest=route[0]
 		var gap=p.distance_to(dest)
@@ -563,31 +588,36 @@ func follow(dt):
 	if displacement.length_squared()>.0000001:
 		last_step=displacement.normalized()
 		walking=true
-		gait+=displacement.length()*4.6
+		gait+=displacement.length()*(3.12 if not fight or not fight.enemy.limp() else 4.25)
+		foot_sound+=displacement.length()
+		if foot_sound>1.33:
+			g.radio.play("step",.38,g.bot.position)
+			foot_sound=0.
 	g.bot.position.x=p.x+shift.x
 	g.bot.position.z=p.y+shift.y
 func visible_to_player():
 	if phase==Phase.DOWN or (phase==Phase.OPEN and door_progress<=.62) or not g.bot.visible:return false
 	var p=g.bot.position
 	if g.cam.is_position_in_frustum(p) and not blocked(g.cam.position,p):return true
-	if g.opt("Head only"):return false
 	var chest=g.bot.to_global(Vector3(0,-.46,0))
 	return g.cam.is_position_in_frustum(chest) and not blocked(g.cam.position,chest)
 func screen_contact(now):
 	if visible_to_player():
-		if g.seen<0:g.seen=now
+		if g.seen<0 and not sampled:g.seen=now
 	else:
 		g.seen=-1
+		sampled=false
 func trigger():
 	if phase==Phase.DOWN:return
 	var now=Time.get_ticks_usec()
 	screen_contact(now)
 	if locked_at>=0 and now-locked_at>=range_ms*1000:discharge()
-	if not g.gear.consume():return
+	if phase==Phase.DOWN or not g.gear.consume():return
 	g.shots+=1
-	g.cooldown=[.23,.075,.105,.35,.82][g.active_weapon]
+	g.cooldown=g.INTERVAL[g.active_weapon]
 	g.shoot_fx()
-	if g.on_target():
+	var zone=fight.ray(self,false,g.cam.position,-g.cam.global_basis.z)[0]
+	if zone>=0:
 		var prefix=""
 		if g.seen>=0 and now>g.seen:
 			var ms=(now-g.seen)/1000.0
@@ -597,16 +627,13 @@ func trigger():
 		g.hits+=1
 		g.hit_mark=.105
 		g.reticle.queue_redraw()
-		if g.opt("Volume")>0:
-			g.audio.volume_db=linear_to_db(g.opt("Volume"))
-			g.audio.play()
-		feedback=prefix+"Trúng"
+		sampled=true
+		feedback=prefix+fight.strike(self,false,zone)
 		alert=.68
-		set_phase(Phase.DOWN,.75)
-		marker.visible=false
 		g.seen=-1
 	else:
 		impact()
+		if impact_age<=.001:g.radio.play("plate",.32,impact_fx.position)
 		if alert<=0:
 			feedback="Trượt"
 			alert=.24
@@ -624,13 +651,16 @@ func tick(dt,simulated_usec=-1):
 	observe(dt)
 	age+=dt
 	walking=false
+	var treating=fight!=null and fight.tick(self,dt)
 	alert=maxf(0,alert-dt)
 	actor_flash=maxf(0,actor_flash-dt)
 	muzzle.visible=actor_flash>0 and g.opt("Flash")
 	aim_dot.visible=phase==Phase.AIM and locked_at>=0
 	if aim_dot.visible:
 		aim_dot.scale=Vector3.ONE*(.058+.057*clampf((now-locked_at)/(range_ms*1000.0),0,1))
-	if phase==Phase.OPEN:
+	if treating:
+		pass
+	elif phase==Phase.OPEN:
 		door_progress=smoothstep(.1,.8,age)
 		doors[door].position.y=door_progress*2.98
 		if age>=limit:
@@ -669,6 +699,7 @@ func tick(dt,simulated_usec=-1):
 					close_in()
 			Phase.AIM:
 				lock_step(now)
+	if not walking:momentum=move_toward(momentum,0.,dt*28.)
 	screen_contact(now)
 	if alert>0:g.cue.text=feedback
 	var dist=pos2(g.bot.position).distance_to(pos2(g.cam.position))
@@ -677,6 +708,13 @@ func tick(dt,simulated_usec=-1):
 		if locked_at<0 and held_angle:state="Kê góc"
 		elif corner and shift.length()>.48:state="Nghiêng trái" if lean_out.dot(pos2(g.bot.basis.x))>0 else "Nghiêng phải"
 	var line="%d ms   /   %.1f m   /   %s   /   Bạn %d  •  Bot %d"%[range_ms,dist,state,g.hits,g.late]
+	if fight:
+		if fight.enemy.heal>0:state="Băng bó"
+		elif fight.enemy.drop>0:state="Đổi tay"
+		elif fight.recovering:state="Tìm chỗ nấp"
+		elif fight.bot_reload>0:state="Nạp đạn"
+		line="%d ms   /   %.1f m   /   %s   /   Bạn %d  •  Bot %d"%[range_ms,dist,state,fight.rounds[0],fight.rounds[1]]
+		fight.render(self)
 	if g.info.text!=line:g.info.text=line
 	g.timer_strip.size.x=504*clampf(1.0-(now-locked_at)/(range_ms*1000.0),0,1) if locked_at>=0 else 0.0
 	g.info.modulate=Color("ffbc78") if locked_at>=0 else Color.WHITE
@@ -685,6 +723,36 @@ func limb(node,a,b):
 	var d=b-a
 	node.position=a
 	node.basis=Basis(Quaternion(Vector3.DOWN,d.normalized())).scaled_local(Vector3(1,d.length()/.295,1))
+func bone(node,start,stop,rotation,len0):
+	var rest=Basis(Vector3.UP,rotation)
+	var d=stop-start
+	var face=Basis(Quaternion(Vector3.DOWN,d.normalized()))*rest
+	node.global_transform=Transform3D(face.scaled_local(Vector3(1.,clampf(d.length()/len0,.81,1.25),1.)),start)
+func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
+	var hip=root.to_global(Vector3(sign_x*.135,-.84,0))
+	if brace>.005:
+		var pivot=Vector3(feet.x,root.position.y-.84+.184*brace*brace,feet.y)
+		hip=hip.lerp(pivot+Vector3(lean_axis.x,0,lean_axis.y)*sign_x*.135,brace)
+	var right=Vector3(lean_axis.x,0,lean_axis.y)
+	var forward=Vector3(-lean_axis.y,0,lean_axis.x)
+	var cycle=fposmod(gait+j*PI,TAU)/TAU
+	var airborne=smoothstep(.38,.99,cycle)
+	var reach=(.5-cycle/.38) if cycle<.38 else (airborne-.5)
+	var lift=sin(PI*airborne)
+	var limp=fight and fight.enemy.limp() and (fight.enemy.damage[4+j]>=23)
+	var stride_len=(.37 if limp else .68)*moving_weight
+	var target=Vector3(feet.x,.062,feet.y)+right*sign_x*(.179+.062*crouched)
+	target+=Vector3(last_step.x,0,last_step.y)*reach*stride_len
+	target.y+=moving_weight*(lift*(.105 if limp else .187)+(.09 if limp else 0.))
+	if fall>0:
+		target=target.lerp(root.to_global(Vector3(sign_x*.235,-1.52,.036)),fall)
+	var d=target-hip
+	var axis=d.normalized()
+	var dir=(forward-axis*forward.dot(axis)+right*.18*sign_x).normalized()
+	var depth=sqrt(maxf(.003,.368*.368-d.length_squared()*.25))
+	var knee=(target+hip)*.5+dir*depth
+	bone(chain[1],hip,knee,root.rotation.y,.35)
+	bone(chain[2],knee,target,root.rotation.y,.35)
 func animate(dt):
 	var root=g.bot
 	var feet=anchor()
@@ -697,45 +765,47 @@ func animate(dt):
 	var toward=known-root.position
 	var turn=atan2(toward.x,toward.z)
 	var running=walking and phase in [Phase.RUN,Phase.CLOSE,Phase.SWING,Phase.STRAFE]
+	moving_weight=move_toward(moving_weight,1. if running else 0.,dt*7.8)
 	if running:
 		turn=lerp_angle(turn,atan2(last_step.x,last_step.y),.6 if phase!=Phase.SWING else .18)
 	root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*15,0,1))
-	var low=phase==Phase.HIDE or (phase==Phase.RUN and route.size()<3)
+	var low=phase==Phase.HIDE or (phase==Phase.RUN and route.size()<3) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
 	crouched=move_toward(crouched,1.0 if low else 0.0,dt*6.0)
 	load_pose=move_toward(load_pose,1.0 if phase==Phase.AIM else (.54 if phase==Phase.SWING else 0.0),dt*8.0)
-	var fall=smoothstep(.0,.38,age) if phase==Phase.DOWN else 0.0
-	var bounce=abs(sin(gait))*.046 if running else 0.0
+	var fall=smoothstep(.0,.42,age) if phase==Phase.DOWN and (not fight or not fight.last_loss) else 0.0
+	var limp=fight and fight.enemy.limp()
+	var bounce=(.039*sin(2.*gait-1.16)-.042)*moving_weight
+	if limp:bounce-=(.059+.049*cos(gait))*moving_weight
+	if fight:
+		bounce-=.045*sin(PI*fight.enemy.flinch/.31)
+		if fight.enemy.drop>0:bounce-=.22*sin(PI*fight.enemy.drop/fight.HANDOVER)
 	root.position.y=LOCK_HEIGHT-.47*crouched+bounce-1.39*fall-.184*shift.length_squared()/(LEAN*LEAN)
-	root.rotation.x=-1.49*fall
+	root.rotation.x=-1.49*fall+(.16+.035*cos(2.*gait))*moving_weight
 	var lean_axis=Vector2(cos(root.rotation.y),-sin(root.rotation.y))
 	var signed_lean=shift.dot(lean_axis)
-	root.rotation.z=-asin(clampf(signed_lean/.98,-.64,.64))
+	root.rotation.z=-asin(clampf(signed_lean/.98,-.64,.64))+(.105 if limp else .042)*sin(gait)*moving_weight
 	var shoulder_side=signf(signed_lean) if abs(signed_lean)>.03 else -1.
 	var brace=clampf(shift.length()/LEAN,0.,1.)
 	var fire_kick=actor_flash/.065
 	var distance=max(.40,pos2(toward).length()-.29)
 	var pitch=atan2(toward.y+.21,distance)
-	rifle.position=Vector3(lerpf(-.132,shoulder_side*.206,brace),-.451+.237*load_pose,.29-fire_kick*.064)
+	rifle.position=Vector3(lerpf(-.132,shoulder_side*.206,brace),-.451+.237*load_pose,.29-fire_kick*.064)+Vector3(.041*sin(gait),.025*sin(gait*2.+.3),.021*cos(gait))*moving_weight
 	rifle.rotation=Vector3(.52*(1-load_pose)-pitch*load_pose-fire_kick*.125,lerpf(.33,atan2(-rifle.position.x,distance),load_pose),0)
+	if fight:fight.pose_bot(self)
 	if aim_set and phase==Phase.AIM and load_pose>.88:
 		var delta=root.to_local(solution)-rifle.position
 		rifle.rotation.y=atan2(delta.x,delta.z)
 		rifle.rotation.x=-atan2(delta.y,Vector2(delta.x,delta.z).length())-fire_kick*.11
 	for j in 2:
 		var sign_x=-1 if j==0 else 1
-		var step=sin(gait)*sign_x if running else 0.0
 		var chain=g.actor_joints[j]
-		var swing=step*.69
-		var knee=crouched*1.13
-		chain[1].position=Vector3(sign_x*.135,-.84,0)
-		if brace>.001:
-			var hip=Vector3(feet.x,root.position.y-.84+.184*brace*brace,feet.y)+Vector3(lean_axis.x,0,lean_axis.y)*sign_x*.135
-			chain[1].position=root.to_local(hip)
-		chain[1].rotation.x=-.12-swing-knee
-		chain[1].rotation.z=sign_x*(.115+crouched*.18)-root.rotation.z
-		chain[2].rotation.x=.22+maxf(0,step)*.93+knee*2
-		var shoulder=Vector3(.324*sign_x,-.365,0)
-		var palm=rifle.transform*Vector3(0,-.06,.45 if ((j==1)!=(brace>.45 and shoulder_side>0)) else 0.0)
+		footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall)
+		var shoulder=Vector3(.304*sign_x,-.365,.04*sign_x*cos(gait)*moving_weight)
+		var reverse=(fight and fight.enemy.left) if brace<=.45 else shoulder_side>0
+		var support=(j==1)!=reverse
+		var reach=.45 if not fight else [.117,.282,.37,.416,.44][fight.active_id]
+		var palm=rifle.transform*Vector3(0,-.06,reach if support else 0.)
+		if fight:palm=fight.palm_pos(self,j,palm,shoulder)
 		var elbow=(shoulder+palm)*.5+Vector3(sign_x*.085,-.16+.05*load_pose,-.034)
 		limb(limbs[j][0],shoulder,elbow)
 		limb(limbs[j][1],elbow,palm)

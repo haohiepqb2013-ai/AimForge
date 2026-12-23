@@ -33,7 +33,7 @@ func _init(game):
 func enabled():
 	return g.mode in [0,2,4]
 func pulse():
-	return g.mode==1 or (g.mode==3 and g.lab.is_tracking())
+	return g.mode==1 or (g.mode==3 and (g.lab.is_tracking() or g.lab.laser_ready))
 func busy():
 	return loading>0 or changing>0
 func fresh():
@@ -63,6 +63,20 @@ func fresh():
 		dot=g.mesh(g.arena,Vector3.ZERO,Vector3.ONE,Color.WHITE,true,true)
 		dot.visible=false
 	equip(2 if pulse() else (0 if training else int(g.opt("Weapon"))))
+func restart_lab():
+	pop.clear()
+	items.clear()
+	ammo=CAP.duplicate()
+	changing=0.
+	loading=0.
+	menu=false
+	training=true
+	streak=0.
+	best=0.
+	lock=false
+	for beam in rays:beam.visible=false
+	dot.visible=false
+	equip(0)
 func equip(id):
 	g.wipe(g.weapon)
 	g.active_weapon=id
@@ -98,11 +112,14 @@ func equip(id):
 	if is_instance_valid(g.reticle):
 		g.reticle.queue_redraw()
 func hud():
-	g.panel(18,641,485,61,Color(.021,.043,.073,.89))
+	g.panel(18,641,485,61,Color(.021,.043,.073,.89)).z_index=2
 	title=g.label("",34,649,16,g.INK)
 	tipline=g.label("",34,674,14,g.DIM)
-	g.panel(18,700,485,3,Color("263449"))
+	title.z_index=3
+	tipline.z_index=3
+	g.panel(18,700,485,3,Color("263449")).z_index=2
 	bar=g.panel(18,700,1,3,g.accent)
+	bar.z_index=3
 	if enabled():
 		pop.append(g.panel(828,191,398,347,Color("09131efa")))
 		pop.append(g.panel(828,191,4,347,g.accent))
@@ -123,7 +140,11 @@ func refresh():
 	var frac=1.0
 	var info=""
 	var note=""
-	if pulse():
+	if training and g.lab.part==1:
+		info="TRACKING     /     Chuẩn bị laser"
+		note="Giữ nút bắn và đưa tia laser theo bia."
+		frac=1.-g.clock
+	elif pulse():
 		info=("LASER     /     LOCK" if lock else "LASER     /     TÌM MỤC TIÊU")+"     •     %.1f s liên tục"%streak
 		note="Giữ nút bắn và bám tâm     •     Kỷ lục lượt này   %.1f s"%best
 		frac=clampf(streak/3.,0.,1.)
@@ -158,21 +179,23 @@ func show_menu(open):
 			items[j].modulate=g.accent if j==g.active_weapon else Color.WHITE
 func choose(id):
 	if menu:show_menu(false)
-	if not enabled() or (id==g.active_weapon and changing<=0):return
+	if not enabled() or g.unavailable() or (id==g.active_weapon and changing<=0):return
 	loading=0.0
 	if changing>0 and not swapped:
 		target=id
 		return
+	g.radio.play("switch",.66)
 	duration=CHANGE[id]
 	changing=duration
 	swapped=false
 	target=id
 func reload_mag():
-	if not enabled() or busy() or ammo[g.active_weapon]>=CAP[g.active_weapon] or g.elapsed<0:return
+	if not enabled() or g.unavailable() or busy() or ammo[g.active_weapon]>=CAP[g.active_weapon] or g.elapsed<0:return
 	loading=SECS[g.active_weapon]
+	g.radio.play("drop",.81)
 	g.locked[10]=false
 func handle(e,code):
-	if not enabled():return false
+	if not enabled() or (g.unavailable() and not menu):return false
 	if e is InputEventMouseButton and e.pressed and e.button_index in [4,5]:
 		var id=target if changing>0 else g.active_weapon
 		choose(posmod(id+(1 if e.button_index==5 else -1),5))
@@ -193,7 +216,7 @@ func handle(e,code):
 	return false
 func consume():
 	if not enabled():return true
-	if busy() or menu:return false
+	if g.unavailable() or busy() or menu:return false
 	if ammo[g.active_weapon]<=0:
 		if g.opt("Auto reload"):reload_mag()
 		return false
@@ -206,9 +229,16 @@ func step(dt):
 		if not swapped and changing<=duration*.51:
 			swapped=true
 			equip(target)
+			if g.combat():
+				g.course.fight.primary=target
+				g.course.fight.player.backup=false
 		if changing==0:target=-1
 	elif loading>0:
+		var old=loading
 		loading=maxf(0.,loading-dt)
+		var sec=SECS[g.active_weapon]
+		if old>.32*sec and loading<=.32*sec:g.radio.play("seat",.73)
+		if old>.155*sec and loading<=.155*sec:g.radio.play("rack",.81)
 		if loading==0:ammo[g.active_weapon]=CAP[g.active_weapon]
 	elif ammo[g.active_weapon]<=0 and g.cooldown<=0 and g.opt("Auto reload"):
 		reload_mag()
@@ -276,6 +306,9 @@ func trace(dt):
 	var hit=down and g.on_target()
 	if hit!=lock:
 		lock=hit
+		if lock and g.radio.last_lock<=0.:
+			g.radio.play("lock",.44)
+			g.radio.last_lock=.34
 		g.reticle.queue_redraw()
 	if lock:
 		streak+=dt
