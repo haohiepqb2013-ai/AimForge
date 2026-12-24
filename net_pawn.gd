@@ -4,6 +4,7 @@ var g
 var id
 var c
 var body
+var death_clock=0.
 var entry
 var base=Vector3.ZERO
 var dest=Vector3.ZERO
@@ -52,6 +53,7 @@ func _init(owner,number,pos):
 	c=g.DuelCourse.new(g,g.course,g.make_actor())
 	c.phase=c.Phase.AIM
 	body=c.fight.enemy
+	body.dress(g.room.members.get(id,{}).get("skin",0))
 	clip=g.gear.CAP.duplicate()
 	base=pos
 	last_pos=pos
@@ -255,6 +257,7 @@ func shoot(others):
 		return
 	if not melee and gun==5:
 		var hits={}
+		var points={}
 		for ray in g.gear.pattern(dir):
 			var closest=INF
 			var target_unit=null
@@ -266,13 +269,17 @@ func shoot(others):
 					closest=contact[1]
 					target_unit=unit
 					part=contact[0]
-			if target_unit:c.fight.record_hit(hits,target_unit,part,g.gear.pellet(part,closest))
+			if target_unit:
+				if not points.has(target_unit):points[target_unit]={}
+				points[target_unit][part]=[o+ray*closest,ray]
+				c.fight.record_hit(hits,target_unit,part,g.gear.pellet(part,closest))
 		var feedback_id=0
 		var hit_zone=-1
 		for unit in hits:
 			for part in [4,5,2,3,1,0]:
 				if hits[unit][part]>0:
-					unit.body.hurt(part,gun,hits[unit][part])
+					var dealt=unit.body.hurt(part,gun,hits[unit][part])
+					g.room.game.confirm_visual(unit.id,unit.c,part,gun,dealt,hits[unit][part],points[unit][part])
 					hit_zone=part
 					if unit.body.hp<=0:
 						kills+=1
@@ -294,7 +301,8 @@ func shoot(others):
 	if victim:
 		if melee and best>c.blade.REACH:return
 		var back=dir.dot(victim.c.actor.global_basis.z)>.45
-		victim.body.hurt(zone,gun,c.blade.power(zone,best,back) if melee else 0)
+		var dealt=victim.body.hurt(zone,gun,c.blade.power(zone,best,back) if melee else 0)
+		g.room.game.confirm_visual(victim.id,victim.c,zone,-1 if melee else gun,dealt,0,[o+dir*best,dir])
 		if melee:g.room.game.emit_sound(victim.id,"slash")
 		if victim.body.hp==0:kills+=1
 	if not melee:g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
@@ -306,6 +314,17 @@ func entry_offset(t):
 		var shift=base-entry.end
 		return entry.sample(t)+shift*lerpf(.32,1.,smoothstep(.58,1.,t))-base
 	return entry.sample(t)-base
+
+func show_death(dt):
+	if not c.visual_rig:return
+	if death_clock==0.:
+		c.age=0.
+		c.begin_fall()
+	death_clock+=dt
+	c.actor.visible=death_clock<[2.,4.,7.][g.visual("Debris")]
+	if not c.settled:
+		c.age=death_clock
+		c.pose_fall()
 
 func pose(dt):
 	if body.hp<=0:
@@ -339,6 +358,8 @@ func pose(dt):
 	c.floor_y=base.y
 	c.visual_jump=jump
 	c.climb_weight=climb_weight
+	c.glide.remaining=travel.remaining
+	if climb:c.rig_mantle=climb.mantle
 	c.actor.rotation.x+=.48*climb_weight
 	c.load_pose=move_toward(c.load_pose,0. if swap_time>0 else (1. if ads else (.32 if fast else .78)),dt*8.)
 	var r=c.actor.rotation.y
@@ -352,7 +373,7 @@ func snapshot():
 	flags|=fall.tier<<15 | roundi(fall.remaining*80.)<<17 | int(body.fell)<<22
 	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
-		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time])
+		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])
 
 func apply(s):
 	dest=Vector3(s[1],s[2],s[3])
@@ -380,6 +401,8 @@ func apply(s):
 	body.buckle=s[40]
 	travel.remaining=s[41]
 	c.blade.time=s[42]
+	body.unpack_visual(int(s[43]))
+	c.rig_mantle=bool(int(s[43])&(1<<17))
 	stride=s[11]
 	gun=int(s[12])
 	scope=int(s[13])

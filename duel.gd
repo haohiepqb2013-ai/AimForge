@@ -399,6 +399,31 @@ func lock_step(now):
 var actor
 var joints
 var slot=0
+var last_visual=0
+var visual_rig
+var accessory
+var rig_mantle=false
+var checked_rig=false
+
+func drive_rig():
+	if not checked_rig:
+		checked_rig=true
+		if g.visual("Models"):
+			var node=preload("res://character_rig.gd").new()
+			actor.add_child(node)
+			if node.setup(self):visual_rig=node
+			else:node.free()
+	if visual_rig:visual_rig.drive(self)
+	elif g.visual("Weapons") and fight.active_id>=0:
+		if not is_instance_valid(accessory) and not fight.gun_holder.has_meta("checked"):
+			fight.gun_holder.set_meta("checked",true)
+			accessory=preload("res://weapon_rig.gd").mount(fight.gun_holder,fight.active_id)
+			if accessory:
+				for n in fight.gun_holder.get_children():
+					if n!=accessory:n.visible=false
+				muzzle.position=rifle.to_local(accessory.muzzle.global_position)
+		if is_instance_valid(accessory):accessory.pose(.065-actor_flash if actor_flash>0 else 1.,fight.bot_reload,g.opt("Flash"))
+
 var dodge=0.
 var dodge_delay=0.
 var tilt=0.
@@ -429,6 +454,7 @@ func try_climb(dest):
 	if not arc and floor_y>g.terrain.soil(feet)+.44 and not g.terrain.slope_at(feet):
 		arc=Vault.drop_from(g.terrain,g.custom.bounds,feet,dir)
 	if not arc or pos2(arc.finish).distance_to(dest)>=start.distance_to(dest):return false
+	rig_mantle=arc.mantle
 	climb=arc
 	gravity=preload("res://fall.gd").new()
 	drift=Vector3.ZERO
@@ -1137,7 +1163,7 @@ func trigger():
 		g.hit_mark=.105
 		g.reticle.queue_redraw()
 		sampled=true
-		feedback=prefix+(contact[2] if g.active_weapon==5 else fight.strike(self,false,zone))
+		feedback=prefix+(contact[2] if g.active_weapon==5 else fight.strike(self,false,zone,0,false,[g.cam.position+g.fire_dir*shot_stop,g.fire_dir]))
 		alert=.68
 		seen_at=-1
 	else:
@@ -1340,7 +1366,7 @@ func begin_fall():
 # No dynamic body: DOWN disables hit tests. Seat the lowest visible mesh on the current floor.
 func mesh_bottom(node):
 	var bottom=INF
-	if not node.visible:return bottom
+	if node==visual_rig or (not node.visible and not node.has_meta("legacy_joint")):return bottom
 	if node is MeshInstance3D and node.mesh:
 		bottom=(node.global_transform*node.get_aabb()).position.y
 	for child in node.get_children():
@@ -1468,6 +1494,7 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 		var elbow=(shoulder+palm)*.5+Vector3(sign_x*.085,-.16+.05*load_pose,-.034)
 		limb(limbs[j][0],shoulder,elbow)
 		limb(limbs[j][1],elbow,palm)
+	drive_rig()
 	g.floor_mat.set_shader_parameter("foot",Vector3(feet.x,1.0,feet.y))
 	g.floor_mat.set_shader_parameter("height_scale",clampf(root.position.y/LOCK_HEIGHT,.04,1.03))
 

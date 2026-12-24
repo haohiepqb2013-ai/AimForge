@@ -7,6 +7,7 @@ const GRIP=[.066,.334,.408,.45,.48,.408]
 var g
 var ammo=[]
 var mag
+var visual_weapon
 var empty
 var support
 var target=-1
@@ -89,11 +90,17 @@ func equip(id):
 	if premium:
 		fabric=g.weapon_mat.duplicate()
 		fabric.set_shader_parameter("fabric",true)
+	visual_weapon=null
 	g.rig=g.art(g.weapon,"pulse" if pulse() else prefix+"body"+n,g.weapon_mat)
 	if premium and not pulse():g.art(g.weapon,"kit"+n,g.weapon_mat)
 	if id==5:shotgun_parts(g.weapon)
 	g.moving_part=g.art(g.weapon,prefix+"cycle"+n,g.weapon_mat)
 	g.moving_part.visible=not pulse()
+	if not pulse() and g.visual("Weapons"):
+		visual_weapon=preload("res://weapon_rig.gd").mount(g.weapon,id)
+		if visual_weapon:
+			for child in g.weapon.get_children():
+				if child!=visual_weapon and child is Node3D:child.visible=false
 	g.hands=g.art(g.weapon,prefix+"grip"+n,fabric)
 	support=g.art(g.weapon,prefix+"support"+n,fabric)
 	mag=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
@@ -104,6 +111,9 @@ func equip(id):
 	g.ultra.glass(g.last_scope)
 	g.burst=g.art(g.weapon,"flash")
 	g.burst.position.z=-g.MUZZLES[id]
+	if visual_weapon:
+		g.burst.position=visual_weapon.socket()
+		mag.visible=false
 	g.burst.visible=false
 	g.fx_age=1.0
 	g.fire_light=0
@@ -317,6 +327,12 @@ func animate():
 		support.rotation=spin
 		support.position=wrist-support.basis*palm
 		g.moving_part.position.z+=rack*(.066 if pistol else .082)
+	if visual_weapon:
+		mag.visible=false
+		empty.visible=false
+		g.moving_part.visible=false
+		visual_weapon.pose(g.fx_age,loading,g.opt("Flash"))
+
 func trace(dt):
 	var down=g.held(9)
 	var hit=down and g.on_target()

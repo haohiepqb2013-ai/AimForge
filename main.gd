@@ -200,6 +200,24 @@ var grain_map
 var sky_program
 var motes_program
 var cfg=ConfigFile.new()
+const VisualOptions=preload("res://visual_options.gd")
+var effects_pool
+func visual(key):
+	return VisualOptions.read(self,key)
+
+func show_visuals():
+	VisualOptions.show(self)
+
+func show_contact(c,zone,force,point,axis,normal,flags):
+	if not visual("Blood") and not visual("Decals") and not (flags&1 and visual("Helmets")) and not (flags&2 and visual("Parts")):
+		if c.visual_rig:c.visual_rig.react(axis)
+		return
+	if not is_instance_valid(effects_pool):
+		effects_pool=preload("res://gore_fx.gd").new()
+		arena.add_child(effects_pool)
+		effects_pool.setup(self)
+	effects_pool.effect(c,zone,force,point,axis,normal,flags)
+
 var ui=CanvasLayer.new()
 var cam=Camera3D.new()
 var arena=Node3D.new()
@@ -330,6 +348,7 @@ func _ready():
 	if testing:
 		call_deferred("smoke")
 func wipe(n):
+	if n==arena:effects_pool=null
 	if n==arena and radio:radio.release_voices(n)
 	for c in n.get_children():
 		n.remove_child(c)
@@ -681,6 +700,7 @@ func settings():
 		label("Ví dụ   2 bot → hạ 2 → 3 bot → hạ 3 → 4 bot",711,422,16,DIM)
 		label("Tối đa 5 bot. Đặt lại khi bắt đầu lượt mới.",711,456,16,DIM)
 		label("Bot cơ bản %d ms   •   Gốc %d ms ở Bài tập."%[effective_ms(),opt("Bot ms")],711,494,15,accent)
+	if active_tab==2:btn("Nhân vật & chiến đấu",450,610,330,show_visuals,true)
 	if active_tab==3:
 		binding_menu()
 	if active_tab==4:
@@ -1128,7 +1148,7 @@ func build():
 	custom=room.layout if online() else ((mission.layout() if mission.active else maps.current) if mode==4 else null)
 	terrain=custom.terrain if custom else null
 	cam.far=4000.
-	var keyset=[int(opt("Scene")),int(opt("Quality")),int(opt("Color")),opt("Gun")]
+	var keyset=[int(opt("Scene")),int(opt("Quality")),int(opt("Color")),opt("Gun"),visual("Weapons")]
 	if mode==3 and prepared_lab==keyset and is_instance_valid(bot) and bot.is_inside_tree():
 		# Re-arm the same lab. Keep terrain, materials, laser beams and sky alive.
 		arena.visible=true
@@ -1750,7 +1770,7 @@ func melee():
 	if nearest>Blade.REACH:return
 	var back=direction.dot(victim.actor.global_basis.z)>.45
 	radio.foley(victim.actor,"slash",.96)
-	var msg=victim.fight.strike(victim,false,zone,Blade.power(zone,nearest,back))
+	var msg=victim.fight.strike(victim,false,zone,Blade.power(zone,nearest,back),false,[cam.position+direction*nearest,direction])
 	victim.fight.say(msg)
 	hit_mark=.14
 	reticle.queue_redraw()

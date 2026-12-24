@@ -246,7 +246,28 @@ func emit_sound(id,sound,gun=0,target=0,zone=-1):
 	g.room.broadcast(p)
 	receive_state(p)
 
+func confirm_visual(id,c,zone,gun,points,force,hit):
+	if not g.room.host:return
+	var data=c.fight.confirmed(c,zone,gun,points,force,hit)
+	g.room.broadcast(["visual_hit",g.room.epoch,id]+data)
+
+func receive_visual(p):
+	if p.size()!=11 or g.room.host:return
+	var c=null
+	if p[2]>0 and units.has(p[2]):c=units[p[2]].c
+	elif p[2]<0 and g.room.coop:c=g.room.game.actor_for(p[2])
+	if not c:return
+	var b=c.fight.enemy
+	var bits=int(p[10])
+	if bits>>18<=c.last_visual:return
+	c.last_visual=bits>>18
+	b.unpack_visual(bits)
+	g.show_contact(c,p[3],p[5],p[6],p[7],p[8],p[9])
+
 func receive_state(p):
+	if p[0]=="visual_hit":
+		receive_visual(p)
+		return
 	if p[0]=="state":
 		if p[6]<=last_tick:return
 		last_tick=p[6]
@@ -254,7 +275,7 @@ func receive_state(p):
 		elapsed=p[3]
 		ended=p[4]
 		for row in p[5]:
-			if not row is PackedFloat32Array or row.size()!=43 or not units.has(int(row[0])):continue
+			if not row is PackedFloat32Array or row.size()!=44 or not units.has(int(row[0])):continue
 			var u=units[int(row[0])]
 			u.apply(row)
 			if not received and u==me:g.cam.rotation=me.view()
@@ -404,6 +425,7 @@ func tick(dt):
 	for u in units.values():
 		if not g.room.host or elapsed<0:u.pose(dt)
 		u.c.actor.visible=u!=me and u.body.hp>0
+		if u.body.hp<=0:u.show_death(dt)
 		if entering:
 			u.c.actor.position+=u.entry_offset(t)
 		elif u.entry and not u.entry.done:u.entry.sample(1.)

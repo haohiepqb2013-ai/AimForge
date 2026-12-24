@@ -411,9 +411,12 @@ func coop_checks(h,a,b,others):
 	assert(h.game.latest_seed>0 and a.game.latest_seed==h.game.latest_seed and b.game.latest_seed==h.game.latest_seed)
 	assert(a.game.pellet_dirs.size()==9)
 	for i in 9:assert(a.game.pellet_dirs[i].is_equal_approx(h.game.pellet_dirs[i]))
-	assert(guest.kills==1 and h.g.squad.progress==1 and a.g.squad.progress==1)
+	assert(guest.kills==1 and h.g.squad.progress==1 and a.g.squad.progress==1,str([guest.kills,h.g.squad.progress,a.g.squad.progress,bot.fight.enemy.hp]))
 	assert(b.g.squad.units[0].fight.enemy.hp==0)
 	assert(a.g.casings.cells.size()==1 and a.g.casings.cells.keys()==b.g.casings.cells.keys())
+	assert(a.g.squad.units[0].last_visual>0)
+	assert(a.g.squad.units[0].fight.enemy.pack_visual()==bot.fight.enemy.pack_visual())
+	assert(b.g.squad.units[0].fight.enemy.pack_visual()==bot.fight.enemy.pack_visual())
 	print("COOP_SHOTGUN_SEED_HIT_OK")
 	for slot in range(1,4):
 		var c=h.g.squad.units[slot]

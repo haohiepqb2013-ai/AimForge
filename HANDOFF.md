@@ -1,3 +1,76 @@
+# Nhân vật GLB và phản hồi chiến đấu · 25/12/2026
+
+Nhánh `aimforge-character-rigs` dựa trên `aimforge-map-v2-stage2` tại `19c348e`. Cả phòng cần cùng giao thức 15.
+Bản ZIP cập nhật dành cho thư mục dự án ở mốc này. Sao lưu thư mục thử, đóng game và giải nén tại nơi có project.godot. Không ghi đè dữ liệu người dùng.
+
+## Thiết lập
+
+Cài đặt → tab đồ họa (tab thứ ba) → Nhân vật & chiến đấu. Lưu ngay trong [visuals] của profile.cfg, có hiệu lực đầy đủ ở trận sau.
+Mặc định GLB tiêu chuẩn, trang phục đặc nhiệm, bot theo sân/vị trí, vũ khí GLB, hoạt ảnh đầy đủ,
+máu vừa, 50 vết, văng mũ bật, tách bộ phận tắt, thời gian vật lý vừa. Chế độ cao thêm túi, balô, phù hiệu và bóng.
+Dùng AFM + vũ khí cổ điển để quay về cách dựng cũ. Ở chế độ AFM, hình khối liền không thể ẩn riêng từng bộ phận như GLB.
+Tắt hiệu ứng tương ứng sẽ bỏ qua việc tạo đối tượng đó. Hiệu ứng đang có được dọn khi dựng lại sân.
+Không thay đổi giá trị sát thương, tốc độ bị thương, xuyên đạn, âm thanh chiến thuật hay cơ chế lộ vị trí.
+
+## Tài sản và quy trình thay thế
+
+- Chạy `python tools/build_rigs.py` từ thư mục dự án để tái tạo 8 GLB mẫu (ghi đè các file mẫu). Dùng thư viện chuẩn Python.
+  Bộ hình và chuyển động mẫu nguyên gốc dành cho AimForge, phát hành theo CC0-1.0. Không đóng gói lại tài sản bên thứ ba.
+  Đây là các mẫu chiến thuật đơn giản. Chưa có chuyển động mocap của Mixamo, Cosindra hay Quaternius.
+- visual_assets.gd lưu PackedScene và kết quả thiếu file theo đường dẫn, nạp tài nguyên import của Godot hoặc GLTFDocument cho file rời.
+  Khởi động lại game sau khi thay file. Nếu không có model cơ sở hoặc thiếu thư viện hoạt ảnh chính, game giữ nhân vật AFM.
+- `art/characters/operator.glb` là nhân vật cơ sở. Skin 0–3 lần lượt tìm operator.glb, militia.glb, armored.glb, gang.glb
+  trong cùng thư mục. Thiếu file biến thể thì đổi màu và trang bị trên operator. `apply_skin(skin_id,has_helmet)` thay bộ đồ tại runtime.
+  Không gắn CollisionShape vào file. Đơn vị mét, gốc giữa bàn chân, Y lên, mặt hướng +Z, đầu ở Y=1,60. Trục tay phải hướng −X khi dang tay.
+- Một Skeleton3D có các xương Hips → Spine → Chest → Neck → Head. Hai bên Left/Right nối UpperArm → LowerArm → Hand từ Chest
+  và UpperLeg → LowerLeg → Foot từ Hips, ví dụ RightUpperArm, LeftLowerLeg. Không giữ prefix mixamorig sau retarget.
+  Mũ là MeshInstance3D tên Helmet riêng gắn Head. Mesh thân Jacket, Vest. Phụ kiện tên bắt đầu bằng Detail.
+  Mesh rời theo BoneAttachment3D của từng xương, ví dụ RightUpperArmMesh, RightLowerArmMesh, RightGlove, LeftUpperLegMesh, LeftLowerLegMesh,
+  LeftKnee, LeftBoot, Mask, Visor. Khi dùng skin liền, scale xương giúp ẩn phần bị tách, nhưng cần mesh rời để mảnh văng đúng hình.
+- Trong Godot, chọn GLB → Import → Advanced → Skeleton3D → Retarget → Bone Map → New BoneMap → Profile → SkeletonProfileHumanoid.
+  Auto Map, rà từng xương trái/phải và chỉnh thủ công. Bật đổi tên xương theo profile, khớp rest pose với rig đích, áp dụng và Reimport cả nhân vật lẫn hoạt ảnh.
+  Nếu chạy dạng portable với GLB thô thì phải bake tên xương và rest pose trước khi xuất. Có thể lưu thêm BoneMap ở
+  `art/animations/quaternius_map.tres`, `mixamo_map.tres`, `cosindra_map.tres` để ánh xạ tên track nguồn chưa đổi.
+  Ánh xạ tên lúc chạy không tự sửa khác biệt rest pose hay tỷ lệ. Không ánh xạ lần hai nếu đã đổi tên track.
+- `art/animations/tactical.glb` là thư viện chuẩn. Thư viện ghi đè tùy chọn theo thứ tự quaternius.glb, mixamo.glb, cosindra.glb
+  trong art/animations. Mỗi file có một AnimationPlayer. Chỉ nhận track xoay xương của clip cùng tên. Dùng In Place, bỏ root motion.
+  Tên clip idle, crouch, walk0..7, low0..7 (tiến, chéo phải, phải, lùi phải, lùi, lùi trái, trái, tiến trái), run,
+  jump, fall, land, slide, vault (0,44 s), mantle (0,49 s), limp_left, limp_right, down, death, hold, raise, lower,
+  reload, swing, grip, kick, hit_l, hit_r, hit_f, hit_b. Các clip phản ứng dùng độ lệch nhỏ quanh tư thế nghỉ.
+  Chọn nguồn có quyền phân phối phù hợp. Quaternius UAL Standard CC0 tại https://quaternius.itch.io/universal-animation-library .
+  Không đưa file thô của Mixamo hay gói chưa kiểm tra quyền phân phối vào kho công khai.
+- `art/weapons/0.glb` đến `5.glb` lần lượt P9, V12, ARC, L40, S7, SG8. Nòng theo −Z. Gốc tại tay cầm.
+  Node3D Muzzle, EjectPort, Bolt (hoặc Slide), Magazine bắt buộc. Trigger, LeftHandIK tùy chọn.
+  Chiều dài tới miệng nòng 0,295 / 0,53 / 0,76 / 0,86 / 1,06 / 0,84 m. Giữ tên node duy nhất.
+  weapon_rig.gd điều khiển khóa nòng, cò, băng, vỏ trang trí và vị trí flash. gear.gd giữ tay, kính, laser, ADS và cơ chế nạp cũ.
+  Vỏ trang trí không tham gia bẫy vỏ đạn. Thiếu marker bắt buộc thì dùng mẫu cũ.
+
+## Điểm móc và mạng
+
+- duel.gd gọi drive_rig sau articulate cho bot squad và net_pawn. Các khớp AFM vẫn quyết định volumes trong combat.gd.
+  character_rig.gd dùng AnimationTree, StateMachine, BlendSpace2D, BlendSpace1D, Blend2 lọc thân trên và OneShot.
+  Chế độ đơn giản dùng AnimationPlayer. Cú ngã theo quỹ đạo pose_fall của game. Đóng băng khi chạm sàn, không thêm ragdoll tác động gameplay.
+- combat.gd Fighter.confirm chỉ chạy sau hurt. Ngưỡng LIMP_HP 35, DETACH_FORCE 48. Tách cho S7/SG8 hoặc lực từ 115.
+  Tính một lần theo từng vùng trúng của một phát bắn. Với shotgun dùng điểm tiếp xúc của pellet đại diện trong vùng đó.
+  gore_fx.gd sử dụng hạt GPU, vết dẹt theo pháp tuyến cho OpenGL Compatibility, pool 12 chùm, 20/50/100 vết, 5/10/16 mảnh sống 2/4/7 giây.
+  RigidBody3D chỉ phục vụ hình ảnh, đối chiếu bề mặt toán học của terrain.gd để nảy và dừng, không thêm va chạm vào map.
+  Tiếng kim loại dùng lại plate. Chưa kiểm chứng mọi tiếp xúc ở góc tường và gầm thang.
+- room.gd nhận chỉ số skin 0–3 khi join. Host chốt skin và sự kiện. net_match.gd / coop.gd gửi tin tin cậy
+  [visual_hit, epoch, victim, zone, gun, force, point, direction, normal, flags, bits]. Victim dương là người, âm là bot.
+  flags 1 văng mũ, 2 tách bộ phận, 4 tử vong. bits chứa skin, mũ, mặt nạ tách, mặt nạ kết liễu, chân đau, mantle và số lần trúng.
+  net_pawn.gd thêm một số vào cuối snapshot (44 trường), bot 37 trường. Client dùng snapshot để phục hồi hình ảnh khi xem muộn.
+  Giữ nguyên luồng impact, blast và seed SG8. helmet_cam.gd cập nhật mặt nạ camera khi đổi model.
+
+## Kiểm tra
+
+Dùng Godot debug: `godot --headless --script visual_test.gd -- --test`, tương tự với online_test.gd, mission_test.gd, coach_test.gd,
+ai_test.gd, mvp_test.gd, vault_test.gd và fall_test.gd. Chạy `godot --headless -- --test` cho bộ kiểm tra chính gồm Aim Lab.
+Kiểm tra dấu OK cuối log và rà SCRIPT ERROR, ERROR, WARNING. Lệnh headless không đo chất lượng render.
+Trong hai cửa sổ cùng phiên bản, mở phòng Co-op Nhà xe, chọn hai skin khác nhau, một máy tắt máu và mảnh văng.
+Thử T, đổi súng, trượt, leo, bắn chân và mũ, quan sát sau khi chết. So HP, hướng đạn và mũ giữa hai máy.
+Đo thời gian khung hình thật khi 5 người và 5 bot cùng bắn trước khi kết luận về RTX 4050.
+
+
 # Chặng 2 · Kiện hàng và rơi tự do · 24/12/2026
 
 Tiếp nối `6b2a0c1` trên `aimforge-map-v2-stage2`, PR #20. Giữ bản đồ JSON, phím Space, C, Shift + C và cấu hình cũ. Cập nhật đồng bộ Host và Client. Phần dưới lưu lịch sử các bản trước.

@@ -2,7 +2,7 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=14
+const VERSION=15
 const Coop=preload("res://coop.gd")
 var coop=false
 var stage_index=0
@@ -145,7 +145,7 @@ func connect_room(as_host):
 			return
 		uid=1
 		serial=1
-		members[1]={"name":nickname,"watch":false,"ready":true}
+		members[1]={"name":nickname,"skin":g.visual("Skin"),"watch":false,"ready":true}
 		duration=int(g.opt("Seconds"))
 		select_map(int(g.opt("Scene")))
 	else:
@@ -307,7 +307,7 @@ func remove_peer(peer):
 
 func accept_join(peer,p):
 	if not pending.has(peer):return
-	if p.size()!=6 or p[0]!="join" or p[1]!=VERSION or not p[2] is String or not p[3] is PackedByteArray or not p[4] is String or not p[5] is bool:
+	if p.size()!=7 or not p[6] is int or p[0]!="join" or p[1]!=VERSION or not p[2] is String or not p[3] is PackedByteArray or not p[4] is String or not p[5] is bool:
 		refuse(peer,"Cần cùng bản AimForge (giao thức 14).")
 		return
 	if p[2]!=tag or p[3].size()!=32 or not crypto.constant_time_compare(proof(pending[peer][0]),p[3]):
@@ -330,7 +330,7 @@ func accept_join(peer,p):
 	pending.erase(peer)
 	serial+=1
 	peers[peer]=serial
-	members[serial]={"name":nick,"watch":watch,"ready":false}
+	members[serial]={"name":nick,"skin":clampi(p[6],0,3),"watch":watch,"ready":false}
 	send(peer,["ok",serial])
 	update_room()
 	if game:
@@ -357,7 +357,7 @@ func receive(peer,p):
 	match p[0]:
 		"salt":
 			if uid==0 and p.size()==2 and p[1] is PackedByteArray:
-				send(upstream,["join",VERSION,tag,proof(p[1]),nickname,watching])
+				send(upstream,["join",VERSION,tag,proof(p[1]),nickname,watching,g.visual("Skin")])
 				secret=""
 		"bye":open(p[1])
 		"ok":uid=p[1]
@@ -395,7 +395,7 @@ func receive(peer,p):
 			if not game and p[1]==epoch:
 				result.clear()
 				lobby()
-		"state","fx","bots","blast","impact","floor","cue":
+		"state","fx","visual_hit","bots","blast","impact","floor","cue":
 			if game and p[1]==epoch:game.receive_state(p)
 
 func tick(dt):

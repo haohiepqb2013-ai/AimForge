@@ -12,7 +12,7 @@ var pellet_dirs=[]
 var traces={}
 var last_hit={}
 var eliminated={}
-const BOT_FIELDS=36
+const BOT_FIELDS=37
 
 func spawns(n):
 	var out=[]
@@ -141,7 +141,7 @@ func bot_frame():
 			c.fight.active_scope,b.hp,b.buckle,b.drop,b.heal,b.flinch,b.clutch,c.fight.bot_reload,c.crouched,
 			c.visual_jump,c.glide.remaining,c.blade.time,flags,c.load_pose,c.gait,c.moving_weight,
 			c.last_step.x,c.last_step.y,c.shift.x,c.shift.y,c.rifle.rotation.x,c.rifle.rotation.y,
-			c.actor_flash,c.doors[c.door].position.y,b.wrapped,c.door_progress]))
+			c.actor_flash,c.doors[c.door].position.y,b.wrapped,c.door_progress,b.pack_visual(c.rig_mantle)]))
 	return ["bots",g.room.epoch,host_tick,g.squad.progress,rows]
 
 func replicate(c,s,dt):
@@ -153,6 +153,8 @@ func replicate(c,s,dt):
 	var phase=int(s[7])
 	var b=c.fight.enemy
 	b.hp=int(s[11])
+	b.unpack_visual(int(s[36]))
+	c.rig_mantle=bool(int(s[36])&(1<<17))
 	if phase==c.Phase.DOWN:
 		if c.phase!=phase:
 			if alpha==1.:
@@ -231,6 +233,7 @@ func sync_floor(peer):
 
 func receive_state(p):
 	match p[0]:
+		"visual_hit":receive_visual(p)
 		"state":
 			super.receive_state(p)
 			# A delayed frame must never resurrect a player after a reliable kill.
@@ -283,6 +286,7 @@ func attack(source,gun,origin,axis,melee):
 			if c.fight.enemy.hp>0:victims.append(-c.slot-1)
 	else:victims=living()
 	var hits={}
+	var contacts={}
 	var ranges=PackedFloat32Array()
 	var nearest=INF
 	var first=-1
@@ -306,7 +310,10 @@ func attack(source,gun,origin,axis,melee):
 		if melee:
 			var back=ray.dot(actor_for(target).actor.global_basis.z)>.45
 			amount=shooter.blade.power(zone,dist,back)
-		if not hits.has(target):hits[target]={}
+		if not hits.has(target):
+			hits[target]={}
+			contacts[target]={}
+		contacts[target][zone]=[origin+ray*dist,ray]
 		hits[target][zone]=hits[target].get(zone,0)+amount
 	if not melee:
 		var floor_pos=units[source].base if source>0 else Vector3(shooter.actor.position.x,shooter.floor_y,shooter.actor.position.z)
@@ -317,14 +324,15 @@ func attack(source,gun,origin,axis,melee):
 	for target in hits:
 		for zone in [4,5,2,3,1,0]:
 			if not hits[target].has(zone):continue
-			if damage(source,target,zone,gun,hits[target][zone]):break
+			if damage(source,target,zone,gun,hits[target][zone],contacts[target][zone],melee):break
 	return [first,nearest]
 
-func damage(source,target,zone,gun,amount):
+func damage(source,target,zone,gun,amount,contact=[],melee=false):
 	var c=actor_for(target)
 	var body=c.fight.enemy
 	if body.hp<=0:return true
-	body.hurt(zone,gun,amount)
+	var dealt=body.hurt(zone,gun,amount)
+	confirm_visual(target,c,zone,-1 if melee else gun,dealt,amount,contact)
 	if target<0:
 		if body.hp<=0:
 			c.set_phase(c.Phase.DOWN,1.68)

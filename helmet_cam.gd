@@ -154,7 +154,8 @@ func tick(game,dt):
 	# third-person body must appear if the teammate looks back at them.
 	var own=game.me.c
 	var parts=[g.rig,g.blade.model,own.fight.gun_holder,own.blade.model,
-		pawn.c.fight.gun_holder,pawn.c.blade.model]
+		pawn.c.fight.gun_holder,pawn.c.blade.model,
+		own.visual_rig.model if own.visual_rig else null,pawn.c.visual_rig.model if pawn.c.visual_rig else null]
 	if models!=parts:
 		restore_layers()
 		main_camera.cull_mask=main_mask & ~FEED_ONLY
