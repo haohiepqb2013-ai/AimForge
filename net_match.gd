@@ -47,11 +47,42 @@ func spawns(n):
 			if not connected.has(cell) and g.course.valid(cell):
 				queue.append(cell)
 				connected[cell]=true
+	# Alternate banks, facing inward. Prefer real gates in the same walkable component.
+	var forward=Vector3.FORWARD.rotated(Vector3.UP,g.cam.rotation.y)
+	var across=Vector3.RIGHT.rotated(Vector3.UP,g.cam.rotation.y)
+	var far_bank=[]
+	var home_bank=[]
+	for gate in g.course.doors:
+		if gate.basis.z.dot(forward)>-.7:continue
+		var spawn_point=gate.position+gate.basis.z*2.3
+		var cell=Vector2i(roundi(spawn_point.x*2.),roundi(spawn_point.z*2.))
+		if not connected.has(cell) or not g.course.player_safe(spawn_point,.48):continue
+		if (spawn_point-g.base_pos).dot(forward)<6.:continue
+		far_bank.append(spawn_point)
+	for side in [-1.,1.]:
+		for offset in [7.5,6.,4.5,3.]:
+			var spawn_point=g.base_pos+across*offset*side
+			var cell=Vector2i(roundi(spawn_point.x*2.),roundi(spawn_point.z*2.))
+			if connected.has(cell) and g.course.player_safe(spawn_point,.48):
+				home_bank.append(spawn_point)
+				break
 	for j in range(points.size(),n):
 		var best=1.5
 		var pick=null
+		var bank=far_bank if j%2==1 else home_bank
+		for v in bank:
+			var spacing=INF
+			for p in points:spacing=minf(spacing,v.distance_squared_to(p))
+			if spacing>best:
+				pick=v
+				best=spacing
+		if pick!=null:
+			points.append(pick)
+			bank.erase(pick)
+			continue
 		for v in candidates:
 			if not connected.has(Vector2i(v.x*2,v.z*2)):continue
+			if (v-g.base_pos).dot(forward)<-.01:continue
 			var d=INF
 			for p in points:d=minf(d,v.distance_squared_to(p))
 			if d>best:
@@ -130,6 +161,7 @@ func input(e,code):
 	if menu:
 		if code==KEY_ESCAPE and e.pressed:resume()
 		return
+	if not watching and (waiting or elapsed<0) and code!=KEY_ESCAPE:return
 	if not watching and g.gear.handle(e,code):return
 	if code==KEY_ESCAPE and e.pressed:
 		blur()
@@ -198,6 +230,7 @@ func receive_input(id,p):
 
 func emit_sound(id,sound,gun=0,target=0,zone=-1):
 	var p=["fx",g.room.epoch,id,sound,gun,target,zone]
+	if sound=="shot":p.append(units[id].base)
 	g.room.broadcast(p)
 	receive_state(p)
 
@@ -209,7 +242,7 @@ func receive_state(p):
 		elapsed=p[3]
 		ended=p[4]
 		for row in p[5]:
-			if not row is PackedFloat32Array or row.size()!=42 or not units.has(int(row[0])):continue
+			if not row is PackedFloat32Array or row.size()!=43 or not units.has(int(row[0])):continue
 			var u=units[int(row[0])]
 			u.apply(row)
 			if not received and u==me:g.cam.rotation=me.view()
@@ -220,9 +253,12 @@ func receive_state(p):
 	if p[3]!="shot":
 		g.radio.foley(g.cam if me==pawn else pawn.c.actor,p[3],.89)
 		return
+	if p.size()==8 and p[7] is Vector3:g.casings.drop(p[7])
 	pawn.c.actor_flash=.065
 	if me==pawn:
+		g.radio.note_noise("shot")
 		g.shoot_fx()
+		if p[4]==5 and g.opt("Recoil"):g.cam.rotation.x=minf(1.4,g.cam.rotation.x+.074)
 		if p[5]:
 			g.radio.play("head" if p[6]==0 else "hit")
 			g.hit_mark=.14
@@ -263,6 +299,7 @@ func fly_axis(positive,negative):
 	return int(keys.get(positive,false))-int(keys.get(negative,false))
 
 func spectator(dt):
+	if is_instance_valid(g.radio.noise_label):g.radio.noise_label.visible=false
 	if g.blade.active() or g.travel.remaining>0:g.reset_motion()
 	if not watching:
 		watching=true
@@ -286,7 +323,7 @@ func spectator(dt):
 	else:
 		var u=units[follow]
 		u.c.actor.visible=false
-		g.cam.position=u.eye()
+		g.cam.position=u.c.actor.position if elapsed<0 else u.eye()
 		g.cam.rotation=u.view()
 		g.cam.fov=rad_to_deg(2.*atan(tan(deg_to_rad(g.hip_fov())*.5)/g.ZOOMS[u.scope])) if u.ads else g.hip_fov()
 		g.gear.title.text="THEO DÕI    /    "+g.room.members[follow].name
@@ -335,10 +372,20 @@ func tick(dt):
 	g.clock=maxf(0.,g.room.duration-maxf(0.,elapsed))
 	g.cue.text=ended if ended!="" else ("Đang tải sân…" if waiting or not received else (str(ceili(-elapsed)) if elapsed<0 else ""))
 	if not received:return
-	for door in g.course.doors:door.position.y=smoothstep(-2.,0.,elapsed)*3.
+	g.casings.tick(dt)
+	var entering=elapsed<0
+	var t=clampf(1.+elapsed/3.,0.,1.)
 	for u in units.values():
 		if not g.room.host or elapsed<0:u.pose(dt)
 		u.c.actor.visible=u!=me and u.body.hp>0
+		if entering:
+			u.c.actor.position+=u.entry_offset(t)
+		elif u.entry and not u.entry.done:u.entry.sample(1.)
 	if not me or me.body.hp<=0:spectator(dt)
+	elif entering:
+		g.cam.position=me.eye()+me.entry_offset(t)
+		g.cam.rotation=me.view()
+		g.weapon.visible=false
+		g.reticle.visible=false
 	else:first_person(dt)
 	g.hud.text="ONLINE     /     %02d s      •      %d còn sống      •      Esc   Tùy chọn"%[ceili(g.clock),living().size()]

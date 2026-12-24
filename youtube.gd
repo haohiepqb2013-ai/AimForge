@@ -25,5 +25,5 @@ static func lookup(id,tracks):
 	if not valid(id):return -1
 	for i in tracks.size():
 		var row=tracks[i]
-		if row.has("file") and (row.title==id or row.title.ends_with("["+id+"]")):return i+1
+		if row.has("file") and (row.get("video_id","")==id or row.title==id or row.title.ends_with("["+id+"]")):return i+1
 	return -1

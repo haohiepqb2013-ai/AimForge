@@ -38,7 +38,7 @@ func run():
 	g.put("Weapon",2)
 	for level in range(1,6):
 		var c=arena(level)
-		assert(c.range_ms==[675,500,450,400,360][level-1])
+		assert(c.range_ms==[675,500,400,320,250][level-1])
 		var wall=AABB(Vector3(-5,0,-1),Vector3(10,3,.3))
 		c.solids.append(wall)
 		var prior=c.known
@@ -127,7 +127,7 @@ func run():
 	sniper.observe(.01)
 	sniper.animate(.1)
 	sniper.engage(1000000)
-	assert(sniper.field.aim_leg)
+	assert(not sniper.field.aim_leg and sniper.solution.y>sniper.torso().y-.2)
 	sniper.solids.append(AABB(Vector3(-2,0,.7),Vector3(4,1.42,.25)))
 	assert(sniper.can_see() and sniper.field.leg_point(sniper)==null)
 	sniper.solids.clear()
@@ -140,6 +140,9 @@ func run():
 	sniper.field.handle(sniper,.02)
 	assert(sniper.fight.recovering and sniper.field.silent(sniper))
 	print("AI_ROLE_LEG_PUSH_RETREAT_OK")
+	check_contact()
+	check_cover()
+	check_spacing()
 	var data=JSON.parse_string(FileAccess.get_file_as_string("res://examples/harbor.json"))
 	data.surfaces=[[-4,4,9,1,"grass"]]
 	g.maps.current=g.maps.parse(JSON.stringify(data))
@@ -185,3 +188,116 @@ func run():
 	print("AI_5_BOTS_3000_TICKS_OK p50_us=",times[1500]," p95_us=",times[2850]," max_us=",times[-1])
 	g.home()
 	quit()
+
+func check_contact():
+	for state in [g.course.Phase.HOLD_SILENT,g.course.Phase.SOUND_FAKE]:
+		var c=arena(5)
+		c.solids=[]
+		c.fight.player.hp=1000 # Keep the target alive even on a first-shot headshot.
+		c.set_phase(state,2.)
+		g.squad.queue_taunt(c)
+		assert(g.squad.talker==c.slot)
+		c.tick(.02,1000000)
+		assert(c.walking and c.tracking and c.locked_at==1000000 and c.phase==c.Phase.STRAFE)
+		assert(g.squad.talker==-1 and c.reaction_ms()==250)
+		assert(g.squad.director.hear(c,"seat",g.cam.position))
+		assert(c.reaction_ms()==170)
+		for i in range(1,10):
+			c.animate(.02)
+			c.tick(.02,1000000+20000*i)
+		assert(c.enemy_shots==1 and c.aim_set)
+		c.solids=[AABB(Vector3(-8,0,-1),Vector3(16,3,.3))]
+		for i in range(10,32):
+			c.animate(.02)
+			c.tick(.02,1000000+20000*i)
+			assert(not c.tracking and c.enemy_shots==1 and c.locked_at<0)
+	var c=arena(5)
+	c.solids=[]
+	c.set_phase(c.Phase.HOLD_SILENT,2.)
+	g.squad.queue_taunt(c)
+	c.fight.strike(c,false,1,10)
+	assert(c.field.incoming and g.squad.talker==-1 and c.phase!=c.Phase.HOLD_SILENT)
+	c.tick(.02,1000000)
+	assert(c.walking and c.field.sidestep>0 and not c.fight.recovering)
+	var slid=false
+	for i in range(1,16):
+		c.animate(.02)
+		c.tick(.02,1000000+i*20000)
+		if c.glide.remaining>0:slid=true
+	assert(slid)
+	print("AI_VISIBLE_INTERRUPT_PUNISH_LOS_SLIDE_OK")
+
+func check_cover():
+	var c=arena(5)
+	c.fight.player.hp=1000
+	c.actor.position=Vector3(2.4,1.6,-5)
+	c.solids=[AABB(Vector3(-.8,0,-3.3),Vector3(1.6,2.,.6))]
+	c.nav.fill_solid_region(c.nav.region,false)
+	c.nav.fill_solid_region(Rect2i(-2,-7,5,3),true)
+	c.observe(.02)
+	assert(c.tracking)
+	g.squad.check_pass(g.cam.position,g.cam.position.direction_to(c.actor.position+Vector3(.6,-.3,0)),INF)
+	assert(c.field.incoming)
+	c.tick(.02,1000000)
+	assert(c.field.quick_cover and c.fight.recovering and c.field.cover_side.x<0)
+	var peek=false
+	var started=false
+	for i in range(1,130):
+		c.animate(.02)
+		c.tick(.02,1000000+i*20000)
+		if c.corner and c.phase==c.Phase.SWING:
+			assert(c.lean_out.x<0 and c.tuck.x<0)
+			peek=true
+		if c.corner and c.phase==c.Phase.AIM and c.shift.length()>.28:started=true
+		if started and c.shift.length()<.12:break
+	assert(peek and started and c.shift.length()<.12)
+	print("AI_VISIBLE_PASS_OPPOSITE_JIGGLE_OK")
+
+func check_spacing():
+	for gun in [2,5]:
+		var c=arena(5)
+		c.solids=[]
+		c.nav.fill_solid_region(c.nav.region,false)
+		c.actor.position=g.cam.position+Vector3.FORWARD*8.
+		c.fight.primary=gun
+		c.fight.mirror_weapon(c)
+		c.observe(.02)
+		assert(c.tracking)
+		c.field.duel_step(c,.02)
+		assert(not c.route.is_empty())
+		var delta=c.route[-1].distance_to(c.pos2(c.known))-8.
+		if gun==2:
+			assert(delta>0.)
+			c.actor.position=g.cam.position+Vector3.FORWARD*4.
+			c.decision=0.
+			c.tactics(.02)
+			assert(c.fight.active_id==5 and c.fight.bot_lockout>0.)
+		else:
+			assert(delta<0.)
+			c.actor.position=g.cam.position+Vector3.FORWARD*19.
+			c.decision=0.
+			c.tactics(.02)
+			assert(c.fight.active_id==3 and c.fight.bot_lockout>0.)
+		c.decision=0.
+		c.fight.bot_lockout=0.
+		c.fight.burst_count=2
+		c.actor.position=g.cam.position+Vector3.FORWARD*30.
+		var prior=c.fight.active_id
+		c.tactics(.02)
+		assert(c.fight.active_id==prior and c.fight.burst_count==2)
+	var guard=arena(5)
+	guard.solids=[]
+	guard.observe(.02)
+	assert(not g.squad.director.hear(guard,"land",Vector3(90,0,90)))
+	assert(guard.field.punish==0.)
+	for cue in ["land","shot","out","seat","rack"]:
+		guard.field.attention=0.
+		guard.field.punish=0.
+		assert(g.squad.director.hear(guard,cue,g.cam.position))
+		assert(guard.field.punish>0. and guard.reaction_ms()==170)
+	guard.field.punish=0.
+	g.cam.rotation.y=PI
+	guard.field.handle(guard,.02)
+	assert(guard.field.punish>0.)
+	g.cam.rotation.y=0.
+	print("AI_RANGE_SWITCH_BURST_HEARING_BACK_OK")

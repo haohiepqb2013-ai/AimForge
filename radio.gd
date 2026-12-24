@@ -2,6 +2,39 @@ extends Node
 # Two independent mixes. The music deck survives page changes and slot changes.
 const MAX_BYTES=268435456
 const YouTube=preload("res://youtube.gd")
+var noise_label
+var noise_level=0
+var noise_left=0.
+var link_id=""
+const LOUD=preload("res://tactics.gd").LOUD
+
+func noise_hud():
+	noise_level=0
+	noise_left=0.
+	noise_label=null
+	if g.mode==3:return
+	g.panel(1054,18,192,42,Color("0b1526ec")).z_index=2
+	noise_label=g.label("ÂM   ▫ ▫   Im",1070,27,17,Color.WHITE)
+	noise_label.modulate=Color("5ce5c6")
+	noise_label.z_index=3
+
+func note_noise(kind):
+	var value=LOUD.get(kind,0)
+	if value==0 or value<noise_level:return
+	noise_left=.48 if value==2 else .32
+	set_noise(value)
+
+func set_noise(value):
+	if noise_level==value:return
+	noise_level=value
+	if is_instance_valid(noise_label):
+		noise_label.text=["ÂM   ▫ ▫   Im","ÂM   ▪ ▫   Khẽ","ÂM   ▪ ▪   Ồn"][value]
+		noise_label.modulate=[Color("5ce5c6"),Color("ffd17a"),Color("ff8067")][value]
+
+func hearing_scale(listener):
+	if not speaker_on or paused or not speaker.playing or speaker.stream_paused or music_level<=0. or fade<=.01:return 1.
+	return .6 if speaker.global_position.distance_squared_to(listener)<=144. else 1.
+
 var cache=""
 var worker=Thread.new()
 var work_name=""
@@ -89,6 +122,9 @@ func setup(game):
 	for n in ["shot0","shot1","shot2","shot3","shot4","hit","head","drop","seat","rack","plate","switch","sprint","step","hurt","lock","out","wrap","confirm","heal","laser","stone","grass","swing","slash","land","skid"]:
 		var sample=AudioStreamWAV.load_from_file(PATH+n+".wav")
 		effects[n]=sample
+	effects.casing=effects.drop
+	effects.taunt=AudioStreamWAV.load_from_file(PATH+"taunt.wav") if FileAccess.file_exists(PATH+"taunt.wav") else effects.confirm
+	effects.shot5=effects.shot4
 	laser.stream=effects.laser
 	laser.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
 	laser.stream.loop_end=laser.stream.mix_rate/2
@@ -117,11 +153,14 @@ func play(n,gain=.78,location=null):
 			snd.max_distance=52.*(.55 if g.course.blocked(location,g.cam.position) else 1.)
 	snd.stream=effects[n]
 	snd.volume_db=linear_to_db(v*gain*.75)
-	snd.pitch_scale=rng.randf_range(.958,1.043)
+	snd.pitch_scale=rng.randf_range(.958,1.043)*(.78 if n=="shot5" else 1.)
 	snd.play()
 # Short cues travel with their source, with separate channels for overlapping stages.
 func foley(owner,n,gain):
-	if owner==g.cam and not g.online() and g.combat() and g.squad:g.squad.noise(n,g.cam.position)
+	if not g.online() and g.combat() and g.squad:
+		if owner==g.cam:g.squad.noise(n,g.cam.position)
+		elif n=="casing":g.squad.noise(n,owner.global_position,owner)
+	if owner==g.cam:note_noise(n)
 	var volume=g.opt("Volume")
 	if volume<=0. or not is_instance_valid(owner):return
 	var step=n in ["step","sprint","sneak"]
@@ -149,6 +188,8 @@ func foley(owner,n,gain):
 	if clip=="grass":gain*=.72
 	snd.volume_db=linear_to_db(volume*gain*.75)
 	snd.pitch_scale=rng.randf_range(.925,1.062)*(1.12 if n=="sprint" else 1.)
+	if n=="taunt":snd.pitch_scale=1.42 if effects.taunt==effects.confirm else 1.
+	if n in ["out","seat","rack"] and owner.get_meta("gun_id",-1)==5:snd.pitch_scale=.73
 	snd.play()
 
 func shot(id,pos=null):
@@ -175,6 +216,21 @@ func fixture():
 		g.mesh(cabinet,Vector3(0,y,.24),Vector3(d*.78,d*.78,.13),Color("11161d"),true)
 		g.mesh(cabinet,Vector3(0,y,.28),Vector3(d*.38,d*.38,.11),Color("485461"),true)
 	led=g.mesh(cabinet,Vector3(0,-.533,.241),Vector3(.54,.03,.023),g.accent,false,true)
+func release_voices(root):
+	for voice in root.find_children("*","AudioStreamPlayer3D",true,false):
+		voice.stop()
+		voice.stream=null
+
+func shutdown():
+	set_process(false)
+	request.cancel_request()
+	revision+=1
+	for voice in pool+spatial+[laser,stereo,speaker]:
+		voice.stop()
+		voice.stream=null
+	release_voices(g)
+	effects.clear()
+
 func _exit_tree():
 	request.cancel_request()
 	if worker.is_started():worker.wait_to_finish()
@@ -184,6 +240,8 @@ func clear_cache():
 	if cache!="" and FileAccess.file_exists(cache):DirAccess.remove_absolute(ProjectSettings.globalize_path(cache))
 
 func _process(dt):
+	noise_left=maxf(0.,noise_left-dt)
+	if noise_left<=0:set_noise(0)
 	if worker.is_started() and not worker.is_alive():complete_work()
 	if not pending.is_empty():
 		var mb=request.get_downloaded_bytes()/1048576.
@@ -200,12 +258,14 @@ func _process(dt):
 		laser.pitch_scale=1.39 if g.gear.lock else 1.
 		if not laser.playing:laser.play()
 	elif laser.playing:laser.stop()
-	if active and g.mode!=3 and (not g.online() or not g.room.game.watching):
+	if active and g.mode!=3 and not g.entrance and (not g.online() or not g.room.game.watching):
 		var d=g.base_pos.distance_to(last_walk)
 		var walking=d>.00001 and d<1. and g.jump_y<=0 and g.travel.remaining<=0
-		if walking:distance+=d
+		if walking:
+			distance+=d
 		else:distance=0.
 		var fast=g.sprinting if g.online() else g.held(14) and not g.held(5)
+		if walking:note_noise("sprint" if fast else "step")
 		var spacing=1.27 if fast else .92
 		if walking and distance>=spacing and step_cd<=0.:
 			distance-=spacing
@@ -347,20 +407,25 @@ func add_data(data,name,prepared=null):
 		return false
 	var clean=str(name).get_file().get_basename().replace("\n"," ").strip_edges().left(78)
 	if clean=="":clean="Bài "+str(tracks.size()+1)
-	tracks.append({"title":clean,"file":fname})
+	var track={"title":clean,"file":fname}
+	if YouTube.valid(link_id):track["video_id"]=link_id
+	tracks.append(track)
 	play_index(tracks.size(),stream)
 	return true
-func local_file(path):
+func local_file(path,video=""):
+	if worker.is_started() or not pending.is_empty():return
 	var f=FileAccess.open(path,FileAccess.READ)
 	if not f or f.get_length()>MAX_BYTES:
 		status="Không đọc được tệp hoặc tệp vượt 256 MB."
 		return
+	link_id=video
 	load_async(path,path,-1,false)
 
 func load_async(path,name,choice,remove_cache):
 	if worker.is_started() or not pending.is_empty():
 		status="Vui lòng đợi tệp hiện tại."
 		return
+	if choice>=0 or remove_cache:link_id=""
 	work_name=name
 	work_choice=choice
 	work_remove=remove_cache
@@ -385,13 +450,15 @@ func complete_work():
 		status="Không đọc được âm thanh. Cần MP3, WAV hoặc Ogg Vorbis."
 	elif work_choice>=0:play_index(work_choice,result[0])
 	else:add_data(result[1],work_name,result[0])
-func pick():
+	link_id=""
+func pick(video=""):
 	var dialog=FileDialog.new()
 	g.ui.add_child(dialog)
 	dialog.access=FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE
 	dialog.add_filter("*.mp3, *.ogg, *.wav","Âm thanh")
-	dialog.file_selected.connect(local_file)
+	dialog.file_selected.connect(local_file.bind(video))
+	dialog.file_selected.connect(func(_path):dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(850,520))
 func fetch():
@@ -416,7 +483,9 @@ func fetch():
 	if video!="":
 		var match_index=YouTube.lookup(video,tracks)
 		if match_index>0:play_index(match_index)
-		else:status="Thêm tệp "+video+".mp3, .ogg hoặc .wav vào kho trước."
+		else:
+			status="Chọn bản nhạc bạn có quyền dùng để ghép với ID "+video
+			pick(video)
 		return
 	pending=link.split("?")[0].split("#")[0].get_file().uri_decode()
 	if pending.is_empty():pending="Bản nhạc trực tuyến"
@@ -525,7 +594,7 @@ func draw():
 	url.text_submitted.connect(func(_v):fetch())
 	g.ui.add_child(url)
 	g.btn("Thêm URL" if pending.is_empty() else "Hủy tải",1058,507,118,fetch,false,37)
-	g.label("Tệp ≤ 256 MB   •   YouTube tra theo ID tệp đã nhập",645,555,13,g.DIM)
+	g.label("Tệp ≤ 256 MB   •   YouTube ghép với tệp của bạn",645,555,13,g.DIM)
 	if page>0:g.btn("‹",1029,549,36,turn.bind(page-1),false,30)
 	g.label("%d / %d"%[page+1,ceili(count/5.)],1081,555,13,g.INK)
 	if (page+1)*5<count:g.btn("›",1138,549,36,turn.bind(page+1),false,30)

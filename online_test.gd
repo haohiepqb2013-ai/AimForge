@@ -64,7 +64,9 @@ func run():
 	h.launch()
 	pump(30)
 	assert(a.game and b.game and b.game.watching and a.g.custom)
+	assert(h.game.elapsed<0 and a.game.me.entry and not a.g.weapon.visible)
 	pump(152)
+	assert(a.game.me.entry.done and a.g.reticle.visible)
 	assert(h.game.elapsed>=0 and b.game.follow!=0)
 	a.g.actions[0]=true
 	a.g.actions[14]=true
@@ -79,7 +81,9 @@ func run():
 	assert(u.crouch>.5 and u.lean.x<-.9)
 	assert(u.travel.remaining>0 and b.game.units[a.uid].travel.remaining>0)
 	a.game.action("knife")
-	pump(6)
+	for attempt in 30:
+		pump(1)
+		if u.c.blade.drawn and b.game.units[a.uid].c.blade.drawn:break
 	assert(u.c.blade.drawn and b.game.units[a.uid].c.blade.drawn)
 	a.game.action("fire")
 	pump(6)
@@ -107,6 +111,20 @@ func run():
 	pump(70)
 	assert(u.clip[1]==32)
 	print("SYNC_POSTURE_GUN_RELOAD_OK")
+	a.game.action("gun",5)
+	pump(40)
+	assert(u.gun==5 and a.g.active_weapon==5 and b.game.units[a.uid].gun==5)
+	a.game.action("fire")
+	pump(15)
+	assert(u.clip[5]==7 and b.game.units[a.uid].clip[5]==7)
+	assert(not h.g.casings.cells.is_empty())
+	assert(not a.g.casings.cells.is_empty() and not b.g.casings.cells.is_empty())
+	a.game.action("reload")
+	pump(130)
+	assert(u.clip[5]==8 and b.game.units[a.uid].clip[5]==8)
+	a.game.action("gun",1)
+	pump(35)
+	print("ONLINE_ENTRY_SG8_SHELLS_OK")
 	var e=InputEventKey.new()
 	e.pressed=true
 	b.game.input(e,KEY_E)

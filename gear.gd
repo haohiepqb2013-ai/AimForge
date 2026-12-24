@@ -1,9 +1,9 @@
 extends RefCounted
 # Round-local magazines, animated swap/reload, and the continuous tracking emitter.
-const CAP=[15,32,30,12,5]
-const SECS=[1.14,1.42,1.56,1.75,2.08]
-const CHANGE=[.31,.36,.42,.46,.53]
-const GRIP=[.066,.334,.408,.45,.48]
+const CAP=[15,32,30,12,5,8]
+const SECS=[1.14,1.42,1.56,1.75,2.08,2.35]
+const CHANGE=[.31,.36,.42,.46,.53,.48]
+const GRIP=[.066,.334,.408,.45,.48,.408]
 var g
 var ammo=[]
 var mag
@@ -81,7 +81,8 @@ func equip(id):
 	g.wipe(g.weapon)
 	g.active_weapon=id
 	g.last_scope=0 if training else (int(g.opt("Laser scope")) if pulse() else g.optic(id))
-	var n=str(id)
+	g.cam.set_meta("gun_id",id)
+	var n=str(2 if id==5 else id)
 	var premium=g.ultra.active
 	var prefix="u" if premium else ""
 	var fabric=g.weapon_mat
@@ -90,6 +91,7 @@ func equip(id):
 		fabric.set_shader_parameter("fabric",true)
 	g.rig=g.art(g.weapon,"pulse" if pulse() else prefix+"body"+n,g.weapon_mat)
 	if premium and not pulse():g.art(g.weapon,"kit"+n,g.weapon_mat)
+	if id==5:shotgun_parts(g.weapon)
 	g.moving_part=g.art(g.weapon,prefix+"cycle"+n,g.weapon_mat)
 	g.moving_part.visible=not pulse()
 	g.hands=g.art(g.weapon,prefix+"grip"+n,fabric)
@@ -121,16 +123,16 @@ func hud():
 	bar=g.panel(18,700,1,3,g.accent)
 	bar.z_index=3
 	if enabled():
-		pop.append(g.panel(828,191,398,347,Color("09131efa")))
-		pop.append(g.panel(828,191,4,347,g.accent))
+		pop.append(g.panel(828,191,398,396,Color("09131efa")))
+		pop.append(g.panel(828,191,4,396,g.accent))
 		pop.append(g.label("ĐỔI SÚNG",852,207,18,g.accent))
 		pop.append(g.label("Lượt tập vẫn tiếp tục",1036,209,14,g.DIM))
-		for i in 5:
+		for i in CAP.size():
 			var b=g.btn("",851,244+49*i,353,choose.bind(i),false,43)
 			b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 			items.append(b)
 			pop.append(b)
-		pop.append(g.label("Phím 1–5 hoặc chọn bằng chuột     •     Esc đóng",852,499,14,g.DIM))
+		pop.append(g.label("Phím 1–6 hoặc chọn bằng chuột     •     Esc đóng",852,548,14,g.DIM))
 		for n in pop:
 			n.visible=false
 			n.z_index=12
@@ -177,7 +179,7 @@ func show_menu(open):
 	for n in pop:n.visible=menu
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if menu else Input.MOUSE_MODE_CAPTURED
 	if menu:
-		for j in 5:
+		for j in CAP.size():
 			items[j].text="   %d     %-20s     %02d / %02d"%[j+1,g.GUNS[j],ammo[j],CAP[j]]
 			items[j].modulate=g.accent if j==g.active_weapon else Color.WHITE
 func choose(id):
@@ -212,7 +214,7 @@ func handle(e,code):
 	if not enabled() or (g.unavailable() and not menu):return false
 	if e is InputEventMouseButton and e.pressed and e.button_index in [4,5]:
 		var id=target if changing>0 else g.active_weapon
-		choose(posmod(id+(1 if e.button_index==5 else -1),5))
+		choose(posmod(id+(1 if e.button_index==5 else -1),CAP.size()))
 		return true
 	if code==g.key(11):
 		if e.pressed:
@@ -222,7 +224,7 @@ func handle(e,code):
 	if menu:
 		if e is InputEventKey and e.pressed:
 			if code==KEY_ESCAPE:show_menu(false)
-			elif code>=KEY_1 and code<=KEY_5:choose(code-KEY_1)
+			elif code>=KEY_1 and code<=KEY_6:choose(code-KEY_1)
 		return true
 	if code==g.key(12):
 		if e.pressed:reload_mag()
@@ -280,8 +282,8 @@ func animate():
 		var slap=sin(PI*clampf((f-.683)/.076,0.,1.))
 		var rack=smoothstep(.764,.839,f)*(1.-smoothstep(.84,.891,f))
 		var release=smoothstep(.862,.984,f)
-		var sweep=[.43,.69,.76,.61,.54][id]
-		var yaw=[.24,.315,.33,.27,.224][id]
+		var sweep=[.43,.69,.76,.61,.54,.66][id]
+		var yaw=[.24,.315,.33,.27,.224,.31][id]
 		var tilt=Vector3(.22 if pistol else .30,yaw,-sweep)*lift
 		tilt+=Vector3(.044*slap-.055*rack,-.056*pull*(1.-change),.077*align*(1.-release))
 		g.weapon.rotation+=tilt
@@ -360,3 +362,24 @@ func trace(dt):
 	dot.position=end
 	dot.scale=Vector3.ONE*clampf(distance*.009,.006,.16)
 	dot.mesh.material.albedo_color=glow
+
+func shotgun_parts(parent):
+	# Tubular fore-end and ribbed pump on the existing carbine grip/bolt rig.
+	g.mesh(parent,Vector3(0,-.048,-.607),Vector3(.058,.054,.422),Color("273340"))
+	g.mesh(parent,Vector3(0,-.002,-.77),Vector3(.065,.065,.138),Color("151f29"))
+	for i in 8:
+		g.mesh(parent,Vector3(0,-.051,-.386-.023*i),Vector3(.072,.065,.014),Color("ad572a"))
+
+static func pattern(axis):
+	var right=axis.cross(Vector3.UP).normalized()
+	var up=right.cross(axis)
+	var phase=randf()*TAU
+	var rays=[axis]
+	for i in range(1,9):
+		var a=phase+i*2.399963
+		rays.append((axis+(right*cos(a)+up*sin(a))*.087*sqrt(i/8.)).normalized())
+	return rays
+
+static func pellet(zone,distance):
+	var scale=1.-.94*smoothstep(3.,16.,distance)
+	return maxi(1,roundi([23.,14.,8.,8.,10.,10.][zone]*scale))

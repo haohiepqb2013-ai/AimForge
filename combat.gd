@@ -1,6 +1,6 @@
 extends RefCounted
 # Shared damage and movement rules, applied after a ray intersects a real hit volume.
-const CHEST=[32,22,34,48,72]
+const CHEST=[32,22,34,48,72,14]
 const DRESS=2.35
 const HANDOVER=1.13
 const LABELS=["Đầu","Thân","Tay phải","Tay trái","Chân phải","Chân trái"]
@@ -121,7 +121,7 @@ func _init(game):
 	g=game
 	bot_ammo=g.gear.CAP.duplicate()
 func ready_to_fire():
-	return controller.get_ref().blade.time<=0. and not enemy.busy() and bot_reload<=0 and bot_lockout<=0 and bot_ammo[active_id]>0
+	return controller.get_ref().blade.time<=0. and not enemy.busy() and bot_reload<=0 and bot_lockout<=0 and (bot_ammo[active_id]>0 or controller.get_ref().knife_range())
 func accelerate(current,limit,dt):
 	return minf(limit,move_toward(current,limit,dt*28.))
 func walk_speed(who,sprint=false):
@@ -163,7 +163,9 @@ func mirror_weapon(c,scope=-1):
 	gun_holder.scale=Vector3.ONE*.9
 	var prefix="u" if g.enemy_tier()==3 else ""
 	for part in ["body","cycle","mag"]:
-		g.art(gun_holder,prefix+part+str(active_id))
+		g.art(gun_holder,prefix+part+str(2 if active_id==5 else active_id))
+	if active_id==5:g.gear.shotgun_parts(gun_holder)
+	c.actor.set_meta("gun_id",active_id)
 	g.art(gun_holder,"lens"+str(active_scope))
 	c.muzzle.position.z=g.MUZZLES[active_id]*.9+.04
 	c.aim_dot.position.z=.12
@@ -173,6 +175,7 @@ func reset_player():
 	g.actions.clear()
 	g.locked.clear()
 	g.spawn_player()
+	g.enter_round(true)
 	g.move_speed=0.
 	g.jump_y=0
 	g.vy=0
@@ -219,17 +222,16 @@ func start_heal(target):
 		c.locked_at=-1
 		c.aim_set=false
 	return true
-func retreat(c,reference=null):
+func retreat(c,reference=null,quick=false):
 	var source=c.known if reference==null else reference
-	c.locked_at=-1
-	c.aim_set=false
-	burst_count=0
-	c.corner=false
+	var chosen=-1
+	var normal=Vector2.ZERO
 	var home=c.anchor()
 	var best=INF
 	var dest=home
 	# Look for a nearby occluded spot using the last observed opponent location.
-	for block in c.solids:
+	for index in c.solids.size():
+		var block=c.solids[index]
 		if block.size.y<1.75:continue
 		var mid=c.pos2(block.get_center())
 		var dir=mid-c.pos2(source)
@@ -242,13 +244,29 @@ func retreat(c,reference=null):
 			if block.intersects_segment(source,c.eye(point))==null:continue
 			best=cost
 			dest=point
-	if g.custom:
+			normal=-axis
+			chosen=index
+	if g.custom and not quick:
 		for spot in g.custom.cover:
 			var cost=home.distance_to(spot)*.74
 			if cost<best and (reference==null or home.distance_to(spot)<13.7) and c.blocked(source,c.eye(spot)):
 				best=cost
 				dest=spot
+	if quick and (chosen<0 or best>5.5):return false
 	c.plan(dest)
+	if quick and (c.route.is_empty() or c.route.size()>16):return false
+	if not quick:
+		c.locked_at=-1
+		c.aim_set=false
+		burst_count=0
+	c.corner=false
+	c.field.quick_cover=quick
+	c.field.cover_id=chosen
+	if quick:
+		c.field.cover_normal=normal
+		var side=normal.orthogonal()
+		var lateral=home-c.pos2(c.solids[chosen].get_center())
+		c.field.cover_side=-side if lateral.dot(side)>0 else side
 	if reference!=null and c.route.is_empty():
 		var side=(home-c.pos2(source)).normalized().orthogonal()
 		for sign_dir in [c.side_turn,-c.side_turn]:
@@ -258,7 +276,11 @@ func retreat(c,reference=null):
 			if not c.route.is_empty():break
 	recovering=true
 	recover_time=0.
-	c.set_phase(c.Phase.RUN)
+	if quick:
+		c.phase=c.Phase.RUN
+		c.age=0.
+	else:c.set_phase(c.Phase.RUN)
+	return true
 func strike(c,human,zone,melee=0):
 	var victim=player if human else enemy
 	if victim.hp<=0:return ""
@@ -298,10 +320,11 @@ func strike(c,human,zone,melee=0):
 			g.zoomed=false
 		else:bot_reload=0.
 	if not human:c.field.threat(c)
-	if not human and not recovering and (enemy.drop>0 or (c.skill>0 and enemy.hp<=58 and backoff<=0)):
+	if not human and not recovering and (enemy.drop>0 or (c.skill>0 and enemy.hp<=58 and backoff<=0 and not c.field.incoming)):
 		retreat(c)
 	return ("Bạn  •  " if human else "Bot  •  ")+LABELS[zone]+"  −%d HP"%amount
 func reload_enemy(c):
+	if bot_ammo[active_id]<=0 and c.knife_range():return
 	if c.phase!=c.Phase.HOLD_SILENT and bot_reload<=0 and bot_ammo[active_id]==0 and not enemy.busy() and bot_lockout<=0.:
 		bot_reload=g.gear.SECS[active_id]
 		c.locked_at=-1
@@ -330,6 +353,7 @@ func tick(c,dt):
 	mirror_weapon(c)
 	bot_lockout=maxf(0.,bot_lockout-dt)
 	backoff=maxf(0.,backoff-dt)
+	if bot_reload>0 and c.knife_range():bot_reload=0.
 	if bot_reload>0:
 		var old=bot_reload
 		var sec=g.gear.SECS[active_id]
@@ -346,8 +370,18 @@ func tick(c,dt):
 		return true
 	c.walking=false
 	if c.shift.length()>.05:return true
-	if not c.route.is_empty() and recover_time<(14. if c.skill==4 else 5.):
+	if not c.route.is_empty() and recover_time<(1.15 if c.field.quick_cover else (14. if c.skill==4 else 5.)):
 		c.follow(dt)
+		return true
+	if c.field.quick_cover and not c.tracking and enemy.hp<=40 and enemy.can_heal() and c.blocked(c.known,c.actor.position):
+		c.field.quick_cover=false
+	if c.field.quick_cover:
+		recovering=false
+		backoff=1.1
+		if not c.tracking and c.field.repeek(c):return true
+		c.field.quick_cover=false
+		if c.tracking:return false
+		c.flank()
 		return true
 	if enemy.drop>0 or bot_reload>0:return true
 	if (enemy.hp<=67 or enemy.backup) and enemy.can_heal() and backoff<=0. and c.blocked(c.known,c.actor.position):
@@ -566,3 +600,45 @@ func palm_pos(c,j,grip,shoulder):
 	if support and enemy.clutch>0:return grip.lerp(Vector3(.045,-.50,.275),smoothstep(0.,.16,enemy.clutch))
 	if support and bot_reload>0:return c.rifle.transform*Vector3(0,-.21,.155)
 	return grip
+
+func shell(owner):
+	if owner==g.cam:g.radio.note_noise("shot")
+	if g.casings:g.casings.drop(owner.global_position)
+
+# Collect hits first so a kill cannot let later pellets pass through the same body.
+static func record_hit(groups,unit,zone,amount):
+	if not groups.has(unit):groups[unit]=[0,0,0,0,0,0]
+	groups[unit][zone]+=amount
+
+func volley(c,human,origin,axis):
+	var groups={}
+	var nearest=INF
+	var first=-1
+	for dir in g.gear.pattern(axis):
+		var victim=null
+		var zone=-1
+		var dist=INF
+		if human:
+			var entry=ray(c,true,origin,dir)
+			zone=entry[0]
+			dist=entry[1]
+			victim=c
+		for other in g.squad.units:
+			if human and other==c:continue
+			var contact=other.fight.ray(other,false,origin,dir)
+			if contact[1]<dist:
+				dist=contact[1]
+				zone=contact[0]
+				victim=other
+		if zone<0 or (human and victim!=c):continue
+		if dist<nearest:
+			first=zone
+			nearest=dist
+		record_hit(groups,victim,zone,g.gear.pellet(zone,dist))
+	var message=""
+	for unit in groups:
+		for z in [4,5,2,3,1,0]:
+			if groups[unit][z]<=0:continue
+			message=unit.fight.strike(unit,human,z,groups[unit][z])
+			if (unit.fight.player if human else unit.fight.enemy).hp<=0:break
+	return [first,nearest,message]

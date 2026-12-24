@@ -1,14 +1,34 @@
-AIM FORGE 0.11   •   LAB V2   •   Windows x64   •   Godot 4.8   •   Ngoại tuyến + Phòng Online
+AIM FORGE  •  DUEL ELITE • MVP 1 + MỞ RỘNG CHIẾN ĐẤU  •  Windows x64  •  Giao thức LAN 13
 
-BẢN THỬ AI 5 CẤP • DAO VÀ TRƯỢT • GIAO THỨC 12
-Dùng toàn bộ mã nguồn nhánh aimforge-ai-five-levels, mở project.godot bằng Godot 4.8.
-Các gói ZIP Lab v2 cũ chưa có cập nhật này. Giữ riêng profile.cfg, maps/ và music/.
+Bản thử trên nền MVP 1 (PR #11, 6452764). Đã thử với Godot 4.8.
+Cài mới bằng cách giải nén gói Win64 vào thư mục có quyền ghi. Mở AimForge.exe.
+Nếu đã có MVP 1 (6452764), đóng game và giải nén gói Elite Patch bên cạnh EXE. Giữ profile.cfg, maps/ và music/.
+Tất cả người trong phòng cần dùng cùng bản MVP 1. Bản giao thức 12 không vào được.
 
-THỬ NHANH 7 THAY ĐỔI
-1. Kho nhạc • Nhập tệp của bạn có tên theo ID video, rồi dán link tương ứng.
+THỬ DUEL ELITE
+• Cài đặt → Duel → Lv 5 Ác mộng, 1 bot, bật sát thương, tắt tăng dần. Bài tập → Bot ms 200.
+• Thử từng lượt ở 6, 12 và 20 m. Đứng lộ lưng hoặc nạp đạn trong tầm nghe rồi đổi vị trí.
+• Bắn sát vai bot cạnh thùng. Nếu đủ đà bot trượt tìm chỗ nấp. Quan sát mép đối diện.
+• Thử lại sau tường kín. Bot có thể tìm khu vực phát tiếng. Nó cần thấy bạn và có đường bắn thông.
+• So 8 hiệp cùng sân, vũ khí và Bot ms. Ghi cả số hiệp thua lẫn tổng HP mất.
+
+ÂM THANH VÀ CHIẾN ĐẤU
+• Khi cửa mở, đợi hết đếm ngược mới điều khiển. Lab v2 giữ nguyên trình tự đo riêng.
+• Góc trên bên phải báo Im, Khẽ hoặc Ồn. Tắt hiệu ứng vẫn tạo tiếng cho AI.
+  Đi bộ, đi ngồi và vung dao là Khẽ. Chạy, trượt, đáp đứng, nạp, bắn và dẫm vỏ đạn là Ồn.
+• Mỗi lần bắn rơi một vỏ. Sáu vỏ cùng ô 1,5 m tạo bẫy màu vàng cam trong 45 giây kể từ phát cuối.
+  Đi chậm để vượt qua. Khi chạy hoặc trượt, tiếng lách cách có thể làm lộ vị trí.
+• Trong bán kính 12 m quanh loa 3D đang phát, tầm nghe của bot còn 60%.
+  Bật Cài đặt → Duel → Bớt láo để tắt tiếng bot trêu khi bạn trượt liên tiếp hoặc bị hạ.
+• Mở bảng súng rồi bấm 6 để dùng Shotgun SG8. Một viên đạn tạo 9 viên chì.
+  Ở gần, mỗi viên chì trúng thân gây 14 HP. Sát thương giảm từ 3 đến 16 m. Nạp bằng R.
+• Bot từ cấp 3 có thể chọn SG8 để ép góc và vượt vật cản thấp. Cấp 4–5 có thể đáp im lặng.
+
+THỬ NHANH DAO VÀ TRƯỢT
+1. Kho nhạc • Dán URL YouTube. Lần đầu, chọn tệp bạn có quyền sử dụng để ghép với URL.
    Bật Loa 3D, vào sân và xoay người. F7 phát hoặc tạm dừng, F8 chuyển bài.
    Shift + F7 / F8 giảm hoặc tăng 5 điểm phần trăm. Thanh Nhạc chỉnh độc lập với Hiệu ứng.
-   Không có tệp khớp thì game báo tên cần thêm. Game không mở tab hay tải âm thanh từ YouTube.
+   Các lần sau, cùng ID sẽ phát tệp đã ghép. Game không mở tab hay tải âm thanh từ YouTube.
 2. Vật liệu • Vào Nhà kính hoặc Hẻm đá đỏ. Từ trục giữa đi ngang quá 4 m
    để so tiếng nền cứng với đất/cỏ. Nghe lại khi bot đi qua hai vùng.
 3. Tiếng động • Đứng yên, đi, giữ Shift chạy rồi dừng. Đứng yên không có bước chân.
@@ -29,7 +49,7 @@ THỬ NHANH 7 THAY ĐỔI
 skid.wav (trượt), swing.wav (vung dao) và slash.wav (trúng dao).
 
 PHÒNG ONLINE   /   2–5 NGƯỜI CHƠI + TỐI ĐA 5 KHÁN GIẢ
-1. Cả nhóm dùng cùng bản Dao và Trượt và cùng mạng LAN hoặc cùng một mạng ảo như Radmin VPN hay ZeroTier.
+1. Cả nhóm dùng cùng bản MVP 1 và cùng mạng LAN hoặc cùng một mạng ảo như Radmin VPN hay ZeroTier.
    Nếu dùng map riêng, chủ phòng vào Chơi → Tạo & quản lý map, nhập JSON, kiểm tra và lưu trước.
    Đặt số giây mỗi trận tại Cài đặt → Bài tập trước khi tạo phòng.
 2. Chủ phòng vào Chơi → Chơi Online / Phòng. Điền tên, ID, mật khẩu tùy chọn và cổng UDP
@@ -84,9 +104,9 @@ DUEL
   Lv 1 • Tân binh — đuổi tiếng động, không đi ngồi, trượt hay dùng dao.
   Lv 2 • Cân bằng — nấp, đi bộ gần địch, đổi góc.
   Lv 3 • Chiến thuật — dừng nghe 0,95 giây, đi ngồi và trượt qua chỗ trống.
-  Lv 4 • Tinh nhuệ — nghe 1,55 giây, chọn nền mềm, nhảy ngồi, đẩy khi nghe nạp đạn và dùng dao.
-  Lv 5 • Ác mộng — nghe 2,15 giây, nghi binh, chia cánh, bắn chân rồi áp sát và rút lui kín.
-  Bot ms nhân lần lượt 1,35 / 1 / 0,9 / 0,8 / 0,72, tối thiểu 80 ms. HUD và CSV ghi thời gian thực tế.
+  Lv 4 • Tinh nhuệ — nghe tối đa 1,55 giây, chọn nền mềm, nhảy ngồi, đẩy khi nghe nạp đạn và dùng dao.
+  Lv 5 • Ác mộng — nghe tối đa 2,15 giây, nghi binh, chia cánh, ưu tiên ngực trên và đầu, trượt né, đổi mép.
+  Bot ms nhân lần lượt 1,35 / 1 / 0,8 / 0,64 / 0,5, tối thiểu 80 ms. HUD trong trận phản ánh cơ hội bắn nhanh.
 • Bot vừa di chuyển vừa bắn, đổi súng theo khoảng cách và có thể nghiêng, cúi hoặc rút lui.
 • Hạ cụm chắn kính V12 1,45×. Ultra có mũ, kính, túi đạn, áo giáp mới và dáng khập khiễng theo bên chân đau.
 
@@ -103,7 +123,7 @@ DUEL VÀ MÁU
   Tắt để tập miễn sát thương, bot vẫn có máu và hồi phục. Phát trúng của bot sẽ báo Bạn quá chậm.
 • Hai bên bắt đầu với 100 HP, 3 ống. Đi 2,10 m/s hoặc chạy tối đa 5,05 m/s.
   Súng cùng loại dùng chung thông số băng, tốc độ bắn và thời gian nạp. Mỗi bot chọn súng độc lập.
-• Trúng đầu hạ ngay. Mỗi phát trúng thân của P9, V12, ARC, L40 và S7 lần lượt gây 32, 22, 34, 48 và 72 HP.
+• Với năm súng cũ, trúng đầu hạ ngay. Mỗi phát trúng thân của P9, V12, ARC, L40 và S7 lần lượt gây 32, 22, 34, 48 và 72 HP.
   Tay nhận khoảng 57% sát thương thân, chân khoảng 68%. Mục Chỉ tính đầu dành cho các bài ngoài Duel.
 • Trúng tay có 22% khả năng rơi súng, hoặc rơi khi sát thương trên một tay lần đầu đạt 32 HP.
   Sau 1,13 giây, người bị thương tự rút P9 bằng tay trái và bị khóa đổi súng. Băng bó xong tự cầm lại súng cũ bên phải. Chấn thương chân làm chậm và có thể gây khập khiễng.
@@ -125,7 +145,7 @@ KHO NHẠC
 • Có nút lặp, chuyển bài, tua, chọn Stereo hoặc Loa 3D. Trong sân, âm thanh loa có hướng và đổi theo khoảng cách.
   F7 phát hoặc tạm dừng, F8 chuyển bài khi ở trong sân. Phím đã gán trong Điều khiển được ưu tiên.
 • Kéo riêng thanh Hiệu ứng và Nhạc. Game tự giảm nhạc khi có tiếng súng, nạp đạn hoặc tín hiệu trúng.
-  Phát nhạc khi muốn. Chỉ thao tác thêm URL cần mạng.
+  Tệp đã ghép phát ngoại tuyến. Chỉ nhập tệp qua URL HTTPS trực tiếp mới cần mạng.
 
 ĐỒ HỌA VÀ ỐNG NGẮM
 • Chọn Cài đặt → Hiển thị → Đồ họa → Ultra • Chân thực để bật mức cao nhất.
@@ -183,7 +203,7 @@ Chơi → Duel. Chọn Trường bắn để giữ vạch chắn hoặc Đấu s
 Mỗi sân Duel có sẵn có 20 chỗ nấp và 5 cửa mỗi đầu. Bot chọn đường theo A*, ghi nhớ vị trí cuối cùng đã thấy,
 nghiêng trái hoặc phải, chờ ở góc và thay đổi cự ly. AI theo luật chạy ngay trên máy, không cần dịch vụ mạng.
 Năm cấp AI thay đổi chiến thuật, độ lệch và nhịp cập nhật điểm ngắm.
-Bot ms từ 100 đến 2000 quyết định thời gian phản ứng sau khi bot kê súng và có đường ngắm.
+Bot ms gốc từ 100 đến 2000 kết hợp hệ số cấp AI quyết định mốc phản ứng. Lv 3–5 có thể vừa đưa súng lên vừa ngắm khi thấy bạn.
 Bạn có thể đổi hướng để tránh đạn hoặc nấp kín để ngắt ngắm. Bot vẫn quan sát khi bạn quay lưng.
 Mỗi phát được kiểm tra theo đường đạn và vật chắn. Thời gian Bot ms tính tới phát đầu của loạt bắn.
 Thời gian phản xạ tính từ khi nhìn thấy mục tiêu đến phát trúng. Trượt vẫn tính vào số phát để đo độ chính xác.
@@ -194,9 +214,9 @@ Phiên Duel ngoại tuyến từ 0.10 dùng health hoặc invulnerable. Có thê
 LASER VÀ VŨ KHÍ
 Tracking tự trang bị laser. Giữ nút bắn và bám đầu bot hoặc bia cầu. Tia xanh và LOCK báo bám đúng.
 Rời bia sẽ ngắt chuỗi. Thống kê lưu tổng số giây bám và chuỗi liên tục dài nhất.
-Ở Flick, Peek, Duel, dùng phím ` để mở bảng súng, sau đó chọn bằng chuột hoặc số 1–5.
+Ở Flick, Peek, Duel, dùng phím ` để mở bảng súng, sau đó chọn bằng chuột hoặc số 1–6.
 Con lăn chuyển trực tiếp. Esc đóng bảng. Đồng hồ lượt tập vẫn chạy khi bảng mở.
-P9 có 15 viên, V12 có 32, ARC có 30, L40 có 12, S7 có 5. Mỗi súng giữ số đạn riêng trong lượt.
+P9 có 15 viên, V12 có 32, ARC có 30, L40 có 12, S7 có 5 và SG8 có 8. Mỗi súng giữ số đạn riêng trong lượt.
 R nạp băng. Số băng dự phòng không giới hạn. Đổi súng trong lúc nạp sẽ hủy nạp.
 Cài đặt → Điều khiển cho phép gán lại phím chọn súng và nạp đạn. Cài đặt → Vũ khí có Tự nạp đạn.
 Nếu hồ sơ cũ đã dùng R hoặc ` cho thao tác khác, xem phím thay thế trong Điều khiển.
