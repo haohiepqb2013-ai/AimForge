@@ -49,7 +49,11 @@ class Casings:
 	var dirty=false
 	var expires=INF
 
-	func _init(arena):
+	var terrain
+	var anchors={}
+
+	func _init(arena,site=null):
+		terrain=site
 		mesh=MultiMeshInstance3D.new()
 		mesh.name="VoDan"
 		arena.add_child(mesh)
@@ -70,10 +74,16 @@ class Casings:
 		mesh.multimesh=batch
 
 	func cell(p):
-		return Vector2i(floori(p.x/CELL),floori(p.z/CELL))
+		var tile=Vector2i(floori(p.x/CELL),floori(p.z/CELL))
+		if not terrain:return tile
+		var feet=Vector3(p.x,terrain.ground_y(p),p.z)
+		var slope=terrain.slope_at(feet)
+		var layer=-1-terrain.ramps.find(slope) if slope else roundi(feet.y*100.)
+		return Vector3i(tile.x,tile.y,layer)
 
 	func clear():
 		cells.clear()
+		anchors.clear()
 		ready.clear()
 		expires=INF
 		dirty=false
@@ -81,6 +91,7 @@ class Casings:
 
 	func drop(p):
 		var key=cell(p)
+		if terrain:anchors[key]=Vector3(p.x,terrain.ground_y(p),p.z)
 		var item=cells.get(key,Vector2(0,0))
 		item.x=minf(12.,item.x+1.)
 		item.y=now+LIFE
@@ -105,6 +116,7 @@ class Casings:
 			for key in cells.keys():
 				if cells[key].y<=now:
 					cells.erase(key)
+					anchors.erase(key)
 					dirty=true
 				else:expires=minf(expires,cells[key].y)
 		if not dirty:return
@@ -120,9 +132,22 @@ class Casings:
 			for j in int(item.x):
 				var theta=2.39996*j
 				var local=Vector2(.75,.75)+Vector2.from_angle(theta)*(.18+.038*j)
-				var p=Vector2(key)*CELL+local
+				var p=Vector2(key.x,key.y)*CELL+local
+				var y=0.
+				if terrain:
+					var ref=anchors[key]
+					var slope=terrain.slope_at(ref)
+					var h=slope.top(p) if slope else ref.y
+					var candidate=Vector3(p.x,h,p.y)
+					if cell(candidate)!=key:
+						p=Vector2(ref.x,ref.z)+(local-Vector2(.75,.75))*.2
+						h=slope.top(p) if slope else ref.y
+						if cell(Vector3(p.x,h,p.y))!=key:
+							p=Vector2(ref.x,ref.z)
+							h=ref.y
+					y=h
 				var axis=Basis(Vector3.UP,theta)*Basis(Vector3.RIGHT,PI*.5)
-				batch.set_instance_transform(idx,Transform3D(axis,Vector3(p.x,.028,p.y)))
+				batch.set_instance_transform(idx,Transform3D(axis,Vector3(p.x,y+.028,p.y)))
 				batch.set_instance_color(idx,Color("ffb52e") if item.x>=LIMIT else Color("b69254"))
 				idx+=1
 

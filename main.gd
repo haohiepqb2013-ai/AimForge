@@ -20,6 +20,7 @@ func online():
 
 var maps
 var custom
+var terrain
 const Travel=preload("res://stealth.gd")
 const Blade=preload("res://blade.gd")
 var blade=Blade.new()
@@ -278,7 +279,6 @@ func _ready():
 						cfg.set_value("keys",str(i),spare)
 						break
 		get_window().mode=Window.MODE_MAXIMIZED
-	mission=preload("res://mission.gd").new(self)
 	history=cfg.get_value("data","history",[])
 	blocks=cfg.get_value("data","blocks",[])
 	add_child(arena)
@@ -304,6 +304,7 @@ func _ready():
 	add_child(radio)
 	radio.setup(self)
 	maps=preload("res://map_library.gd").new(self)
+	mission=preload("res://mission.gd").new(self)
 	room=preload("res://room.gd").new(self)
 	materials()
 	home()
@@ -1080,7 +1081,8 @@ func make_actor():
 	return [model,joints]
 
 func build():
-	custom=room.layout if online() else (maps.current if mode==4 and not mission.active else null)
+	custom=room.layout if online() else ((mission.layout() if mission.active else maps.current) if mode==4 else null)
+	terrain=custom.terrain if custom else null
 	cam.far=4000.
 	var keyset=[int(opt("Scene")),int(opt("Quality")),int(opt("Color")),opt("Gun")]
 	if mode==3 and prepared_lab==keyset and is_instance_valid(bot) and bot.is_inside_tree():
@@ -1278,7 +1280,7 @@ func start(m):
 		cue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		cue.add_theme_constant_override("outline_size",5)
 		cue.add_theme_color_override("font_outline_color",BG)
-	if mode!=3:casings=Travel.Casings.new(arena)
+	if mode!=3:casings=Travel.Casings.new(arena,terrain)
 	gear.hud()
 	radio.noise_hud()
 	if m==3:lab.hud()
@@ -1547,6 +1549,34 @@ func on_target(direction=null):
 		return false
 	var hit=AABB(Vector3(-0.31,-0.87,-0.17),Vector3(0.62,0.62,0.34)).intersects_ray(bot.to_local(origin),bot.global_basis.inverse()*dir)
 	return hit!=null and not hidden_by_box(bot.to_global(hit))
+func ground_y(pos):
+	return terrain.ground_y(pos) if terrain else 0.
+
+# base_pos is the support under the player. Keep world height when leaving a ledge.
+func terrain_step(goal,dt,low):
+	var feet=base_pos+Vector3.UP*jump_y
+	var grounded=jump_y<=0. and vy<=0.
+	var height=terrain.HEIGHT-crouch
+	feet=terrain.move_feet(feet,goal,height,grounded)
+	var floor_y=ground_y(feet)
+	var gap=terrain.ceiling(feet)-feet.y
+	crouch=maxf(crouch,terrain.HEIGHT-gap)
+	var falling=not grounded or feet.y>floor_y+.001
+	if falling:
+		vy-=19.*dt
+		var next=feet.y+vy*dt
+		var limit=feet.y+gap-terrain.HEIGHT+crouch
+		if next>limit:
+			vy=0.
+			next=limit
+		feet.y=maxf(floor_y,next)
+		if feet.y<=floor_y+.0001:
+			feet.y=floor_y
+			vy=0.
+			if travel.landed(low):radio.foley(cam,"land",.94)
+	base_pos=Vector3(feet.x,floor_y,feet.z)
+	jump_y=maxf(0.,feet.y-base_pos.y)
+
 func move_player(dt,axes,ctrl,low,mouse_side):
 	if motion.locked_center():
 		motion.anchor()
@@ -1562,18 +1592,20 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 		radio.foley(cam,"skid",.92)
 	var sliding=travel.remaining>0
 	crouch=move_toward(crouch,maxf(.86*fold,.78 if sliding else (.62 if low else 0.)),dt*7)
-	var airborne=jump_y>0 or vy>0
-	vy-=19*dt
-	jump_y=max(0.0,jump_y+vy*dt)
-	if jump_y<=0:
-		if airborne and travel.landed(low):
-			radio.foley(cam,"land",.94)
-		vy=0
+	if not terrain:
+		var airborne=jump_y>0 or vy>0
+		vy-=19*dt
+		jump_y=max(0.0,jump_y+vy*dt)
+		if jump_y<=0:
+			if airborne and travel.landed(low):
+				radio.foley(cam,"land",.94)
+			vy=0
+	var goal=base_pos
 	if (sliding or not ctrl) and (free_zone() or opt("WASD") or mode==4):
 		var fast=held(14) and not low and not sliding
 		var max_speed=course.fight.walk_speed(course.fight.player,fast) if combat() else (Travel.RUN if fast else Travel.WALK)
 		move_speed=course.fight.accelerate(move_speed,max_speed,dt) if combat() and axes.length_squared()>0 else (0. if combat() else max_speed)
-		var goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(.5 if low else 1.)*move_speed
+		goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(.5 if low else 1.)*move_speed
 		if sliding:goal=base_pos+travel.velocity()*dt
 		if custom:
 			var limited=custom.bounds.grow(-.46)
@@ -1582,14 +1614,19 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 		else:
 			goal.x=clamp(goal.x,-19.4,19.4)
 			goal.z=clamp(goal.z,(-36.4 if mode==4 else -42.7) if free_zone() else .62,5.7 if mode==4 else 9.6)
-		base_pos=course.slide(base_pos,goal,.40) if mode==4 else goal
+		if not terrain:base_pos=course.slide(base_pos,goal,.40) if mode==4 else goal
+	if terrain:terrain_step(goal,dt,low)
 	var eye=base_pos+Vector3(lean.x*0.7,1.65-crouch+jump_y+lean.y*0.46,0).rotated(Vector3.UP,cam.rotation.y)
-	cam.position=course.slide(base_pos,eye,.21) if mode==4 else eye
+	if terrain:
+		var head=base_pos+Vector3.UP*(1.65-crouch+jump_y)
+		cam.position=terrain.lean(head,eye)
+	else:cam.position=course.slide(base_pos,eye,.21) if mode==4 else eye
 	if casings and casings.crossed(0,before,base_pos,jump_y<=0 and (sliding or (held(14) and not low))):
 		radio.foley(cam,"casing",1.)
 	velocity=(base_pos-before)/maxf(.0001,dt)
+	if terrain:velocity.y=0.
 	cam.rotation.z=-lean.x*.19-.12*travel.remaining/Travel.SLIDE-.16*fold
-	if mode==4:aim_motion(base_pos.distance_to(before))
+	if mode==4:aim_motion(velocity.length()*maxf(.0001,dt))
 func melee():
 	if not squad or online():return
 	if elapsed<0 or unavailable() or cooldown>0 or gear.menu or blade.time>0:return

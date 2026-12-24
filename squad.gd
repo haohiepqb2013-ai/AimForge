@@ -84,6 +84,7 @@ func noise(kind,origin,source=null):
 
 var soft_nav
 func build_soft_nav(c):
+	if g.terrain:return # The shared layered graph already contains the ramps.
 	# One shared grid per squad. Never mutate the map's navigation or the Online grid.
 	var theme=g.custom.theme if g.custom else g.current_map
 	var zones=g.custom.surfaces if g.custom else []
@@ -119,8 +120,29 @@ func begin():
 	while units.size()<quota:add_unit()
 	focus(units[0])
 
+# One long-range shooter may secure the highest reachable platform on entry.
+# This decision only uses the authored geometry and the team's equipment.
+func secure_deck(c):
+	if not g.terrain or c.memory>0 or not g.mission.active:return false
+	for ally in units:
+		if ally.fight.active_id in [3,4]:
+			if ally!=c:return false
+			break
+	if c.fight.active_id not in [3,4]:return false
+	var post=Vector3.ZERO
+	for deck in g.custom.doc.get("platforms",[]):
+		if deck.y<=maxf(1.,post.y):continue
+		var point=Vector3(deck.x,deck.y,deck.z)
+		var id=g.terrain.nearest(point)
+		if id>=0 and absf(g.terrain.graph.get_point_position(id).y-deck.y)<.05:post=point
+	if post.y==0.:return false
+	c.plan(c.pos2(post),post.y)
+	if c.route.is_empty():return false
+	c.set_phase(c.Phase.CLOSE)
+	return true
+
 func gate(c):
-	if g.mission.active:return g.mission.gate(c.slot)
+	if g.mission.active:return enemy_gates[g.mission.gate(c.slot)]
 	var free=enemy_gates.duplicate()
 	for other in units:
 		if other!=c:free.erase(other.door)

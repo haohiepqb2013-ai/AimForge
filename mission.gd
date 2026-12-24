@@ -16,6 +16,13 @@ var options={}
 var loud=0
 var last_result={}
 var layouts=[]
+var maps={}
+
+func layout():
+	return maps.get(stages[selected].map) if active else null
+
+func map_name(stage):
+	return maps[stage.map].doc.name if stage.map is String else g.MAPS[int(stage.map)]
 
 func _init(game):
 	g=game
@@ -37,7 +44,12 @@ func valid(stage):
 	for key in ["id","name","description"]:
 		if not stage.get(key) is String or stage[key].strip_edges().is_empty():return false
 	if not stage.id.is_valid_identifier():return false
-	if not integer(stage.get("map"),0,g.MAPS.size()-1):return false
+	if stage.get("map") is String:
+		if not maps.has(stage.map):
+			var data=g.maps.mission_map(stage.map)
+			if not data:return false
+			maps[stage.map]=data
+	elif not integer(stage.get("map"),0,g.MAPS.size()-1):return false
 	if not integer(stage.get("par_time"),1,86400):return false
 	var objective=stage.get("objective")
 	if not objective is Dictionary or objective.get("type")!="eliminate_all":return false
@@ -50,6 +62,7 @@ func valid(stage):
 		var gate=team.opposing_gates[i]
 		if not integer(gate,0,4) or used.has(int(gate)):return false
 		if not team.weapons[i] is String or not GUNS.has(team.weapons[i]):return false
+		if stage.map is String and int(gate)>=maps[stage.map].opposing_gates().size():return false
 		used[int(gate)]=true
 	return true
 
@@ -66,7 +79,8 @@ func leave():
 func launch():
 	if active or g.online() or stages.is_empty():return
 	var stage=stages[selected]
-	options={"Scene":int(stage.map),"Zone":1,"Bots":int(stage.enemies.count),
+	var scene=maps[stage.map].theme if stage.map is String else int(stage.map)
+	options={"Scene":scene,"Zone":1,"Bots":int(stage.enemies.count),
 		"Bot level":level-1,"Damage":true,"Waves":false,"Adaptive":false,"Polite":true}
 	loud=0
 	active=true
@@ -149,7 +163,7 @@ func screen():
 		g.panel(46,y,5,121,g.accent if i==selected else Color("334654"))
 		g.label("%02d"%(i+1),67,y+15,20,g.accent if i==selected else g.DIM)
 		g.label(s.name,119,y+13,22)
-		g.label("%s    /    %d địch"%[g.MAPS[int(s.map)],s.enemies.count],119,y+50,16,g.DIM)
+		g.label("%s    /    %d địch"%[map_name(s),s.enemies.count],119,y+50,16,g.DIM)
 		g.label(record(s),119,y+81,15,g.accent if best(s)>0 else g.DIM)
 	if first>0:g.btn("Trang trước",46,624,140,choose.bind(first-PAGE_SIZE))
 	if first+PAGE_SIZE<stages.size():g.btn("Trang sau",200,624,140,choose.bind(first+PAGE_SIZE))
@@ -161,7 +175,7 @@ func briefing(stage):
 	g.panel(530,192,704,391,STEEL)
 	g.label("MỤC TIÊU    /    ẢI %02d"%(selected+1),554,210,14,g.accent)
 	g.label(stage.name,553,238,26)
-	g.label(g.MAPS[int(stage.map)].to_upper(),554,287,15,g.DIM)
+	g.label(map_name(stage).to_upper(),554,287,15,g.DIM)
 	var plan=Control.new()
 	plan.position=Vector2(555,318)
 	plan.size=Vector2(212,230)
@@ -192,6 +206,9 @@ func draw_layout(canvas,stage):
 	for i in range(1,5):
 		canvas.draw_line(Vector2(i*42,0),Vector2(i*42,230),STEEL)
 		canvas.draw_line(Vector2(0,i*46),Vector2(212,i*46),STEEL)
+	if stage.map is String:
+		draw_site(canvas,stage,maps[stage.map])
+		return
 	var origin=Vector2(106,202)
 	for box in layouts[int(stage.map)]:
 		var size=Vector2(box[2],box[4])*4.8
@@ -201,12 +218,31 @@ func draw_layout(canvas,stage):
 		canvas.draw_circle(origin+Vector2((gate_id-2)*7.5,-38)*4.8,4.,AMBER)
 	canvas.draw_colored_polygon(PackedVector2Array([Vector2(106,205),Vector2(100,217),Vector2(112,217)]),g.accent)
 
+func draw_site(canvas,stage,site):
+	var scale=minf(200./site.bounds.size.x,208./site.bounds.size.y)
+	var offset=canvas.size*.5-site.bounds.get_center()*scale
+	for box in site.solids:
+		if box.position.y>5.:continue
+		var size=Vector2(box.size.x,box.size.z)*scale
+		var pos=offset+Vector2(box.position.x,box.position.z)*scale
+		canvas.draw_rect(Rect2(pos,size),Color("345266") if box.position.y>1. and box.size.y<.6 else Color("8399ad"))
+	for r in site.terrain.ramps:
+		var mid=offset+r.area.get_center()*scale
+		canvas.draw_rect(Rect2(offset+r.area.position*scale,r.area.size*scale),Color("347772"))
+		var side=r.axis.orthogonal()*4.
+		canvas.draw_polyline(PackedVector2Array([mid+side,mid+r.axis*6.,mid-side]),g.accent,2.)
+	var gates=site.opposing_gates()
+	for id in stage.enemies.opposing_gates:
+		canvas.draw_circle(offset+site.gates[gates[int(id)]].point*scale,4.,AMBER)
+	var p=offset+Vector2(site.spawn.x,site.spawn.z)*scale
+	canvas.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-6),p+Vector2(-6,6),p+Vector2(6,6)]),g.accent)
+
 func result_screen():
 	var s=stages[selected]
 	var r=last_result
 	g.shell(6,"")
 	var ink=g.accent if r.won else AMBER
-	g.label("VƯỢT ẢI    /    %02d    /    %s    /    Lv %d"%[selected+1,g.MAPS[int(s.map)],level],138,124,16,ink)
+	g.label("VƯỢT ẢI    /    %02d    /    %s    /    Lv %d"%[selected+1,map_name(s),level],138,124,16,ink)
 	g.label("Qua ải" if r.won else "Thất bại",136,161,46,ink)
 	g.label(s.name,139,237,25)
 	g.panel(138,301,1004,122,STEEL)

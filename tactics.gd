@@ -64,6 +64,7 @@ func hear(c,kind,source):
 		var approx=c.pos2(source)+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(.55*radius,radius)
 		c.field.sound(c,kind,approx)
 		c.known=c.eye(approx)
+		if c.g.terrain:c.known.y=source.y
 		c.memory=3.2 if kind=="shot" else 2.1
 		c.tracking=false
 		c.search_age=0.

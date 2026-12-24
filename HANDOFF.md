@@ -1,3 +1,31 @@
+# AimForge · Địa hình nhiều cao độ (`aimforge-terrain`)
+
+Nền `aimforge-missions` tại `9056088`. Tầng 2 bổ sung địa hình cho Duel ngoại tuyến và Vượt ải. Trong danh sách **Tầng 1**, chọn **Trang sau → 04 Phong tỏa nhà xe**. Map Nhà xe 07 có hai dốc, tầng lửng 3,6 m, gầm cao 3,24 m và bục 0,58 m. Đội hình ARC, SG8, S7, SG8. Chọn Lv 1–5, chuẩn 135 giây, kỷ lục theo id `garage` và Lv. LAN giữ bản đồ phẳng vì mô phỏng mạng hiện chưa đồng bộ cao độ.
+
+## JSON map
+
+Map `version: 1` giữ đường đọc cũ. Với `version: 2`, giữ các trường bắt buộc cũ và thêm tối đa 128 phần tử cho mỗi mảng tùy chọn dưới đây. Ví dụ rút gọn từ [examples/garage.json](examples/garage.json), cần ghép vào một map đầy đủ.
+
+```json
+{
+  "version": 2,
+  "platforms": [{"x":0,"z":0,"w":16,"d":8,"y":3.6,"h":0.36}],
+  "ramps": [{"x":-5,"z":8.5,"w":3.6,"d":9,"y_low":0,"y_high":3.6,"dir":"-z"}],
+  "props": [{"kind":"pillar","x":7.35,"z":3.35,"w":0.75,"d":0.75,"y":3.24,"h":3.24}]
+}
+```
+
+- Đơn vị mét. `x,z` là tâm, `w,d` theo X,Z. Khối hộp chiếm đoạn từ `y-h` tới `y`. Màu `color` tùy chọn dạng `#RRGGBB`. `props.kind` nhận `pillar`, `roof`, `wall`, `crate`.
+- `dir` chỉ hướng đi lên (+x, -x, +z, -z). Dốc đặc tới mặt đất, rộng ít nhất 1,2 m, độ dốc tối đa 75%. Nối hai mép ở đúng cao độ, chừa khoảng đứng 1,86 m. Đặt cổng, điểm xuất phát và điểm nấp trên nền 0. Lưới 0,5 m giới hạn 50.000 ô XZ và 70.000 đỉnh, có kiểm tra chi phí theo số khối.
+- Thêm map ải bằng tên cố định trong `map_library.gd → MISSION_MAPS`, dùng tên này làm `map` trong `missions.json`. Chỉ số cổng tính theo thứ tự `opposing_gates()`. Đóng gói cả `examples/garage.json` khi xuất bản.
+
+## Điểm móc và kiểm thử
+
+- `map_data.gd`, `map_library.gd`, `terrain.gd` kiểm tra dữ liệu, dựng hình, tính `ground_y/ceiling/move_feet`, tia với mặt dốc và lưới `AStar3D`. `mission.gd` nạp map và vẽ sơ đồ. `room.gd` chặn map v2 trong LAN.
+- `main.gd` dùng `terrain_step` cho nhảy, trượt, rơi và tiếp đất. `combat.gd` cập nhật chân và vỏ đạn. `stealth.gd` tách bẫy theo tầng. `duel.gd` dùng `blocked/impact/plan/follow/animate` cho tia 3D, đường đi và dáng ngắm. `squad.gd` phân cổng và bố trí xạ thủ. `tactics.gd` giữ cao độ tiếng động, vẫn làm lệch tọa độ ngang.
+- Chạy `godot --headless --path . --script res://terrain_test.gd -- --test` trong bản sao. Bỏ `--headless` để kiểm tra cả vị trí MultiMesh khi có đồ họa. Kiểm tra stderr và chạy lại `mission_test.gd` cùng các lệnh ở phần Coach.
+- Thử tay ở ải 04. Từ cổng, chạy lên dốc trái, trượt xuống và thử nhảy lên bục phải. Rơi đứng rồi rơi khi giữ ngồi, so sánh bộ đếm Ồn. Bắn xuyên gầm, bắn vào sàn và mép dốc, quan sát xạ thủ từ dốc đối diện. Thoát rồi thử Duel với `examples/harbor.json`, Aim Lab và Coach.
+
 # AimForge · Vượt ải — Tầng 1 (`aimforge-missions`)
 
 Nền Coach `a600795` (PR #14). Chơi → Vượt ải → chọn ải và Lv 1–5 → Bắt đầu. Một mạng, không hồi sinh, không tăng viện. Đồng hồ chạy sau khi ra cổng. Quá giờ chuẩn vẫn được qua ải. Esc về chọn ải. Không tính vào thống kê Duel, Coach hay Aim Lab.

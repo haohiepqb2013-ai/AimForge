@@ -152,6 +152,9 @@ func select_map(i):
 	if i>=g.MAPS.size():
 		raw=FileAccess.get_file_as_string("res://examples/harbor.json") if i==g.MAPS.size() else g.maps.read_entry(i-g.MAPS.size()-1)
 		data=g.maps.parse(raw)
+		if data and data.terrain:
+			lobby("Map địa hình hiện dùng trong Duel ngoại tuyến và Vượt ải.")
+			return
 		if not data:
 			lobby("Map không hợp lệ. Hãy kiểm tra lại trong Kho map.")
 			return
@@ -338,7 +341,7 @@ func receive(peer,p):
 			source=p[3]
 			duration=p[4]
 			layout=null if source=="" else g.maps.parse(source)
-			if (source!="" and not layout) or scene<0 or scene>=g.MAPS.size():
+			if (source!="" and (not layout or layout.terrain)) or scene<0 or scene>=g.MAPS.size():
 				open("Không đọc được map của chủ phòng.")
 			else:begin()
 		"end":finish(p[1])
