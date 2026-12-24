@@ -1177,6 +1177,9 @@ var late=0
 var message=""
 var info
 func start(m):
+	if m==4 and not online() and maps.current and maps.current.opposing_gates().is_empty():
+		show_hint("Duel cần cửa ở biên đối diện, cách ít nhất 6–12 m về phía trước. Kiểm tra player và gates.")
+		return
 	reset_motion()
 	commit_numbers()
 	mode=m
@@ -2663,13 +2666,13 @@ func verify_ten():
 		assert(custom.bounds.has_point(unit.anchor()))
 	var rotated=data.doc.duplicate(true)
 	rotated.gates=[[26.,-27.,-90.]]
-	rotated.player=[-9.,4.,90.]
+	rotated.player=[-9.,4.,-90.]
 	rotated.speaker=[-15.,4.,-12.]
 	maps.current=maps.parse(JSON.stringify(rotated))
 	assert(maps.current!=null)
 	start(4)
 	elapsed=1.
-	assert(squad.units.size()==1 and squad.cap==1 and is_equal_approx(cam.rotation.y,PI*.5))
+	assert(squad.units.size()==1 and squad.cap==1 and is_equal_approx(cam.rotation.y,-PI*.5))
 	assert(course.actor.position.x>26.)
 	for i in 90:_process(.025)
 	assert(course.actor.position.x<26.)

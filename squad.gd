@@ -5,6 +5,7 @@ var g
 var units=[]
 var director=preload("res://tactics.gd").new()
 var cap=MAX_UNITS
+var enemy_gates=range(MAX_UNITS)
 var quota=0
 var progress=0
 var growing=false
@@ -15,7 +16,8 @@ var linger=0.
 
 func _init(game):
 	g=game
-	if g.custom:cap=mini(MAX_UNITS,g.custom.gates.size())
+	if g.custom:enemy_gates=g.custom.opposing_gates()
+	cap=mini(MAX_UNITS,enemy_gates.size())
 	quota=clampi(int(g.opt("Bots")),1,cap)
 	growing=bool(g.opt("Waves"))
 	g.panel(19,128,306,33,Color(.025,.05,.09,.84)).z_index=2
@@ -41,7 +43,7 @@ func coordinate():
 func noise(kind,origin):
 	if not g.playing or g.elapsed<0:return
 	for c in units:
-		if director.hear(c,kind,origin) and kind=="shot":c.evade()
+		if director.hear(c,kind,origin) and kind=="shot" and c.can_see():c.evade()
 
 var soft_nav
 func build_soft_nav(c):
@@ -80,8 +82,8 @@ func begin():
 	while units.size()<quota:add_unit()
 	focus(units[0])
 
-func gate(c,bank):
-	var free=range(c.doors.size()) if g.custom else [bank,bank+1,bank+2,bank+3,bank+4]
+func gate(c):
+	var free=enemy_gates.duplicate()
 	for other in units:
 		if other!=c:free.erase(other.door)
 	if free.size()>1:free.erase(c.previous_gate)
@@ -147,6 +149,26 @@ func trigger():
 	selected=c
 	linger=.55
 	noise("shot",g.cam.position)
+	check_pass(g.cam.position,g.fire_dir,c.shot_stop,c.hit_surface)
+
+# Local fly-by, bounded by the first victim and by cover. Expose only a bearing.
+func check_pass(origin,dir,stop,hit_surface=false):
+	for unit in units:
+		if unit.phase in [unit.Phase.DOWN,unit.Phase.OPEN]:continue
+		var chest=unit.actor.position-Vector3.UP*.3
+		var t=(chest-origin).dot(dir)
+		if t<=0:continue
+		if hit_surface:
+			# Sample just before impact. Never propagate a cue through the struck wall.
+			var impact=origin+dir*(stop-.015)
+			if impact.distance_squared_to(unit.actor.position-Vector3.UP*.7)<1.96 and not unit.blocked(impact,chest):
+				unit.field.threat(unit,impact-chest)
+				continue
+		if t>=stop:continue
+		var closest=origin+dir*t
+		if closest.distance_squared_to(chest)>1.21:continue
+		if unit.blocked(origin,closest) or unit.blocked(closest,chest):continue
+		unit.field.threat(unit,-dir)
 
 func tick(dt):
 	var lead=units[0].fight

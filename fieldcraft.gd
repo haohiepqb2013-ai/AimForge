@@ -26,6 +26,88 @@ var check_gap=0.
 var gap=false
 var aim_leg=false
 
+var lead=Vector2.ZERO
+var heard_step=Vector2.ZERO
+var step_age=10.
+var turn_time=0.
+var bearing=0.
+var escape_cd=0.
+var escaping=false
+var incoming=false
+
+func seen(c,dt):
+	var delta=c.pos2(c.sight_point-c.known)
+	if c.tracking and dt>0:
+		lead=lead.lerp((delta/dt).limit_length(5.),minf(dt*12.,1.))
+	else:lead=Vector2.ZERO
+	step_age=10.
+	turn_time=0.
+
+func sound(c,kind,point):
+	var delta=point-c.anchor()
+	bearing=atan2(delta.x,delta.y)
+	turn_time=.36
+	lead=Vector2.ZERO
+	if kind in ["sprint","step","sneak"]:
+		if step_age>.05 and step_age<.85:
+			lead=((point-heard_step)/step_age).limit_length(3.)
+		heard_step=point
+		step_age=0.
+
+func predicted(c):
+	var base=c.pos2(c.known)
+	if c.skill<2 or c.tracking or c.memory<=0 or lead.is_zero_approx():return base
+	var goal=base+lead*minf(.55,.14+.1*c.skill)
+	if not c.valid(Vector2i((goal*2.).round())) or c.blocked(c.known,c.eye(goal)):return base
+	return goal
+
+func look(c,yaw,running):
+	if c.tracking or c.phase in [c.Phase.DOWN,c.Phase.OPEN]:return yaw
+	if turn_time>0:return bearing
+	if escaping:return bearing+.55*sin(c.age*7.)
+	if running:return yaw
+	if c.phase in [c.Phase.HOLD_SILENT,c.Phase.HIDE,c.Phase.AIM,c.Phase.RETURN]:
+		# Check the exposed side, the close angle, then the far lane before peeking.
+		if c.skill>=2 and c.corner and c.phase==c.Phase.HIDE:
+			var edge=atan2(c.lean_out.x,c.lean_out.y)
+			var stage=c.age/maxf(.01,c.limit)
+			if stage<.34:return edge
+			if stage<.68:return lerp_angle(edge,yaw,.55)
+			return yaw
+		return yaw+sin(c.age*6.4)*1.99*(1. if c.slot%2==0 else -1.)
+	return yaw
+
+func threat(c,direction=Vector3.ZERO):
+	if c.phase in [c.Phase.DOWN,c.Phase.OPEN] or c.can_see():return
+	if direction!=Vector3.ZERO:
+		bearing=atan2(direction.x,direction.z)
+		turn_time=.52
+	elif turn_time<=0:
+		var delta=c.pos2(c.known)-c.anchor()
+		bearing=atan2(delta.x,delta.y)
+	if c.skill>=2 and escape_cd<=0:incoming=true
+
+func escape(c):
+	incoming=false
+	escape_cd=1.65
+	pending=""
+	urgent=0.
+	finish=0.
+	c.fight.retreat(c,c.eye(c.anchor()+Vector2(sin(bearing),cos(bearing))*9.))
+	if c.route.is_empty():return
+	escaping=true
+	if c.fight.enemy.limp() or c.fight.enemy.busy() or c.visual_jump>0 or c.glide.remaining>0:return
+	var toward=(c.route[mini(2,c.route.size()-1)]-c.anchor()).normalized()
+	if c.momentum>3.5 and c.glide.delay<=0 and toward.dot(c.last_step)>.45:
+		c.glide.low_before=false
+		if c.glide.step(0.,true,Vector3(toward.x,0,toward.y)*c.momentum,true,true):
+			c.g.radio.foley(c.actor,"skid",.92)
+			return
+	if jump_cd<=0:
+		jump_speed=5.6
+		jump_cd=2.
+		c.glide.quiet_jump=true
+
 func hear(kind,distance):
 	var rank=1
 	if kind in ["out","seat","rack"]:rank=5
@@ -65,6 +147,11 @@ func push(c):
 	next_plan=.38
 
 func handle(c,dt):
+	step_age+=dt
+	turn_time=maxf(0.,turn_time-dt)
+	escape_cd=maxf(0.,escape_cd-dt)
+	if not c.fight.recovering:escaping=false
+	if incoming:escape(c)
 	attention=maxf(0.,attention-dt)
 	next_plan=maxf(0.,next_plan-dt)
 	urgent=maxf(0.,urgent-dt)
@@ -127,7 +214,7 @@ func handle(c,dt):
 
 func resume(c):
 	if c.corner:
-		c.set_phase(c.Phase.HIDE,.05)
+		c.set_phase(c.Phase.HIDE,.44)
 	else:c.close_in()
 
 # Both legs of the feint are physical movement on walkable cells. Never inject audio.

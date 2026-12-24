@@ -47,6 +47,7 @@ func hear(c,kind,source):
 		# Do not advance the sight timer or acquire a shot from a noise.
 		var radius=.85+distance*.075
 		var approx=c.pos2(source)+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(.55*radius,radius)
+		c.field.sound(c,kind,approx)
 		c.known=c.eye(approx)
 		c.memory=3.2 if kind=="shot" else 2.1
 		c.tracking=false

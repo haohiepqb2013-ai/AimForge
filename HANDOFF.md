@@ -1,3 +1,35 @@
+# AimForge · Sửa Duel 360° sau AI 5 cấp · 24/12/2026
+
+Nhánh `aimforge-duel-spawn-awareness` nối tiếp `aimforge-ai-five-levels` tại `b7342ca`. Patch này dành cho bản đã cài AI 5 cấp. Thoát game, giải nén đè vào thư mục có AimForge.exe. Không đổi phím, hồ sơ hay giao thức Online.
+
+## Cửa vào và hồi sinh
+
+- `duel.gd` → `enter()` bỏ đổi cụm theo wave và slot. `squad.gd` → `_init()`, `gate()` chỉ chọn trong cụm đối diện, loại cửa đã có chủ và tránh lặp cửa nếu còn lựa chọn. Sân mặc định giữ điểm đứng của người chơi ở Z=2 nhìn về −Z. Bot chỉ mở cửa ở Z=−38, kể cả khi tăng quân. Bot có thể đi vòng sau khi vào sân.
+- `map_data.gd` → `opposing_gates()` dùng spawn và yaw ban đầu. Chọn một biên hướng vào nửa sân của người chơi, ưu tiên hướng đối diện nhất (tích vô hướng ≥ 0,7 với hướng nhìn ra biên). Điểm vào sâu 1,5 m phải ở trước người chơi ít nhất 30% chiều sâu sân, ngưỡng kẹp trong 6–12 m. Không theo dõi camera hiện tại để đổi cửa.
+- `main.gd` → `start()`, `map_library.gd` → `play()` báo lỗi trước khi mở Duel nếu không có cửa hợp lệ. Số bot tối đa bằng số cửa dùng được, không quá 5. `examples/harbor.json` và `MAP_PROMPT.md` dời hai cửa bên sang cuối sân. Bản Cảng Lam lưu riêng trước đây còn 3 cửa hợp lệ. Chọn mẫu mới để chơi 5 bot.
+
+## Ngã khi trượt
+
+- `combat.gd` → `strike()` đưa bot hết máu vào DOWN và gọi ngay `duel.gd` → `begin_fall()`. Hủy quán tính, trượt, nhảy, né, tư thế thấp và đường đi. Ẩn vũ khí, lưu tư thế đầu, không áp dụng cho bot thắng khi người chơi chết.
+- `animate()` tách nhánh `pose_fall()` khỏi tư thế sống. `footwork()` giữ mắt cá trên sàn. `mesh_bottom()` tính đáy hộp bao thế giới của từng mesh đang hiện, chỉnh gốc để đáy cách Y=0 khoảng 4 mm và cố định sau 0,42 s. Rig dùng hitbox toán học, không có rigid body tự rơi. `combat.gd` → `ray()` đã bỏ qua DOWN. `enter()` hiện lại súng khi hồi sinh.
+
+## Quan sát và sinh tồn
+
+- `duel.gd` → `animate()`, `take_cover()` và `fieldcraft.gd` → `look()`, `resume()` xoay hướng nhìn thật khi dừng nghe hoặc giữ góc. Lv 3–5 kiểm tra mép ló, góc gần rồi hướng xa trong HIDE trước SWING. `observe()` kiểm tra lại tầm nhìn ở nhịp kế tiếp. `tactics.gd` → `hear()` vẫn dùng bán kính, vật liệu, giảm âm qua tường và ưu tiên tín hiệu. `sound()` chỉ nhận điểm ước lượng.
+- `duel.gd` → `trigger()`, `impact()` lấy điểm dừng cả khi tắt tia lửa. `squad.gd` → `trigger()`, `check_pass()` kiểm tra đạn sượt trong 1,1 m hoặc va chạm bề mặt trong 1,4 m, giới hạn bởi vật chắn và mục tiêu đầu tiên. Chỉ truyền hướng cục bộ. Không cấp tọa độ người bắn hay quyền bắn xuyên tường.
+- `combat.gd` → `strike()`, `retreat()` và `fieldcraft.gd` → `threat()`, `handle()`, `escape()` cho Lv 3–5 đổi đường ở nhịp kế tiếp nếu chưa thấy địch. Ưu tiên chỗ che gần, né ngang nếu thiếu chỗ nấp. Trượt khi đủ đà cùng hướng, nhảy ngồi nếu có thể, tôn trọng thương tật và hồi chiêu. Trong lúc rút bot quét quanh hướng nguy hiểm.
+- `fieldcraft.gd` → `seen()`, `sound()`, `predicted()` dùng các lần nhìn liên tiếp hoặc hai tiếng bước gần nhau. `duel.gd` → `flank()`, `approach()`, `close_in()` dùng dự đoán tối đa 2,7 m khi còn trí nhớ và đường dự đoán thông. Giữ phân cánh và phạt trùng chỗ của squad. Không ghi dự đoán vào known, không chia sẻ tọa độ. `can_see()` và `clear_fire()` vẫn kiểm tra hướng nhìn và blocked().
+
+## Kiểm tra nhanh
+
+1. Chọn Duel 360°, 5 bot, hạ nhiều đợt rồi thử Cảng Lam. Cửa sau lưng luôn đóng. Thử JSON chỉ có cửa sau để xem thông báo.
+2. Bật Lv 3–5, đứng yên sau vật chắn và quan sát hướng bot. Thay đạn ở gần, bắn sượt, bắn xuống nền sát chân rồi lặp lại sau tường. Bot có thể nghe súng qua tường trong bán kính cho phép, nhưng không né theo đường đạn đã bị chặn và không khóa bắn khi bị che.
+3. Hạ bot giữa cú trượt. Kiểm tra chân và thân khi ngã, chờ hồi sinh và kiểm tra súng. Chạy ngang rồi khuất góc, đổi hướng trong im lặng để kiểm tra bot chỉ đón đường theo dấu cũ.
+
+Chạy Godot debug từ thư mục game với `godot --headless --path . --script res://awareness_test.gd -- --test`. Chạy tương tự với `ai_test.gd`, `online_test.gd` và bỏ phần `--script res://…` để chạy bộ kiểm thử chính.
+
+---
+
 # AimForge · AI Duel năm cấp · 24/12/2026
 
 Nhánh `aimforge-ai-five-levels` dựa trên `cf956be` của PR #6 (Lab v2, Dao và Trượt). Commit gameplay `21a6317`. Patch chép đè vào thư mục chứa AimForge.exe của bản Stealth & Melee khi đã thoát game. Giữ nguyên hồ sơ, lịch sử, map và kho nhạc. Không thay đổi giao thức Online 12.

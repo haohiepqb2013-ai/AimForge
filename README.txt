@@ -75,6 +75,8 @@ HƯỚNG DẪN NGOẠI TUYẾN TỪ 0.10
   Xem MAP_PROMPT.md và examples/harbor.json. Sao lưu cả profile.cfg, maps và music khi chuyển máy.
 
 DUEL
+• Bot vào từ một cụm cửa đối diện qua mọi đợt. Map JSON cần ít nhất một cửa hợp lệ, mỗi cửa nhận một bot.
+• Lv 3–5 quét góc khi dừng nghe, né đạn sượt và đón đường theo dấu cuối. Cảng Lam mẫu mới có 5 cửa đối diện.
 • Chơi → Cài đặt → Duel. Chọn 1–5 bot. Tắt Tăng dần để duy trì quân số đã chọn.
   Nếu bật, mỗi lần hạ đủ số địch hiện tại sẽ tăng một bot, đếm lại từ đầu, tối đa 5.
 • Giữ Shift khi dùng WASD để chạy. Đổi phím ở Điều khiển. Tiếng bước chân và thay đạn có hướng.
