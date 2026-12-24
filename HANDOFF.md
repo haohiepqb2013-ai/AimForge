@@ -1,3 +1,43 @@
+# AimForge · AI Duel năm cấp · 24/12/2026
+
+Nhánh `aimforge-ai-five-levels` dựa trên `cf956be` của PR #6 (Lab v2, Dao và Trượt). Commit gameplay `21a6317`. Patch chép đè vào thư mục chứa AimForge.exe của bản Stealth & Melee khi đã thoát game. Giữ nguyên hồ sơ, lịch sử, map và kho nhạc. Không thay đổi giao thức Online 12.
+
+## Cài đặt → Duel → AI đối thủ
+
+| Cấp | Bot ms × | Dừng nghe | Cách nhận biết |
+|---|---:|---:|---|
+| Lv 1 · Tân binh | 1,35 | Không | Đi thẳng theo đường đi được đến vùng âm thanh, phản xạ chậm. Không đi ngồi, trượt hoặc rút dao. |
+| Lv 2 · Cân bằng | 1,00 | Không | Tìm vật chắn, ló ra rồi đổi góc. Đi bộ trong phạm vi 8 m tính từ vị trí đã biết. |
+| Lv 3 · Chiến thuật | 0,90 | 0,95 s | Nghe khi mất dấu, đi ngồi gần góc khuất. Có đà thì trượt qua khoảng hở hoặc vào chỗ nấp. Phản ứng nhanh với tiếng tiếp đất và chạy gần. |
+| Lv 4 · Tinh nhuệ | 0,80 | 1,55 s | Ưu tiên đường đất/cỏ, nhảy ngồi qua đoạn hở khi phù hợp, đẩy khi nghe thay đạn, đi kín sau lưng và dùng dao ở gần. |
+| Lv 5 · Ác mộng | 0,72 | 2,15 s | Nghi binh bằng bước chạy thật, phân công ghìm và đi vòng. Nhắm chân lộ, áp sát khi trúng, đi ngồi rút về vật chắn khi bị thương. |
+
+Tối thiểu 80 ms. Ví dụ đặt 500 ms cho ra 675, 500, 450, 400 và 360 ms. HUD và CSV dùng thời gian sau điều chỉnh. Giữ khóa `options/Bot level` theo chỉ số 0–4. Hồ sơ cũ lưu Ác mộng ở 3 được chuyển một lần sang 4 qua cờ `AI tiers`. Mặc định vẫn là Cân bằng.
+
+## Quy tắc quyết định
+
+- `duel.gd` kiểm tra hướng nhìn, đầu hoặc thân lộ và đường bắn. Đã bỏ suy ra vị trí từ camera khi sinh, đi khuất hoặc bắn trượt trong chế độ miễn sát thương. Bot tuần tra nếu không còn manh mối. Đạn và dao dùng vùng trúng thật và kiểm tra vật chắn.
+- `tactics.gd` chỉ nhận sự kiện trong tầm nghe. Ưu tiên ba nhịp nạp, kế đến tiếp đất đứng hoặc chạy trong 10 m, sau đó bắn, trượt, chạy xa và bước nhẹ. Tầm nghe nền cứng khi đi ngồi / đi / chạy là 0,85 / 3 / 32 m. Đất cỏ nhân 0,72 cho bước chân, vật cản nhân 0,55. Tiếng động chỉ cho vùng lệch ngẫu nhiên, không bật khóa bắn. Tiếp đất ngồi không phát sự kiện.
+- `fieldcraft.gd` giữ trạng thái theo mạng sống. HOLD_SILENT dừng di chuyển và dừng tính bước, thoát sớm khi thấy mục tiêu hoặc cần điều tra tiếng động. Không rút ngắn Bot ms vì âm thanh. SOUND_FAKE cần đường trống hai phía, chạy đến khi có tiếng bước, đảo chiều đi ngồi rồi vòng từ phía đối diện. Thời gian chờ giữa hai lần thử là 5,5 s.
+- `squad.gd` chỉ giao vai trò và hướng vòng. Khi có ít nhất hai bot Lv 5 đủ sức, một bot gây ồn và gây áp lực khi có đường bắn, các bot còn lại đi vòng kín. Đổi vai khi bot bị hạ hoặc rút lui. Không chia sẻ tọa độ người chơi. Lv 5 chỉ chọn chân khi bật sát thương, có tầm nhìn và chân lộ từ mắt lẫn nòng súng. Sau phát trúng chân có 2,4 s ưu tiên áp sát. Đi ngồi rút lui vẫn có tiếng rất gần.
+- Lưới A* phụ chỉ dựng một lần cho đội Lv 4–5 nếu sân có nền mềm. Chi phí nền cứng 1,55 và nền mềm 1. Đường vòng quá dài có thể thua lối cứng ngắn hơn. Dùng lưới thường khi cần đẩy gấp hoặc gây ồn. Kiểm tra khoảng hở cách nhau 0,16 s, hạn chế lập lại đường theo từng tiếng bước.
+
+## Kiểm thử Godot 4.8
+
+```powershell
+godot --headless --path . --quit-after 90 --script res://ai_test.gd -- --test
+godot --headless --path . --quit-after 85 -- --test
+godot --headless --path . --quit-after 90 --script res://online_test.gd -- --test
+```
+
+Đã đạt các mốc AI_5_TIERS_SOUND_LOS_KNIFE_OK, AI_REAL_FAKE_AND_REVERSE_OK, AI_ROLE_LEG_PUSH_RETREAT_OK, AI_SOFT_PATH_AND_CROUCH_JUMP_OK, AI_5_BOTS_3000_TICKS_OK, AIMFORGE_TEST_OK và ONLINE_LOOPBACK_OK. Kiểm tra cả lỗi assertion trong log. Bộ ngoại tuyến vẫn có cảnh báo ObjectDB lúc thoát.
+
+Phép đo Linux headless trên biến thể Cảng Lam có vùng cỏ, đồ họa Thấp, 5 bot, 600 bước mỗi cấp. Một lần chạy 3.000 bước đo toàn bộ lời gọi `_process(0.02)` có trung vị 0,831 ms, p95 2,011 ms và tối đa 5,058 ms. Chưa đo FPS Windows hoặc map cỡ tối đa.
+
+Thử tay trong Duel 360° với tai nghe và cùng Bot ms. Đứng khuất, so nhảy đứng với giữ C khi đáp. Nạp đạn gần góc, sau đó thử ngoài tầm nghe. Tại Lv 5 thử riêng 1v1 và 1v5, che chân sau thùng thấp, quan sát đổi vai khi hạ bot gây ồn. Cần chơi thực tế để tinh chỉnh thời gian nghe và mức độ khó.
+
+---
+
 # AimForge · Dao và Trượt trên nền 0.11 Lab v2
 
 Ngày 24/12/2026. Nhánh `aimforge-stealth-melee`, gốc `bda9f78` từ PR #5, commit gameplay `5c47a38`. Bản thử mã nguồn. Các ghi chú 0.11 phía dưới mô tả mốc cũ. Giữ thuật toán, nút và lịch sử Lab v2.
