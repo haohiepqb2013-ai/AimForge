@@ -1,6 +1,7 @@
 extends "res://net_match.gd"
 # Positive IDs are network players. Negative IDs are -(bot slot + 1).
 # The host is the only simulator. Clients own presentation and local aim.
+var helmet
 var home_gate
 var scores={}
 var report={}
@@ -101,12 +102,23 @@ func resolve_combat(dt):
 	g.room.broadcast(frame())
 	g.room.broadcast(bot_frame())
 
+func input(e,code):
+	if code==g.key(g.HELMET_KEY):
+		if e.pressed and not menu and not g.gear.menu and not waiting and received and elapsed>=0 and ended=="" and not watching and me and me.body.hp>0:
+			if not helmet:
+				helmet=preload("res://helmet_cam.gd").new()
+				helmet.setup(g)
+			helmet.cycle(self)
+		return
+	super.input(e,code)
+
 func tick(dt):
 	super.tick(dt)
 	if not g.room.game or not received or not g.squad:return
 	if not g.room.host:
 		for i in poses.size():
 			if poses[i]!=null:replicate(g.squad.units[i],poses[i],dt)
+	if helmet:helmet.tick(self,dt)
 	for pair in traces.values():
 		if pair[1]>0:
 			pair[1]-=dt

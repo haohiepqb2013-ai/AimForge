@@ -1,3 +1,24 @@
+# AimForge · Chạy từ tư thế ngồi và camera đồng đội
+
+Nhánh `aimforge-helmet-cam` tách từ `aimforge-coop` tại `ba1b700` (PR #17). Giao thức 14, UDP 27711. Cập nhật cả Host lẫn Client để dùng cùng luật di chuyển. Không gửi thêm hình ảnh hoặc âm thanh qua mạng.
+
+## Điều khiển và mã nguồn
+
+- **C → Shift** đứng lên mượt, giữ hướng để chạy và phát tiếng **Ồn**. Đứng tại chỗ vẫn Im. Giữ C sẽ ngồi lại khi nhả Shift. Với “Nhấn 1 lần”, Shift xóa trạng thái ngồi, cần bấm C lại. **Đang chạy → C** vẫn trượt theo tốc độ và hồi chiêu cũ. Dưới gầm thấp, nhân vật đi thấp đến khi đủ chỗ đứng. Ctrl mặc định là nghiêng tự do, Shift ưu tiên di chuyển. Có thể đổi phím ngồi sang Ctrl.
+- `main.gd` bổ sung phím số 17 trong BINDS/KEYS, xử lý cấu hình cũ ở `_ready()`, tách `raw_held()`, `held()`, `press_action()` và `move_player()`. `motion.gd` vẫn giữ cơ chế khóa tâm bài Tracking. `stealth.gd::wants_low()` kiểm tra trần theo cao độ chân. `step()` nhận trạng thái phím ngồi gốc để tránh tạo lần bấm C giả khi nhả Shift.
+- `net_match.gd::input()/controls()` dùng cùng quy tắc khóa phím, gửi bit ngồi gốc. `net_pawn.gd::wants_low()/simulate()/command()` để Host quyết định tư thế, trượt, tốc độ, mức ồn và dẫm vỏ đạn. Bản tin `state` giữ nguyên định dạng.
+- `coop.gd::input()/tick()` chỉ bật camera khi người chơi còn sống đã ra khỏi cổng. **T** lần lượt xem đồng đội sống theo ID rồi tắt. Nếu T đã gán, xem **Cam đồng đội** trong cài đặt phím. Khi mất mục tiêu, hiện **MẤT TÍN HIỆU** 1 giây rồi chọn người khác hoặc tắt. Khi mình bị hạ, chuyển thẳng sang Spectate.
+- `helmet_cam.gd::setup()/cycle()/tick()/restore_layers()` dùng chung World3D, mắt và góc xoay từ NetPawn, kiểm tra khoảng lệch gần tường. Khung 320×180, tối đa 20 hình/giây, tắt cập nhật khi đóng. Layer 19 dành cho cơ thể người xem trong PiP, 20 cho mô hình đồng đội đang xem và vũ khí góc thứ nhất trên màn chính. Không có listener phụ. Phím đổi camera chỉ xử lý tại máy người xem.
+
+## Thử nhanh
+
+1. Vào Duel hoặc Vượt ải solo. Thử ngồi yên và đi ngồi, giữ Shift + W, nhả Shift, thử lại cả giữ và bật/tắt C. Kiểm tra camera, bước chạy, HUD và sáu vỏ đạn trong một ô. Bấm C khi đã chạy để trượt. T không mở camera ở Solo, Aim Lab, Huấn luyện viên hay Duel Online.
+2. Chạy hai cửa sổ Godot từ cùng thư mục dự án. Host tạo phòng Online, chọn Vượt ải Co-op → Nhà xe 07 → Lv 1. Client nhập 127.0.0.1, cổng 27711, cùng mã và mật khẩu, bấm Sẵn sàng. Host bấm Bắt đầu.
+3. Sau khi ra cổng, bấm T trên cả hai máy. Một người xoay, ngồi, chạy lên dốc, đổi súng và nhìn lại bạn. Kiểm tra tên, HP, tư thế, địa hình, hình ảnh không vướng mũ và âm thanh vẫn ở người xem. Bấm T lần nữa để tắt. Cho Client bị hạ, Host thấy mất tín hiệu rồi tắt, Client chỉ còn Spectate. Thêm Client thứ hai để thử đổi lần lượt và ngắt kết nối người đang xem.
+4. Dùng bản Godot debug trong thư mục test. `engine\Godot.exe --headless --script res://terrain_test.gd -- --test` kiểm tra cả hai kiểu ngồi và trần giả lập 1,4 m trong `check_cancel()`. `engine\Godot.exe --headless --script res://online_test.gd -- --test` kiểm tra `check_helmet()` và `coop_checks()` trong phòng 2–5 người, kể cả trượt, bẫy vỏ đạn, mất tín hiệu, chết và khán giả. Xem cả log lỗi và các mốc `_OK`.
+
+---
+
 # AimForge · Vượt ải Co-op (`aimforge-coop`)
 
 Nền `aimforge-terrain` tại `80e268d` (PR #16). Phòng ENet UDP 27711, giao thức **14** cho cả Duel và Co-op. Mọi máy cần cùng phiên bản và cùng dữ liệu sân. Co-op hỗ trợ cả bốn ải, kể cả Nhà xe 07. Duel Online vẫn chọn sân phẳng như cũ.
