@@ -111,6 +111,7 @@ var gear
 var lab
 var review
 var training
+var mission
 var locked={}
 var capture=-1
 var active_tab=0
@@ -211,6 +212,7 @@ var dialog
 var notice
 var defaults={"Polite":false,"Enemy quality":4,"Bots":1,"Waves":false,"Damage":true,"Laser scope":1,"Bot level":1,"Auto reload":true,"Atmosphere":true,"Quality":1,"Motion":true,"Flash":true,"Scene":0,"Zone":0,"Drill":0,"Weapon":2,"Scope":1,"Bot ms":200,"Game":0,"DPI":800,"Sensitivity":0.35,"Custom yaw":0.01,"FOV":103,"Seconds":30,"Speed":1.0,"Size":1.0,"Target":1,"Gun":true,"Recoil":false,"Color":0,"Map":0,"Crosshair":7,"FPS":240,"Test":0,"Fullscreen":false,"Volume":0.3,"Head only":false,"Invert Y":false,"WASD":true}
 func opt(k):
+	if mission and mission.active and mission.options.has(k):return mission.options[k]
 	if training and training.over.has(k):return training.over[k]
 	if k=="Scope":return optic(int(opt("Weapon")))
 	if k=="Adaptive":
@@ -276,6 +278,7 @@ func _ready():
 						cfg.set_value("keys",str(i),spare)
 						break
 		get_window().mode=Window.MODE_MAXIMIZED
+	mission=preload("res://mission.gd").new(self)
 	history=cfg.get_value("data","history",[])
 	blocks=cfg.get_value("data","blocks",[])
 	add_child(arena)
@@ -356,6 +359,7 @@ func shell(page,title):
 	reset_motion()
 	if page!=7 and room and room.active():room.close()
 	commit_numbers()
+	if mission:mission.leave()
 	if training:training.end_run()
 	if review:review.active=false
 	playing=false
@@ -474,6 +478,7 @@ func home():
 	tip(btn("♫    Kho nhạc",46,481,167,tab.bind(5),false,37),"Thêm tệp hoặc URL và phát nhạc qua loa trong sân.")
 	if mode==4:
 		tip(btn("Nhận sát thương  "+("BẬT" if opt("Damage") else "TẮT"),228,481,199,choose.bind("Damage",not opt("Damage")),opt("Damage"),37),HELP.Damage)
+	if mission:tip(btn("Vượt ải",278,539,228,mission.screen,false,38),"Chọn nhiệm vụ và cấp AI. Mỗi lượt chỉ có một mạng.")
 	if training and review:tip(btn("Huấn luyện viên",520,539,228,training.screen,false,38),"Lộ trình 10 phút, báo cáo, bài di chuyển và kèo bot.")
 	panel(881,77,399,455,Color("0e1924"))
 	label("DUEL     /     MAP TÙY CHỈNH" if custom else "KHU TẬP     /     0%d"%(opt("Scene")+1),45,121,15,accent)
@@ -1075,7 +1080,7 @@ func make_actor():
 	return [model,joints]
 
 func build():
-	custom=room.layout if online() else (maps.current if mode==4 else null)
+	custom=room.layout if online() else (maps.current if mode==4 and not mission.active else null)
 	cam.far=4000.
 	var keyset=[int(opt("Scene")),int(opt("Quality")),int(opt("Color")),opt("Gun")]
 	if mode==3 and prepared_lab==keyset and is_instance_valid(bot) and bot.is_inside_tree():
@@ -1216,7 +1221,7 @@ var message=""
 var info
 func start(m):
 	if review:review.active=false
-	if m==4 and not online() and maps.current and maps.current.opposing_gates().is_empty():
+	if m==4 and not online() and not mission.active and maps.current and maps.current.opposing_gates().is_empty():
 		show_hint("Duel cần cửa ở biên đối diện, cách ít nhất 6–12 m về phía trước. Kiểm tra player và gates.")
 		return
 	reset_motion()
@@ -1304,7 +1309,7 @@ func start(m):
 	pose_bot(0.0)
 	if m!=3:
 		enter_round()
-	if m==4 and review and squad:review.begin()
+	if m==4 and review and squad and not mission.active:review.begin()
 func draw_cross():
 	if hit_mark>0:
 		for i in 4:
@@ -1677,6 +1682,8 @@ func _input(e):
 	if gear.handle(e,code):return
 	if code==KEY_ESCAPE and e.pressed:
 		if mode==3:lab.pause()
+		elif mission.active:
+			if not mission.check_end():mission.screen()
 		else:home()
 		return
 	if e is InputEventMouseMotion:
@@ -1751,6 +1758,7 @@ func _process(dt):
 		return
 	if not playing or (mode==4 and not squad):
 		return
+	if mission.active and mission.check_end():return
 	if review and review.active:review.fade_card(dt)
 	if casings:casings.tick(dt)
 	if entrance:
@@ -1770,7 +1778,8 @@ func _process(dt):
 	if next_hud<=0.0 and mode!=3:
 		hud.text="%s      %02d s      %d hits      %.1f%%      %d FPS"%[prefix,ceil(clock),hits,accuracy(),Engine.get_frames_per_second()]
 		if mode==1:hud.text="Tracking      %02d s      %.1f s bám      %.1f%%      %d FPS"%[ceil(clock),tracked,accuracy(),Engine.get_frames_per_second()]
-		if training and training.drill!="":hud.text=training.hud_text()
+		if mission.active:hud.text=mission.hud_text()
+		elif training and training.drill!="":hud.text=training.hud_text()
 		next_hud=0.08
 	blade.step(dt)
 	gear.step(dt)
@@ -1787,7 +1796,7 @@ func _process(dt):
 	if mode==3:
 		lab.step(dt)
 		return
-	clock-=dt
+	if not mission.active:clock-=dt
 	age+=dt
 	cooldown-=dt
 	if mode!=3:
@@ -1817,13 +1826,17 @@ func _process(dt):
 	elif mode==4:
 		if review and review.active:review.tick(dt)
 		squad.tick(dt)
+		if mission.active and mission.check_end():return
 	elif mode==2 and bot.visible and not hidden_by_box(bot.position):
 		visible_age+=dt
 	pose_bot(dt)
 	if training:training.tick(dt)
-	if clock<=0:
+	if not mission.active and clock<=0:
 		finish()
 func finish():
+	if mission.active:
+		mission.check_end()
+		return
 	if online() or (mode==4 and not squad):return
 	reset_motion()
 	playing=false

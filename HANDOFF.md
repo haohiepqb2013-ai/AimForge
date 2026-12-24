@@ -1,3 +1,28 @@
+# AimForge · Vượt ải — Tầng 1 (`aimforge-missions`)
+
+Nền Coach `a600795` (PR #14). Chơi → Vượt ải → chọn ải và Lv 1–5 → Bắt đầu. Một mạng, không hồi sinh, không tăng viện. Đồng hồ chạy sau khi ra cổng. Quá giờ chuẩn vẫn được qua ải. Esc về chọn ải. Không tính vào thống kê Duel, Coach hay Aim Lab.
+
+| Ải | Sân | Địch | Chuẩn |
+| --- | --- | --- | --- |
+| Đột kích kho hàng | Bến cảng | 2 ARC | 60 s |
+| Ổ Shotgun | Phố đêm | 3 SG8 | 90 s |
+| Sào huyệt | Hẻm đá đỏ | 2 SG8, ARC, S7 và L40 | 150 s |
+
+## Thêm ải
+
+Sao chép một phần tử trong mảng `missions.json`, đặt `id` mới (ví dụ `depot_2`), `name` và `description` ngắn. Giữ nguyên id cũ để giữ kỷ lục. Danh sách tự phân trang mỗi 3 ải. Không sửa JSON bản đồ.
+
+- `map` là chỉ số trong `main.MAPS` (0 Băng nguyên, 1 Hẻm đá đỏ, 2 Bến cảng, 3 Phố đêm, 4 Nhà kính).
+- `enemies.count` từ 1 đến 5. Mỗi bot nhận cùng vị trí trong hai mảng `weapons` (ARC, L40, S7, SG8) và `opposing_gates` (0–4 từ trái sang phải ở đầu sân đối diện, không trùng). Mỗi mảng phải đủ đúng số bot.
+- `objective.type` hiện hỗ trợ `eliminate_all`. `par_time` là số giây nguyên từ 1 đến 86400. Bỏ qua cấu hình sai hoặc id trùng. Bản xuất cần đóng gói cả `missions.json`.
+- `profile.cfg` → `[missions]` lưu `level` và `best_<id>_lv<level>_ms`. Chỉ ghi thời gian thắng tốt hơn. Ồn tính từng sự kiện lớn của người chơi, kể cả từng phát súng hay nhịp nạp khi tắt SFX, không tính âm của bot.
+
+## Điểm tích hợp và kiểm tra
+
+- `mission.gd` quản lý cấu hình, sơ đồ sân, `launch`, `check_end`, kết quả và kỷ lục. `main.gd` thêm nút, tùy chọn tạm, HUD, đồng hồ, thoát và kết thúc. `squad.gd` dùng `noise/gate/tick` để đếm Ồn, chia cổng và chặn hồi sinh. `duel.gd` dùng `enter/switch_for/tick` để giữ đội hình một mạng và `approach/discharge` cho SG8 áp sát.
+- Chạy trong bản sao bằng `godot --headless --path . --script res://mission_test.gd -- --test`. Kiểm tra 4 dòng MISSIONS_*_OK và cả stderr. Các lệnh hồi quy ở mục Coach phía dưới.
+- Thử đủ 3 sân, đổi Lv 1 và 5, tắt SFX rồi đi nhẹ, chạy, bắn. Thử chết, chơi lại, thắng quá giờ chuẩn, đi tiếp đến ải cuối. Mở lại game để đối chiếu Lv và từng kỷ lục. Thoát bằng Esc, kiểm tra tùy chọn Duel và map tự tạo được giữ lại, chạy một bài Lab và xem Coach.
+
 # AimForge · Huấn luyện viên (nhánh `aimforge-coach`)
 
 Tích hợp `aimforge-coach.patch` trên main `131c1af` (Duel Elite, PR #13). Hai xung đột ở tài liệu và `duel.gd` được ghép lại. Giữ AI Elite và giao thức LAN 13. Không sửa schema map. Từ Chơi → Huấn luyện viên để chọn bài hoặc xem lại báo cáo. Hết giờ Duel ngoại tuyến cũng mở báo cáo.
