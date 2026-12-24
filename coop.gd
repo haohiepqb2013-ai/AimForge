@@ -349,9 +349,9 @@ func stop_distance(c,origin,dir,limit):
 		var hit=box.intersects_segment(origin,origin+dir*limit)
 		if hit!=null:limit=origin.distance_to(hit)
 	if g.terrain:
-		var slope=g.terrain.ramp_hit(origin,origin+dir*limit)
+		var slope=g.terrain.surface_hit(origin,origin+dir*limit)
 		if not slope.is_empty():limit=origin.distance_to(slope[0])
-	if dir.y<0:limit=minf(limit,-origin.y/dir.y)
+	if dir.y<0 and (not g.terrain or not g.terrain.heightfield):limit=minf(limit,-origin.y/dir.y)
 	return limit
 
 func show_blast(p):

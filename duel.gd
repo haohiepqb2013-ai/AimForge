@@ -291,7 +291,7 @@ func discharge():
 		var h=b.intersects_segment(origin,origin+dir*length)
 		if h!=null:length=origin.distance_to(h)
 	if g.terrain:
-		var slope=g.terrain.ramp_hit(origin,origin+dir*length)
+		var slope=g.terrain.surface_hit(origin,origin+dir*length)
 		if not slope.is_empty():length=origin.distance_to(slope[0])
 	if not g.free_zone():
 		var h=g.range_wall.intersects_segment(origin,origin+dir*length)
@@ -477,7 +477,7 @@ func _init(game,lead=null,model=[]):
 		nav=g.custom.nav
 		for item in g.custom.gates:
 			var leaf=g.art(g.arena,"gate")
-			leaf.position=Vector3(item.point.x,0,item.point.y)
+			leaf.position=Vector3(item.point.x,item.y,item.point.y)
 			leaf.rotation.y=item.angle
 			doors.append(leaf)
 	else:
@@ -542,7 +542,8 @@ func impact():
 	var surfaces=solids.duplicate()
 	if not g.free_zone():
 		surfaces.append(g.range_wall)
-	surfaces.append(g.custom.floor_box() if g.custom else AABB(Vector3(-21,-.4,-39),Vector3(42,.4,47)))
+	if not g.terrain or not g.terrain.heightfield:
+		surfaces.append(g.custom.floor_box() if g.custom else AABB(Vector3(-21,-.4,-39),Vector3(42,.4,47)))
 	var nearest=INF
 	var normal=Vector3.ZERO
 	for b in surfaces:
@@ -557,7 +558,7 @@ func impact():
 		normal=Vector3.ZERO
 		normal[plane]=-sign(ray[plane])
 	if g.terrain:
-		var hit=g.terrain.ramp_hit(origin,stop)
+		var hit=g.terrain.surface_hit(origin,stop)
 		if not hit.is_empty() and origin.distance_to(hit[0])<nearest:
 			nearest=origin.distance_to(hit[0])
 			normal=hit[1]
@@ -596,7 +597,7 @@ func pos2(p):
 func eye(v):
 	return Vector3(v.x,LOCK_HEIGHT+floor_y,v.y)
 func blocked(a,b):
-	if g.terrain and not g.terrain.ramp_hit(a,b).is_empty():return true
+	if g.terrain and not g.terrain.surface_hit(a,b).is_empty():return true
 	for box in solids:
 		if box.intersects_segment(a,b)!=null:
 			return true
@@ -623,7 +624,9 @@ func snap(v):
 		return g.custom.cell(nearest)
 	return Vector2i.ZERO
 func player_safe(p,pad):
-	if g.terrain:return g.terrain.clear_body(Vector3(p.x,floor_y,p.z),g.terrain.HEIGHT,pad)
+	if g.terrain:
+		var y=g.terrain.soil(p) if g.terrain.heightfield else floor_y
+		return g.terrain.clear_body(Vector3(p.x,y,p.z),g.terrain.HEIGHT,pad)
 	for box in solids:
 		if p.x>box.position.x-pad and p.x<box.end.x+pad and p.z>box.position.z-pad and p.z<box.end.z+pad:
 			return false
@@ -672,6 +675,9 @@ func plan(dest,deck=null):
 	# Keep the initial grid waypoint if the bot is between cells.
 	if route.size()>0 and p.distance_to(route[0])<.025:
 		route.remove_at(0)
+func gate_y():
+	return g.custom.gates[door].y if g.custom else 0.
+
 func enter():
 	posting=false
 	floor_y=0.
@@ -690,7 +696,7 @@ func enter():
 	pursuing=false
 	decision=[1.65,1.65,1.2,.82,.62][skill]+slot*.13
 	if door>=0:
-		doors[door].position.y=0
+		doors[door].position.y=gate_y()
 	door=g.squad.gate(self)
 	previous_gate=door
 	wave+=1
@@ -701,7 +707,9 @@ func enter():
 	if g.mission.active:fight.primary=g.mission.weapon(slot)
 	if fight:fight.reset_wave(self)
 	pick=-1
+	floor_y=gate_y()
 	var entry=doors[door].position
+	entry.y=floor_y
 	# Keep the entire lowered rifle behind the moving door until it opens.
 	var inward=doors[door].basis.z
 	actor.position=entry+Vector3.UP*LOCK_HEIGHT-inward*1.22
@@ -1058,7 +1066,7 @@ func tick(dt,simulated_usec=-1):
 		pass
 	elif phase==Phase.OPEN:
 		door_progress=smoothstep(.1,.8,age)
-		doors[door].position.y=door_progress*2.98
+		doors[door].position.y=gate_y()+door_progress*2.98
 		if age>=limit and not g.squad.secure_deck(self):
 			approach()
 	elif phase==Phase.DOWN:
@@ -1067,7 +1075,7 @@ func tick(dt,simulated_usec=-1):
 			enter()
 	else:
 		if pos2(doors[door].position).distance_to(anchor())>2.2:
-			doors[door].position.y=move_toward(doors[door].position.y,0,dt*4.0)
+			doors[door].position.y=move_toward(doors[door].position.y,gate_y(),dt*4.0)
 			marker.visible=false
 		if skill>=2 and tracking:
 			field.duel_step(self,dt)

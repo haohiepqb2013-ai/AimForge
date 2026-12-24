@@ -85,6 +85,7 @@ class Casings:
 		var feet=Vector3(p.x,terrain.ground_y(p),p.z)
 		var slope=terrain.slope_at(feet)
 		var layer=-1-terrain.ramps.find(slope) if slope else roundi(feet.y*100.)
+		if terrain.heightfield and is_equal_approx(feet.y,terrain.soil(feet)):layer=-1000
 		return Vector3i(tile.x,tile.y,layer)
 
 	func clear():
@@ -144,10 +145,12 @@ class Casings:
 					var ref=anchors[key]
 					var slope=terrain.slope_at(ref)
 					var h=slope.top(p) if slope else ref.y
+					if key.z==-1000:h=terrain.heightfield.ground_y(p.x,p.y)
 					var candidate=Vector3(p.x,h,p.y)
 					if cell(candidate)!=key:
 						p=Vector2(ref.x,ref.z)+(local-Vector2(.75,.75))*.2
 						h=slope.top(p) if slope else ref.y
+						if key.z==-1000:h=terrain.heightfield.ground_y(p.x,p.y)
 						if cell(Vector3(p.x,h,p.y))!=key:
 							p=Vector2(ref.x,ref.z)
 							h=ref.y
@@ -160,11 +163,14 @@ class Casings:
 # The host and clients evaluate the same path from the verified spawn and yaw.
 class Entry:
 	var gate
+	var gate_y=0.
+	var field
 	var start
 	var end
 	var temporary=false
 	var done=false
 	func _init(g,point,yaw):
+		field=g.terrain.heightfield if g.terrain else null
 		end=point
 		var back=Vector3.BACK.rotated(Vector3.UP,yaw)
 		var dist=2.6
@@ -185,7 +191,8 @@ class Entry:
 			gate.position=point+back*dist*.52
 			gate.rotation.y=yaw+PI
 		start=point+back*dist
-		gate.position.y=0.
+		if field:gate_y=field.ground_y(gate.position.x,gate.position.z)
+		gate.position.y=gate_y
 
 	func free_path(g,p,back,d):
 		for i in range(1,ceili(d/.15)+1):
@@ -194,11 +201,13 @@ class Entry:
 
 	func sample(t):
 		if done:return end
-		gate.position.y=2.98*smoothstep(.02,.43,t)
+		gate.position.y=gate_y+2.98*smoothstep(.02,.43,t)
 		if t>=1.:
 			done=true
 			if temporary:gate.queue_free()
-			else:gate.position.y=0.
+			else:gate.position.y=gate_y
 			return end
 		var k=smoothstep(.29,1.,t)
-		return start.lerp(end,k)+Vector3.UP*.035*sin(k*TAU*3.)*sin(k*PI)
+		var point=start.lerp(end,k)
+		if field:point.y=field.ground_y(point.x,point.z)
+		return point+Vector3.UP*.035*sin(k*TAU*3.)*sin(k*PI)

@@ -1,6 +1,7 @@
 extends RefCounted
 const Layout=preload("res://map_data.gd")
 const EXAMPLE="res://examples/harbor.json"
+const HILL="res://examples/hill_test.json"
 var g
 var root="res://maps"
 var entries=[]
@@ -96,7 +97,7 @@ func open():
 
 func show_entry(i):
 	row=i
-	draft=read_entry(row) if row>=0 else read(EXAMPLE)
+	draft=read_entry(row) if row>=0 else read(HILL if i==-2 else EXAMPLE)
 	draw()
 	check()
 
@@ -188,6 +189,7 @@ func draw():
 	g.shell(6,"")
 	g.label("Map tùy chỉnh",65,100,30)
 	g.label("DUEL    /    360°",306,115,15,g.accent)
+	g.tip(g.btn("Đồi thử",542,104,126,show_entry.bind(-2),false,41),"Mở mẫu địa hình đồi, cao nguyên và rãnh. Chọn cho Duel để chạy thử.")
 	g.tip(g.btn("Mẫu mới",679,104,126,show_entry.bind(-1),false,41),"Mở lại mẫu Cảng Lam. Thay tên và chỉnh JSON để tạo sân riêng.")
 	g.btn("Nhập JSON",816,104,128,browse.bind(false),false,41)
 	g.btn("Xuất JSON",955,104,128,browse.bind(true),false,41)
