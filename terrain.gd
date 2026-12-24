@@ -318,3 +318,31 @@ func markings(g,map,batches):
 			for j in mini(24,int(deck.w*.5)):
 				var x=deck.x-deck.w*.5+1.+j*2.
 				map.append_box(batches,Vector3(x,deck.y-.085,deck.z+side*(deck.d*.5+.018)),Vector3(.61,.08,.018),amber)
+
+# Solo and server use the same support, ceiling and landing calculation.
+func advance(base_pos,jump_y,vy,crouch,goal,dt):
+	var landed=false
+	var feet=base_pos+Vector3.UP*jump_y
+	var grounded=jump_y<=0. and vy<=0.
+	var height=HEIGHT-crouch
+	feet=move_feet(feet,goal,height,grounded)
+	var floor_y=ground_y(feet)
+	var gap=ceiling(feet)-feet.y
+	crouch=maxf(crouch,HEIGHT-gap)
+	var falling=not grounded or feet.y>floor_y+.001
+	if falling:
+		vy-=19.*dt
+		var next=feet.y+vy*dt
+		var limit=feet.y+gap-HEIGHT+crouch
+		if next>limit:
+			vy=0.
+			next=limit
+		feet.y=maxf(floor_y,next)
+		if feet.y<=floor_y+.0001:
+			feet.y=floor_y
+			vy=0.
+			landed=true
+	base_pos=Vector3(feet.x,floor_y,feet.z)
+	jump_y=maxf(0.,feet.y-base_pos.y)
+
+	return [base_pos,jump_y,vy,crouch,landed]

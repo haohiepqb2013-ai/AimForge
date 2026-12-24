@@ -76,8 +76,7 @@ func leave():
 	active=false
 	options.clear()
 
-func launch():
-	if active or g.online() or stages.is_empty():return
+func prepare():
 	var stage=stages[selected]
 	var scene=maps[stage.map].theme if stage.map is String else int(stage.map)
 	options={"Scene":scene,"Zone":1,"Bots":int(stage.enemies.count),
@@ -85,6 +84,10 @@ func launch():
 	loud=0
 	active=true
 	last_result={}
+
+func launch():
+	if active or g.online() or stages.is_empty():return
+	prepare()
 	g.cfg.set_value(SECTION,"level",level)
 	g.save()
 	g.start(4)

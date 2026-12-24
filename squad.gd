@@ -112,13 +112,14 @@ func build_soft_nav(c):
 		var patch=Rect2i(start,end-start).intersection(area)
 		if patch.has_area():soft_nav.fill_weight_scale_region(patch,1. if zone[1]=="grass" else 1.55)
 
-func begin():
-	build_soft_nav(g.course)
+func begin(lead=null):
+	var first=lead if lead else g.course
+	build_soft_nav(first)
 	director.assign(range(quota),[0])
-	units.append(g.course)
-	g.course.enter()
+	units.append(first)
+	first.enter()
 	while units.size()<quota:add_unit()
-	focus(units[0])
+	if not lead:focus(units[0])
 
 # One long-range shooter may secure the highest reachable platform on entry.
 # This decision only uses the authored geometry and the team's equipment.

@@ -502,7 +502,7 @@ func home():
 		label(("Bot %d ms   •   100 HP   •   3 ống hồi"%effective_ms()) if opt("Damage") else "Bot %d ms   •   Bạn miễn sát thương"%effective_ms(),910,402,15,accent)
 	tip(btn("BẮT ĐẦU     →",907,432,307,start.bind(mode),true,60),tips[steps.find(mode)])
 	label("BỐI CẢNH",44,551,14,DIM)
-	tip(btn("Chơi Online   /   Phòng",762,539,228,room.open,true,38),"Đấu tự do với bạn bè qua LAN hoặc mạng ảo. Tối đa 5 người chơi và 5 khán giả.")
+	tip(btn("Chơi Online   /   Phòng",762,539,228,room.open,true,38),"Duel hoặc Vượt ải Co-op qua LAN hoặc mạng ảo. Tối đa 5 người chơi và 5 khán giả.")
 	tip(btn("Tạo & quản lý map    ↗",1005,539,228,maps.open,custom!=null,38),"Tạo, nhập, lưu và chọn bản đồ JSON cho Duel 360°.")
 	for i in 5:
 		var x=44+i*240
@@ -1554,29 +1554,12 @@ func ground_y(pos):
 
 # base_pos is the support under the player. Keep world height when leaving a ledge.
 func terrain_step(goal,dt,low):
-	var feet=base_pos+Vector3.UP*jump_y
-	var grounded=jump_y<=0. and vy<=0.
-	var height=terrain.HEIGHT-crouch
-	feet=terrain.move_feet(feet,goal,height,grounded)
-	var floor_y=ground_y(feet)
-	var gap=terrain.ceiling(feet)-feet.y
-	crouch=maxf(crouch,terrain.HEIGHT-gap)
-	var falling=not grounded or feet.y>floor_y+.001
-	if falling:
-		vy-=19.*dt
-		var next=feet.y+vy*dt
-		var limit=feet.y+gap-terrain.HEIGHT+crouch
-		if next>limit:
-			vy=0.
-			next=limit
-		feet.y=maxf(floor_y,next)
-		if feet.y<=floor_y+.0001:
-			feet.y=floor_y
-			vy=0.
-			if travel.landed(low):radio.foley(cam,"land",.94)
-	base_pos=Vector3(feet.x,floor_y,feet.z)
-	jump_y=maxf(0.,feet.y-base_pos.y)
-
+	var state=terrain.advance(base_pos,jump_y,vy,crouch,goal,dt)
+	base_pos=state[0]
+	jump_y=state[1]
+	vy=state[2]
+	crouch=state[3]
+	if state[4] and travel.landed(low):radio.foley(cam,"land",.94)
 func move_player(dt,axes,ctrl,low,mouse_side):
 	if motion.locked_center():
 		motion.anchor()
