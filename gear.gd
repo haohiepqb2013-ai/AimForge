@@ -183,6 +183,9 @@ func show_menu(open):
 			items[j].text="   %d     %-20s     %02d / %02d"%[j+1,g.GUNS[j],ammo[j],CAP[j]]
 			items[j].modulate=g.accent if j==g.active_weapon else Color.WHITE
 func choose(id):
+	if not g.online() and g.training and g.training.drill=="peek":
+		if menu:show_menu(false)
+		return
 	if not g.online():g.blade.drawn=false
 	if menu:show_menu(false)
 	if g.online():

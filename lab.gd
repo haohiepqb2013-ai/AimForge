@@ -71,6 +71,7 @@ var hi=0.
 var measured=false
 var missing=[]
 var redo=[]
+var solo=Callable() # Huấn luyện viên chạy riêng một khối bài
 var samples=[]
 var engaged=false
 var running=false
@@ -117,6 +118,7 @@ func heading(t,sub):
 	g.label(sub,53,172,16,g.DIM)
 	g.tip(g.btn("Về Chơi",1062,114,166,g.home),"Rời bài đo. Cài đặt chỉ đổi khi bạn nhấn Áp dụng.")
 func intro():
+	solo=Callable()
 	measured=false
 	running=false
 	var game=int(g.opt("Game"))
@@ -172,7 +174,22 @@ func toggle_lock():
 	g.save()
 	intro()
 
+func run_drill(drill,l,done:Callable):
+	solo=done
+	level=l
+	stage=0
+	practice=false
+	warmup=false
+	no_data=false
+	schedule.randomize()
+	jobs=[_block(drill,read_current(),schedule.randi(),"solo")]
+	results={}
+	redo=[0]
+	trial=0
+	launch()
+
 func begin(l):
+	solo=Callable()
 	level=l
 	baseline=read_current()
 	pair=baseline.duplicate()
@@ -284,6 +301,7 @@ func launch():
 		g.bot.visible=false
 		return
 	measured=true
+	if solo.is_valid() and g.training:g.training.mark()
 	block=jobs[redo[trial]]
 	current=block.config.duplicate()
 	part=2 if _is_tracking() else 0
@@ -325,7 +343,7 @@ func pause():
 	heading("Đã tạm dừng","Các lượt đã xong được giữ trong phiên này. Lượt đang dở sẽ được đo lại từ đầu.")
 	g.label("Lượt %d / %d     •     "%[trial+1,block_count()]+("Tập thử" if practice else STEPS[stage]),54,288,24,g.accent)
 	g.btn("Tiếp tục",54,394,236,launch,true,54)
-	g.btn("Rời bài đo",310,394,236,intro,false,54)
+	g.btn("Rời bài đo",310,394,236,g.training.screen if solo.is_valid() and g.training else intro,false,54)
 func target():
 	g.bot.scale=Vector3.ONE
 	if measured:
@@ -350,6 +368,7 @@ func hud():
 	step_text.z_index=3
 	var text=("Làm nóng" if warmup else "Thích nghi") if practice else "0%d / 03    %s    •    %s"%[stage,STEPS[stage],LABELS[block.drill]]
 	step_text.text="%s      •      Lượt %d / %d"%[text,trial+1,block_count()]
+	if solo.is_valid():step_text.text="Huấn luyện   •   "+LABELS[block.drill]
 	if practice:step_text.text+="      •      %s   /   %d°"%[format_sen(current[0]),current[1]]
 	step_text.add_theme_constant_override("outline_size",4)
 	step_text.add_theme_color_override("font_outline_color",g.BG)
@@ -621,6 +640,11 @@ func _finish_trial(hit: bool) -> void:
 func _complete_block():
 	block.samples=samples
 	block.valid=engaged
+	if solo.is_valid():
+		var complete=solo
+		solo=Callable()
+		complete.call(samples.duplicate(),engaged)
+		return
 	trial+=1
 	if trial<redo.size():
 		launch()

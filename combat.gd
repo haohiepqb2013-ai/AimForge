@@ -281,7 +281,7 @@ func retreat(c,reference=null,quick=false):
 		c.age=0.
 	else:c.set_phase(c.Phase.RUN)
 	return true
-func strike(c,human,zone,melee=0):
+func strike(c,human,zone,melee=0,pellets=false):
 	var victim=player if human else enemy
 	if victim.hp<=0:return ""
 	var dropped=victim.drop>0
@@ -293,6 +293,7 @@ func strike(c,human,zone,melee=0):
 	if human:g.radio.play("hurt",.77)
 	else:g.radio.play("head" if zone==0 else "hit",.92)
 	if victim.hp<=0:
+		if human and g.review and g.review.active:g.review.death(c,zone,melee>0 and not pellets)
 		rounds[1 if human else 0]+=1
 		last_loss=human
 		c.set_phase(c.Phase.DOWN,1.68)
@@ -467,6 +468,7 @@ func ray(c,human,o,dir):
 	return [zone,closest]
 func hud():
 	primary=g.active_weapon
+	if g.training and g.training.bot_gun>=0:primary=g.training.bot_gun
 	mirror_weapon(g.course)
 	for j in 2:
 		var x=18 if j==0 else 945
@@ -612,6 +614,7 @@ static func record_hit(groups,unit,zone,amount):
 
 func volley(c,human,origin,axis):
 	var groups={}
+	var first_unit=null
 	var nearest=INF
 	var first=-1
 	for dir in g.gear.pattern(axis):
@@ -633,12 +636,13 @@ func volley(c,human,origin,axis):
 		if zone<0 or (human and victim!=c):continue
 		if dist<nearest:
 			first=zone
+			first_unit=victim
 			nearest=dist
 		record_hit(groups,victim,zone,g.gear.pellet(zone,dist))
 	var message=""
 	for unit in groups:
 		for z in [4,5,2,3,1,0]:
 			if groups[unit][z]<=0:continue
-			message=unit.fight.strike(unit,human,z,groups[unit][z])
+			message=unit.fight.strike(unit,human,z,groups[unit][z],true)
 			if (unit.fight.player if human else unit.fight.enemy).hp<=0:break
-	return [first,nearest,message]
+	return [first,nearest,message,first_unit]

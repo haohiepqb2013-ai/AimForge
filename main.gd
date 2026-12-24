@@ -82,6 +82,7 @@ var entrance
 var respawn_time=0.
 
 func enter_round(revive=false):
+	if revive and review and review.active:review.reset_life()
 	if casings:casings.clear()
 	radio.noise_left=0.
 	radio.set_noise(0)
@@ -108,6 +109,8 @@ func unavailable():
 var ultra
 var gear
 var lab
+var review
+var training
 var locked={}
 var capture=-1
 var active_tab=0
@@ -208,6 +211,7 @@ var dialog
 var notice
 var defaults={"Polite":false,"Enemy quality":4,"Bots":1,"Waves":false,"Damage":true,"Laser scope":1,"Bot level":1,"Auto reload":true,"Atmosphere":true,"Quality":1,"Motion":true,"Flash":true,"Scene":0,"Zone":0,"Drill":0,"Weapon":2,"Scope":1,"Bot ms":200,"Game":0,"DPI":800,"Sensitivity":0.35,"Custom yaw":0.01,"FOV":103,"Seconds":30,"Speed":1.0,"Size":1.0,"Target":1,"Gun":true,"Recoil":false,"Color":0,"Map":0,"Crosshair":7,"FPS":240,"Test":0,"Fullscreen":false,"Volume":0.3,"Head only":false,"Invert Y":false,"WASD":true}
 func opt(k):
+	if training and training.over.has(k):return training.over[k]
 	if k=="Scope":return optic(int(opt("Weapon")))
 	if k=="Adaptive":
 		return cfg.get_value("options",k,false)
@@ -248,6 +252,8 @@ func sync_window():
 func _ready():
 	gear=preload("res://gear.gd").new(self)
 	lab=preload("res://lab.gd").new(self)
+	review=preload("res://review.gd").new(self)
+	training=preload("res://training.gd").new(self)
 	testing=OS.get_cmdline_user_args().has("--test")
 	if not testing:
 		get_tree().auto_accept_quit=false
@@ -350,6 +356,8 @@ func shell(page,title):
 	reset_motion()
 	if page!=7 and room and room.active():room.close()
 	commit_numbers()
+	if training:training.end_run()
+	if review:review.active=false
 	playing=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	wipe(ui)
@@ -466,6 +474,7 @@ func home():
 	tip(btn("♫    Kho nhạc",46,481,167,tab.bind(5),false,37),"Thêm tệp hoặc URL và phát nhạc qua loa trong sân.")
 	if mode==4:
 		tip(btn("Nhận sát thương  "+("BẬT" if opt("Damage") else "TẮT"),228,481,199,choose.bind("Damage",not opt("Damage")),opt("Damage"),37),HELP.Damage)
+	if training and review:tip(btn("Huấn luyện viên",520,539,228,training.screen,false,38),"Lộ trình 10 phút, báo cáo, bài di chuyển và kèo bot.")
 	panel(881,77,399,455,Color("0e1924"))
 	label("DUEL     /     MAP TÙY CHỈNH" if custom else "KHU TẬP     /     0%d"%(opt("Scene")+1),45,121,15,accent)
 	label((custom.doc.name if custom else MAPS[opt("Scene")]).to_upper(),42,151,29 if custom and custom.doc.name.length()>18 else 42)
@@ -1206,6 +1215,7 @@ var late=0
 var message=""
 var info
 func start(m):
+	if review:review.active=false
 	if m==4 and not online() and maps.current and maps.current.opposing_gates().is_empty():
 		show_hint("Duel cần cửa ở biên đối diện, cách ít nhất 6–12 m về phía trước. Kiểm tra player và gates.")
 		return
@@ -1294,6 +1304,7 @@ func start(m):
 	pose_bot(0.0)
 	if m!=3:
 		enter_round()
+	if m==4 and review and squad:review.begin()
 func draw_cross():
 	if hit_mark>0:
 		for i in 4:
@@ -1404,6 +1415,7 @@ func pose_weapon(dt):
 	elif is_instance_valid(blade.model):blade.model.visible=false
 func pose_bot(dt):
 	if mode==4:
+		if not squad:return
 		for unit in squad.units:unit.animate(dt)
 		return
 	var b=bot.position
@@ -1464,6 +1476,9 @@ func spawn():
 		squad=preload("res://squad.gd").new(self)
 		squad.begin()
 		return
+	if training and training.drill!="":
+		training.place()
+		return
 	age=0
 	visible_age=0
 	side=[-1,1].pick_random()
@@ -1491,6 +1506,7 @@ func spawn():
 			break
 		bot.position.x=randf_range(-6.5,6.5)
 func hidden_by_box(p):
+	if training and training.drill!="":return training.blocked(p)
 	if mode==4:
 		return course.blocked(cam.position,p)
 	if free_zone():
@@ -1545,7 +1561,8 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 	vy-=19*dt
 	jump_y=max(0.0,jump_y+vy*dt)
 	if jump_y<=0:
-		if airborne and travel.landed(low):radio.foley(cam,"land",.94)
+		if airborne and travel.landed(low):
+			radio.foley(cam,"land",.94)
 		vy=0
 	if (sliding or not ctrl) and (free_zone() or opt("WASD") or mode==4):
 		var fast=held(14) and not low and not sliding
@@ -1569,6 +1586,7 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 	cam.rotation.z=-lean.x*.19-.12*travel.remaining/Travel.SLIDE-.16*fold
 	if mode==4:aim_motion(base_pos.distance_to(before))
 func melee():
+	if not squad or online():return
 	if elapsed<0 or unavailable() or cooldown>0 or gear.menu or blade.time>0:return
 	gear.loading=0.
 	gear.changing=0.
@@ -1595,14 +1613,14 @@ func melee():
 	reticle.queue_redraw()
 
 func fire():
-	if respawn_time>0.:return
+	if not playing or online() or respawn_time>0. or (mode==4 and not squad):return
 	if mode==4 and blade.active():
 		if blade.drawn:melee()
 		return
 	if cooldown>0 or elapsed<0 or mode==1 or (mode==3 and lab.part!=0):
 		return
 	if mode==4:
-		squad.trigger()
+		if squad and not online():squad.trigger()
 		return
 	if mode==3 and lab.measured and not lab.running:return
 	if not gear.consume():return
@@ -1612,6 +1630,9 @@ func fire():
 	if mode!=3:
 		radio.note_noise("shot")
 		casings.drop(base_pos)
+	if training and training.drill!="":
+		training.shot(practice_hit())
+		return
 	if mode==3 and lab.measured:
 		lab.shoot()
 		return
@@ -1652,6 +1673,7 @@ func _input(e):
 	if e is InputEventKey and e.pressed and code in [KEY_F7,KEY_F8]:
 		if radio.shortcut(e):return
 	if entrance and (elapsed<0 or respawn_time>0) and code!=KEY_ESCAPE:return
+	if mode==4 and not squad:return
 	if gear.handle(e,code):return
 	if code==KEY_ESCAPE and e.pressed:
 		if mode==3:lab.pause()
@@ -1727,8 +1749,9 @@ func _process(dt):
 	if room and room.active():
 		room.tick(dt)
 		return
-	if not playing:
+	if not playing or (mode==4 and not squad):
 		return
+	if review and review.active:review.fade_card(dt)
 	if casings:casings.tick(dt)
 	if entrance:
 		if respawn_time>0.:
@@ -1747,6 +1770,7 @@ func _process(dt):
 	if next_hud<=0.0 and mode!=3:
 		hud.text="%s      %02d s      %d hits      %.1f%%      %d FPS"%[prefix,ceil(clock),hits,accuracy(),Engine.get_frames_per_second()]
 		if mode==1:hud.text="Tracking      %02d s      %.1f s bám      %.1f%%      %d FPS"%[ceil(clock),tracked,accuracy(),Engine.get_frames_per_second()]
+		if training and training.drill!="":hud.text=training.hud_text()
 		next_hud=0.08
 	blade.step(dt)
 	gear.step(dt)
@@ -1791,17 +1815,23 @@ func _process(dt):
 			cue.text="LOCK"
 			cue.add_theme_color_override("font_color",accent)
 	elif mode==4:
+		if review and review.active:review.tick(dt)
 		squad.tick(dt)
 	elif mode==2 and bot.visible and not hidden_by_box(bot.position):
 		visible_age+=dt
 	pose_bot(dt)
+	if training:training.tick(dt)
 	if clock<=0:
 		finish()
 func finish():
+	if online() or (mode==4 and not squad):return
 	reset_motion()
 	playing=false
 	if mode==3:
 		lab.finish_trial()
+		return
+	if training and training.drill!="":
+		training.drill_done()
 		return
 	var samples=squad.total("attempts") if mode==4 else hits
 	history.push_front([MODES[mode],accuracy(),hits,reaction*1000/max(1,samples),sens,Time.get_datetime_string_from_system(false,true),tracked,late,shots,samples,squad.total("enemy_shots") if mode==4 else 0,gear.best if mode==1 else 0.,int(opt("FOV")),GAMES[opt("Game")],int(opt("DPI")),course.range_ms if mode==4 else 0,("health" if opt("Damage") else "invulnerable") if combat() else ""])
@@ -1809,6 +1839,12 @@ func finish():
 	history.resize(min(200,history.size()))
 	cfg.set_value("data","history",history)
 	save()
+	if mode==4 and review and review.active:
+		var result=review.finish()
+		if training and shots>=5:training.log_score("duel","duel",accuracy())
+		if training and training.pending=="duel":training.advance()
+		review.screen(result)
+		return
 	stats()
 func advice():
 	if history.is_empty():

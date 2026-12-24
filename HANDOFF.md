@@ -1,3 +1,56 @@
+# AimForge · Huấn luyện viên (nhánh `aimforge-coach`)
+
+Tích hợp `aimforge-coach.patch` trên main `131c1af` (Duel Elite, PR #13). Hai xung đột ở tài liệu và `duel.gd` được ghép lại. Giữ AI Elite và giao thức LAN 13. Không sửa schema map. Từ Chơi → Huấn luyện viên để chọn bài hoặc xem lại báo cáo. Hết giờ Duel ngoại tuyến cũng mở báo cáo.
+
+## Sơ đồ file và hàm
+
+| Tệp | Thay đổi |
+| --- | --- |
+| `review.gd` (mới) | `begin / tick / shot / death / finish / suggest / screen / sens_note` |
+| `training.gd` (mới) | `start_drill / shot / tick`, `run_duel / save_preset`, `build_plan / run_step / run_lab`, `weekly / chart / screen` |
+| `main.gd` | `opt` (ghi đè tạm), `_ready`, `shell`, `home` (nút), `start`, `spawn`, `fire`, `hidden_by_box`, `enter_round`, `_process`, `finish` |
+| `duel.gd` | `enter / switch_for` khóa súng khi hồi sinh và đổi cự ly, `trigger` ghi một phát theo bot thực sự trúng |
+| `combat.gd` | `strike / volley` phân biệt dao và SG8, `hud` dùng súng kèo |
+| `gear.gd` | `choose` giữ SG8 trong Peek, `equip` trả súng khi rời bài |
+| `lab.gd` | `run_drill` chạy riêng một khối, không ghi vào lịch sử đo sens |
+
+Dữ liệu mới nằm trong `profile.cfg`, mục `coach`: `reports` (60 trận), `log` (600 dòng), `plan`, `custom`.
+
+## Kiểm tra
+
+```powershell
+godot --headless --verbose --path . --script res://coach_test.gd -- --test
+godot --headless --verbose --path . -- --test
+godot --headless --verbose --path . --script res://ai_test.gd -- --test
+godot --headless --verbose --path . --script res://online_test.gd -- --test
+godot --headless --verbose --path . --script res://awareness_test.gd -- --test
+godot --headless --verbose --path . --script res://mvp_test.gd -- --test
+```
+
+Đã chạy bằng Godot 4.8 Win64 headless trong bản sao riêng. Đọc cả stderr vì lỗi assertion ở hàm con có thể không chặn dòng OK cuối. `coach_test.gd` kiểm tra menu khi thiếu mô-đun, ba bài, kèo và hồi sinh, phát trúng, mini-review, SG8, tập lại, tạm dừng Lab, bốn bước và tuần. Test rút ngắn thời gian Lab và kiểm tra lưu/đọc bằng ConfigFile trong bộ nhớ. Chưa đo trọn 10 phút bằng chuột thật.
+
+## Cách thử tay
+
+1. **Báo cáo.** Chơi hết giờ một trận Duel (Esc giữa trận thì không có báo cáo). Đối chiếu số phát, số trúng. Bắn riêng ở dưới 8 m, 8–18 m, trên 18 m. Bắn khi đi và khi đứng. Vẩy cố ý quá đà rồi dừng, xem cột "quá" tăng. Chỉ có một dòng "NÊN TẬP".
+2. **Mini-review.** Bật nhận sát thương, để bot bắn từ sau lưng, khi đang chạy, khi đang nạp đạn. Bảng hiện 4 giây, kiểm tra hướng, tư thế, mức ồn.
+3. **Dừng rồi bắn.** Đứng yên bắn không được tính. Đi rồi thả phím, bắn ngay thì được tính.
+4. **Trượt rồi bắn.** Chỉ phát bắn trong lúc trượt được tính.
+5. **Peek Shotgun.** Sau cột không trúng được bia. Ló ra bắn trong 0,8 s được tính. Khi bia mới xuất hiện, phải nấp lại rồi ló ra. Thoát bài phải trả lại súng cũ.
+6. **Lộ trình.** Mở Huấn luyện viên → Bắt đầu. Đi đủ 4 bước (3 + 2 + 2 + 3 phút). Bài Lab lặp khối đến đủ thời gian nên có thể dài hơn một ít. Esc → Tiếp tục, rồi Rời bài đo. Lộ trình phải giữ đúng bước.
+7. **Biểu đồ.** Sau một lộ trình có ba hàng cột. Tắt mở game, dữ liệu còn nguyên.
+8. **Kèo bot.** Chọn kèo Shotgun, bot dùng SG8 ở mọi lượt hồi sinh (trừ khi chấn thương tay buộc rút P9). Về màn Chơi, số bot và cấp AI trong Cài đặt không đổi.
+9. **Hồi quy.** Lab v2 đầy đủ, Flick/Tracking/Peek, Duel "Tập lại", phòng Online.
+
+## Giới hạn đã biết
+
+- Game không có quán tính khi đi, nên bài counter-strafe thực chất là "dừng rồi bắn".
+- Vẩy quá/thiếu chỉ xét trục ngang, với địch đang nhìn thấy trong 25°. Ngưỡng cần chỉnh bằng chuột thật.
+- Mini-review dùng `radio.noise_level` từ HUD. Phát hụt khi không thấy bot vẫn tính tổng, không gán khoảng cách cho địch sau tường.
+- Kèo chưa có "bot chỉ nhắm đầu" và chưa ép cự ly. Kèo S7 khóa súng, vị trí do AI và bản đồ quyết định.
+- So sánh sens là số liệu quan sát, không thay được đối chứng ABBA của Lab.
+
+---
+
 # AimForge · Duel Elite · 24/12/2026
 
 Nhánh `aimforge-duel-elite-ai` dựa trên `aimforge-mvp1-sound-combat` tại `64527647bc0e8a1c2f191067324ec94e405e6c7d` (PR #11). Chưa merge. Gói Elite Patch chỉ dành cho bản MVP 1 này. Nếu đang ở main #10, dùng Win64 đầy đủ trong thư mục mới. Giữ riêng profile.cfg, maps/ và music/. Giao thức LAN 13 giữ nguyên. Các phần MVP 1 trở xuống là lịch sử của từng bản.

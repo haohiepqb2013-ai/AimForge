@@ -645,6 +645,7 @@ func enter():
 	momentum=0.
 	moving_weight=0.
 	if wave>1 or slot>0:fight.primary=posmod(int(g.opt("Weapon"))+slot+wave-1,g.GUNS.size())
+	if fight and g.training and g.training.bot_gun>=0:fight.primary=g.training.bot_gun
 	if fight:fight.reset_wave(self)
 	pick=-1
 	var entry=doors[door].position
@@ -827,6 +828,7 @@ func tactics(dt):
 	switch_for(dist)
 
 func switch_for(dist):
+	if g.training and g.training.bot_gun>=0:return
 	var desired=weapon_for_range(dist)
 	if desired==fight.primary or randf()>[.0,.37,.58,.81,1.][skill]:return
 	if fight.bot_ammo[desired]==0:return
@@ -949,6 +951,9 @@ func trigger():
 		if alert<=0:
 			feedback="Trượt"
 			alert=.24
+	if g.review and g.review.active:
+		# A pellet can hit a different unit than the one nearest the reticle.
+		g.review.shot(contact[3] if g.active_weapon==5 else self,zone,shot_stop)
 	if g.opt("Recoil"):
 		g.cam.rotation.x=min(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042,.074][g.active_weapon])
 func tick(dt,simulated_usec=-1):
