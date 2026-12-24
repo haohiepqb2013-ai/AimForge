@@ -20,7 +20,11 @@
 - Các hồ sơ rig, script kiểm tra GLB và tài liệu trước mốc chuyển hướng chỉ có giá trị lịch sử. Không dùng chúng làm điều kiện để dựng hoặc xác nhận bản cổ điển. Muốn đối chiếu lịch sử, xem Git trước mốc chuyển hướng.
 - Không commit profile, cache, nhạc cá nhân, hoặc tệp tài sản tải về. Cập nhật tài liệu này cùng mã mỗi lần đưa tiến trình mới lên GitHub.
 
-## Kiểm tra đã làm
+## Kiểm tra hồi quy bản cổ điển
 
-- Godot 4.8 chạy được Duel với bot AFM và đổi đủ sáu súng cổ điển, kể cả khi profile thử còn chọn GLB. Cùng kiểm tra đó đã qua trên bản sao không có các thư mục nhân vật, vũ khí, hoạt ảnh và BC7 của gói thay thế.
-- Chưa chạy lại toàn bộ chế độ, màn chơi hoặc phiên co-op sau khi chuyển hướng.
+- Godot 4.8 chạy trên bản sao của bản triển khai ở ổ E, với dữ liệu thử đặt riêng. Chạy được cả headless và OpenGL Compatibility.
+- **25/25 lượt kiểm tra** trên năm bản đồ Băng nguyên, Hẻm đá đỏ, Bến cảng, Phố đêm và Nhà kính. Mỗi bản đồ vào được Flick, Tracking, Peek, Sensitivity Lab và Duel, qua đếm ngược và bắt đầu lượt.
+- **11/11 bản đồ JSON** đọc được và vào được Duel có bot, gồm bốn bản đồ mẫu và bảy bản đồ có sẵn ở máy. Bài kiểm tra tổng còn xác nhận lưu bản đồ mẫu, xuất, nhập lại và khôi phục lựa chọn sau khi tải lại thư viện.
+- **6/6 khẩu** P9, V12, ARC, L40, S7 và SG8 dùng hình AFM, đổi được, vào ADS, bắn trừ đạn và nạp lại đầy. Bản sao chỉ giữ AFM và GLB đạo cụ sân cũng chạy qua cùng ma trận khi cấu hình thử bật lại các tùy chọn GLB cũ.
+- Bài kiểm tra tổng có `AIMFORGE_TEST_OK` và không báo lỗi. `mission_test.gd`, `terrain_test.gd`, `coach_test.gd` và `online_test.gd` đều trả mã thoát 0. Online đã thử kết nối loopback và co-op trong cùng máy. Chưa kiểm tra kết nối giữa hai máy.
+- Lần chạy đầu vướng quyền ghi `user://map_tests` khi lưu bản đồ thử. Chạy lại với `APPDATA` trỏ vào thư mục ghi được thì bước lưu, xuất và nhập đều qua. Không phát hiện lỗi gameplay cần sửa trong phạm vi kiểm tra này.
