@@ -16,6 +16,7 @@ var route=PackedVector2Array()
 var pick=-1
 var walking=false
 var gait=0.0
+var visual_jump=0.
 var load_pose=0.0
 var crouched=0.0
 var last_step=Vector2.ZERO
@@ -329,7 +330,7 @@ func _init(game,lead=null,model=[]):
 	g=game
 	actor=g.bot if not lead else model[0]
 	joints=g.actor_joints if not lead else model[1]
-	if lead:slot=g.squad.units.size()
+	if lead and g.squad:slot=g.squad.units.size()
 	skill=clampi(int(g.opt("Bot level")),0,3)
 	trace=g.mesh(g.arena,Vector3.ZERO,Vector3.ONE,Color("ffad55"),false,true)
 	trace.visible=false
@@ -898,7 +899,7 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	var reach=(.5-cycle/stance) if cycle<stance else (airborne-.5)
 	var lift=sin(PI*airborne)
 	var stride_len=((.31 if limp else .56) if hurt else .68)*moving_weight
-	var target=Vector3(feet.x,.062,feet.y)+right*sign_x*(.179+.062*crouched)
+	var target=Vector3(feet.x,.062+visual_jump,feet.y)+right*sign_x*(.179+.062*crouched)
 	target+=Vector3(last_step.x,0,last_step.y)*reach*stride_len
 	target.y+=moving_weight*lift*(.115 if limp else .187)
 	if fall>0:
@@ -954,6 +955,10 @@ func animate(dt):
 	root.rotation.z=-asin(clampf(signed_lean/.98,-.64,.64))+(-side*(.041+.072*load_good) if limp else .042*sin(gait))*moving_weight
 	var shoulder_side=signf(signed_lean) if abs(signed_lean)>.03 else -1.
 	var brace=clampf(shift.length()/LEAN,0.,1.)
+	articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward)
+
+# Shared rig for offline AI and the authoritative poses of network players.
+func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 	var fire_kick=actor_flash/.065
 	var distance=max(.40,pos2(toward).length()-.29)
 	var pitch=atan2(toward.y+.21,distance)
