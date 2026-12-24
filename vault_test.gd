@@ -34,6 +34,7 @@ func run():
 	assert(g.playing and g.squad.units.size()==3)
 	check_ceiling()
 	check_player()
+	check_cargo()
 	check_bots()
 	check_geometry()
 	check_props(site)
@@ -212,3 +213,26 @@ func check_old_repro():
 			assert(g.jump_y>=0 and g.base_pos.y>=t.ground_y(g.base_pos)-.001)
 	assert(minimum>=t.EYE_MIN-.001,str(minimum))
 	print("JERSEY_6800_FRAMES_OK min_eye_above_base=",minimum)
+
+func check_cargo():
+	# Both original AABB styles, yawed cargo, then the step of the loaded pallet.
+	var cycles=0
+	for box in [[-5,-13,0,1.2,0.],[-4.6,12,0,1.1,0.],[4,12,20,1.12,0.],[-5,2.6,18,1.025,.68]]:
+		var yaw=deg_to_rad(box[2])
+		var frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(box[0],0,box[1]))
+		place(frame*Vector3(box[4],0,1.3))
+		g.actions.clear()
+		for i in 8:
+			g.cam.rotation.y=yaw+PI*(i%2)
+			space()
+			assert(g.climb and g.climb.mantle,str([box,i,g.base_pos]))
+			for k in 51:g.move_player(.01,Vector2.ZERO,false,false,0)
+			assert(absf(g.base_pos.y-box[3])<.001 and g.jump_y==0.)
+			for k in 100:
+				g.move_player(.01,Vector2.DOWN,false,false,0)
+				assert(t.clear_body(g.base_pos+Vector3.UP*g.jump_y))
+				if g.jump_y>0.:break
+			for k in 50:g.move_player(.01,Vector2.ZERO,false,false,0)
+			assert(g.base_pos.y==0. and g.jump_y==0. and g.fall.tier==0)
+			cycles+=1
+	print("STAGE2_REPEAT_CARGO_OK ",cycles)

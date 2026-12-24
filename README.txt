@@ -1,6 +1,11 @@
-AIM FORGE · MAP V2 CHẶNG 2 · VƯỢT VẬT CẢN VÀ ĐỊA HÌNH
-Bản vá cho Chặng 2 (0263e57). Thoát game rồi giải nén đè cạnh AimForge.exe.
-Giữ profile.cfg, maps và music. Khi chơi Co-op, cập nhật tất cả máy.
+AIM FORGE · MAP V2 CHẶNG 2 · KIỆN HÀNG VÀ SÁT THƯƠNG RƠI
+Bản vá từ 6b2a0c1. Thoát game, giải nén vào thư mục có project.godot và main.gd.
+Giữ profile.cfg, maps và music. Cập nhật đồng bộ các máy khi chơi online.
+
+• Space để leo qua lại thùng gỗ và khối thép. Nẹp và pallet chỉ là trang trí.
+• Rơi từ 2,2 m luôn gây ồn và khựng nhẹ. Trên 3,5 m mất HP theo tốc độ đáp.
+• Giữ C khi đáp giảm 15% nếu cú rơi không chí mạng. Nhảy ngồi trên nền phẳng vẫn im.
+• Bật Miễn sát thương để xem HP giả định. Thử mép trống cuối sàn cao map Cầu thang.
 
 • Map tùy chỉnh → Cầu thang → Chọn cho Duel. Nhìn về vật chắn ở cách mặt trước tối đa 1,05 m.
 • Space vượt vật mỏng hoặc leo bệ cao 0,45–1,55 m khi đủ chỗ. Nếu không leo được, Space vẫn nhảy.

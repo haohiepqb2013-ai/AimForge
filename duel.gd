@@ -21,6 +21,8 @@ const Blade=preload("res://blade.gd")
 var blade=Blade.new()
 var glide=preload("res://stealth.gd").new()
 var visual_jump=0.
+var gravity=preload("res://fall.gd").new()
+var drift=Vector3.ZERO
 var floor_y=0.
 var posting=false
 var load_pose=0.0
@@ -428,6 +430,8 @@ func try_climb(dest):
 		arc=Vault.drop_from(g.terrain,g.custom.bounds,feet,dir)
 	if not arc or pos2(arc.finish).distance_to(dest)>=start.distance_to(dest):return false
 	climb=arc
+	gravity=preload("res://fall.gd").new()
+	drift=Vector3.ZERO
 	vault_goal=dest
 	vault_left=arc.duration
 	shift=Vector2.ZERO
@@ -736,6 +740,8 @@ func gate_y():
 	return g.custom.gates[door].y if g.custom else 0.
 
 func enter():
+	gravity=preload("res://fall.gd").new()
+	drift=Vector3.ZERO
 	posting=false
 	floor_y=0.
 	vault_left=0.
@@ -979,6 +985,55 @@ func reaction_ms():
 	if skill<2 or field.punish<=0:return range_ms
 	return maxi(80,roundi(range_ms*[1.,1.,.92,.78,.68][skill]))
 
+func gravity_step(dt):
+	gravity.tick(dt)
+	var p=Vector3(anchor().x,floor_y,anchor().y)
+	var y=floor_y+visual_jump
+	var floor_at=floor_y
+	var limit=INF
+	if g.terrain:
+		var feet=p+Vector3.UP*visual_jump
+		floor_at=g.terrain.landing_y(feet,p)
+		limit=maxf(y,g.terrain.ceiling(feet)-g.terrain.HEIGHT)
+	if visual_jump<=0. and field.jump_speed<=0. and y<=floor_at+.001:
+		gravity.fall_peak_y=-INF
+		return
+	var state=gravity.step(y,field.jump_speed,floor_at,limit,dt)
+	floor_y=floor_at
+	visual_jump=maxf(0.,state[0]-floor_y)
+	field.jump_speed=state[1]
+	actor.position.y+=state[0]-y
+	if not state[2]:return
+	if glide.landed(field.low) or gravity.tier>0:
+		if g.online():g.room.game.emit_sound(-slot-1,"land",gravity.tier)
+		else:gravity.sound(actor,g.radio,gravity.tier)
+	gravity.apply(fight.enemy,field.low,false)
+	if fight.enemy.hp<=0:
+		if g.online():
+			set_phase(Phase.DOWN,1.68)
+			begin_fall()
+			marker.visible=false
+			g.squad.progress+=1
+		else:fight.fall_death(self,false,gravity.distance)
+
+func safe_move(feet,goal,dt):
+	var world=g.terrain
+	var air=visual_jump>0. or field.jump_speed>0.
+	goal=gravity.steer(feet,goal,drift,air,dt)
+	var bounds=g.custom.bounds.grow(-.46)
+	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
+	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
+	var next=world.move_feet(feet,goal,world.HEIGHT,not air)
+	var support=world.landing_y(next,feet)
+	# Refuse a route that would turn a jump or a slide into a damaging fall.
+	var peak=maxf(gravity.fall_peak_y,feet.y)+pow(maxf(0.,field.jump_speed),2.)/(2.*gravity.UP_G)
+	if peak-support>gravity.HIGH and support<floor_y-.001:
+		drift=Vector3.ZERO
+		return feet
+	drift=(next-feet)/maxf(dt,.0001)
+	drift.y=0.
+	return next
+
 func follow(dt):
 	if not route.is_empty() and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1]):
 		vault_step(dt)
@@ -1011,15 +1066,17 @@ func follow(dt):
 		if p.distance_squared_to(dest)<.00001:
 			route.remove_at(0)
 	if g.terrain:
-		var feet=Vector3(initial.x,floor_y,initial.y)
-		var goal=Vector3(p.x,floor_y,p.y)
-		var next=g.terrain.move_feet(feet,goal,g.terrain.HEIGHT,true,false)
+		var feet=Vector3(initial.x,floor_y+visual_jump,initial.y)
+		var goal=Vector3(p.x,feet.y,p.y)
+		var next=safe_move(feet,goal,dt)
 		if next.distance_squared_to(feet)<.0000001 and initial.distance_to(p)>.0001:
 			glide.remaining=0.
 			if not route.is_empty():plan(route[-1])
 		p=pos2(next)
-		actor.position.y+=next.y-floor_y
-		floor_y=next.y
+		actor.position.y+=next.y-feet.y
+		floor_y=g.terrain.landing_y(next,feet)
+		visual_jump=maxf(0.,next.y-floor_y)
+		if visual_jump<.0001:visual_jump=0.
 	if g.casings and g.casings.crossed(-slot-1 if g.online() else slot+1,Vector3(initial.x,floor_y,initial.y),Vector3(p.x,floor_y,p.y),visual_jump<=0 and (was_sliding or glide.remaining>0 or (fast and not low))):
 		actor.position.x=p.x
 		actor.position.z=p.y
@@ -1108,11 +1165,6 @@ func tick(dt,simulated_usec=-1):
 	observe(dt)
 	if tracking or memory>0 or phase!=Phase.CLOSE or route.is_empty():posting=false
 	field.handle(self,dt)
-	if g.terrain and visual_jump>0:
-		var space=maxf(0.,g.terrain.ceiling(Vector3(anchor().x,floor_y,anchor().y))-floor_y-g.terrain.HEIGHT)
-		if visual_jump>=space:
-			visual_jump=space
-			field.jump_speed=minf(0.,field.jump_speed)
 	tactics(dt)
 	age+=dt
 	walking=false
@@ -1361,7 +1413,7 @@ func animate(dt):
 	if fight:
 		bounce-=.045*sin(PI*fight.enemy.flinch/.31)
 		if fight.enemy.drop>0:bounce-=.22*sin(PI*fight.enemy.drop/fight.HANDOVER)
-	root.position.y=floor_y+LOCK_HEIGHT+visual_jump-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-.184*shift.length_squared()/(LEAN*LEAN)
+	root.position.y=floor_y+LOCK_HEIGHT+visual_jump-gravity.dip()-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-.184*shift.length_squared()/(LEAN*LEAN)
 	root.rotation.x=.38*fight.enemy.fold()+(.16+.035*cos(2.*gait))*moving_weight
 	var lean_axis=Vector2(cos(root.rotation.y),-sin(root.rotation.y))
 	var signed_lean=shift.dot(lean_axis)

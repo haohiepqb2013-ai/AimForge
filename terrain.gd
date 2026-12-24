@@ -541,7 +541,7 @@ func markings(g,map,batches):
 				map.append_box(batches,Vector3(x,deck.y-.085,deck.z+side*(deck.d*.5+.018)),Vector3(.61,.08,.018),amber)
 
 # Solo and server use the same support, ceiling and landing calculation.
-func advance(base_pos,jump_y,vy,crouch,goal,dt):
+func advance(base_pos,jump_y,vy,crouch,goal,dt,fall=null):
 	var landed=false
 	var feet=base_pos+Vector3.UP*maxf(0.,jump_y)
 	var grounded=jump_y<=0. and vy<=0.
@@ -553,18 +553,14 @@ func advance(base_pos,jump_y,vy,crouch,goal,dt):
 	feet.y=maxf(feet.y,floor_y)
 	if forced_low(feet):crouch=maxf(crouch,CROUCH)
 	if not grounded or feet.y>floor_y+.001:
-		vy-=19.*dt
-		var next=feet.y+vy*dt
-		if vy>0.:
-			var limit=ceiling(feet)-(HEIGHT-crouch)
-			if next>=limit:
-				vy=0.
-				next=maxf(feet.y,limit)
-		feet.y=maxf(floor_y,next)
-		if feet.y<=floor_y+.0001:
-			feet.y=floor_y
-			vy=0.
-			landed=true
+		if not fall:fall=preload("res://fall.gd").new()
+		var limit=maxf(feet.y,ceiling(feet)-(HEIGHT-crouch))
+		var state=fall.step(feet.y,vy,floor_y,limit,dt)
+		feet.y=state[0]
+		vy=state[1]
+		landed=state[2]
+	elif fall:
+		fall.fall_peak_y=-INF
 	base_pos=Vector3(feet.x,floor_y,feet.z)
 	jump_y=maxf(0.,feet.y-base_pos.y)
 	return [base_pos,jump_y,vy,crouch,landed]

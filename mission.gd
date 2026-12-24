@@ -121,7 +121,7 @@ func check_end():
 	if improved:
 		g.cfg.set_value(SECTION,best_key(stage),ms)
 		g.save()
-	last_result={"won":not dead,"ms":ms,"loud":loud,"lost":int(dead),
+	last_result={"fell":g.squad.units[0].fight.player.fell,"won":not dead,"ms":ms,"loud":loud,"lost":int(dead),
 		"cleared":g.squad.progress,"improved":improved,"par":not dead and ms<=stage.par_time*1000}
 	result_screen()
 	return true
@@ -254,7 +254,7 @@ func result_screen():
 		g.label(values[i][0],164+248*i,324,14,g.DIM)
 		g.label(values[i][1],164+248*i,355,27)
 	var status="Đạt chuẩn" if r.par else "Vượt thời gian chuẩn"
-	if not r.won:status="Bạn đã bị hạ"
+	if not r.won:status="Rơi từ độ cao" if r.get("fell",false) else "Bạn đã bị hạ"
 	if r.improved:status+="    •    Kỷ lục mới"
 	g.label(status,138,449,20,ink)
 	g.label("Chuẩn  "+stamp(int(s.par_time)*1000)+"      /      Kỷ lục  "+record(s),138,492,17,g.DIM)

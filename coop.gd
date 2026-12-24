@@ -221,6 +221,7 @@ func sound_contact(id,kind):
 func emit_sound(id,sound,_gun=0,_target=0,_zone=-1):
 	sound_contact(id,sound)
 	var msg=["cue",g.room.epoch,id,sound]
+	if sound=="land":msg.append(_gun)
 	g.room.broadcast(msg,sound in ["step","sprint","sneak"])
 	receive_state(msg)
 
@@ -253,7 +254,9 @@ func receive_state(p):
 			var c=actor_for(p[2])
 			if not c:return
 			if p[2]==g.room.uid and p[3] in ["sprint","step","sneak"]:return
-			g.radio.foley(g.cam if p[2]==g.room.uid else c.actor,p[3],.92)
+			var listener=g.cam if p[2]==g.room.uid else c.actor
+			if p[3]=="land" and p.size()>4:preload("res://fall.gd").sound(listener,g.radio,clampi(p[4],0,2))
+			else:g.radio.foley(listener,p[3],.92)
 		"blast":show_blast(p)
 		"impact":
 			last_hit={"source":p[2],"victim":p[3],"zone":p[4],"hp":p[5]}

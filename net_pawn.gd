@@ -15,6 +15,7 @@ var jump=0.
 var climb
 var climb_weight=0.
 var vy=0.
+var fall=preload("res://fall.gd").new()
 const Travel=preload("res://stealth.gd")
 var travel=Travel.new()
 var velocity=Vector3.ZERO
@@ -123,6 +124,7 @@ func command(cmd,arg):
 		g.room.game.emit_sound(id,"out")
 
 func simulate(dt):
+	fall.tick(dt)
 	if body.hp<=0:
 		climb=null
 		climb_weight=0.
@@ -155,6 +157,7 @@ func simulate(dt):
 			if prev>mark and reload_time<=mark:g.room.game.emit_sound(id,"seat" if t>.2 else "rack")
 		if reload_time<=0:clip[gun]=g.gear.CAP[gun]
 	if climb:
+		fall.fall_peak_y=-INF
 		var feet=climb.advance(dt)
 		base=climb.support(g.terrain,feet)
 		jump=maxf(0.,feet.y-base.y)
@@ -180,24 +183,24 @@ func simulate(dt):
 		g.room.game.emit_sound(id,"skid")
 	var sliding=travel.remaining>0
 	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if low else 0.)),dt*7.)
-	if not g.terrain:
-		var airborne=jump>0 or vy>0
-		vy-=19.*dt
-		jump=maxf(0.,jump+vy*dt)
-		if jump==0:
-			if airborne and travel.landed(low):g.room.game.emit_sound(id,"land")
-			vy=0.
+	var airborne=jump>0 or vy>0
+	if not g.terrain and airborne:
+		var state=fall.step(jump,vy,0.,INF,dt)
+		jump=state[0]
+		vy=state[1]
+		if state[2] and travel.landed(low):g.room.game.emit_sound(id,"land")
 	fast=not sliding and down(14) and axes!=Vector2.ZERO and not low and not body.busy()
 	ads=not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
 	var speed=c.fight.walk_speed(body,fast)*(.5 if low else 1.)
 	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
 	if sliding:goal=base+travel.velocity()*dt
+	goal=fall.steer(base,goal,velocity,airborne,dt)
 	var bounds=g.custom.bounds.grow(-.46) if g.custom else Rect2(-19.4,-36.4,38.8,42.1)
 	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
 	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
 	var before=base
 	if g.terrain:
-		var state=g.terrain.advance(base,jump,vy,crouch,goal,dt)
+		var state=g.terrain.advance(base,jump,vy,crouch,goal,dt,fall)
 		base=state[0]
 		jump=state[1]
 		vy=state[2]
@@ -205,7 +208,14 @@ func simulate(dt):
 		if jump<=0 and g.terrain.forced_low(base):
 			fast=false
 			low=true
-		if state[4] and travel.landed(low):g.room.game.emit_sound(id,"land")
+		if state[4]:
+			if travel.landed(low) or fall.tier>0:g.room.game.emit_sound(id,"land",fall.tier)
+			fall.apply(body,low,false)
+			if body.hp<=0:
+				keys=0
+				trigger=false
+				quick=false
+				return
 	else:base=c.slide(base,goal,.40)
 	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")
 	velocity=(base-before)/maxf(.0001,dt)
@@ -338,6 +348,8 @@ func pose(dt):
 func snapshot():
 	# Keep a full five-player frame below 1200 bytes, including all five magazines.
 	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3 | int(c.blade.drawn)<<4 | noise<<5 | roundi(climb_weight*255.)<<7
+	# Bits 15..22 fit exactly in a float32, even for five peers.
+	flags|=fall.tier<<15 | roundi(fall.remaining*80.)<<17 | int(body.fell)<<22
 	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
 		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time])
@@ -355,6 +367,9 @@ func apply(s):
 	jump=s[9]
 	var flags=int(s[10])
 	noise=(flags>>5)&3
+	fall.tier=mini(2,(flags>>15)&3)
+	fall.remaining=minf(fall.RECOVERY[fall.tier],((flags>>17)&31)/80.)
+	body.fell=bool(flags&(1<<22))
 	climb_weight=((flags>>7)&255)/255.
 	fast=bool(flags&1)
 	ads=bool(flags&2)

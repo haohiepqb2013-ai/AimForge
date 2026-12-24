@@ -262,6 +262,9 @@ func receive_state(p):
 		return
 	if not units.has(p[2]):return
 	var pawn=units[p[2]]
+	if p[3]=="land":
+		preload("res://fall.gd").sound(g.cam if me==pawn else pawn.c.actor,g.radio,clampi(p[4],0,2))
+		return
 	if p[3]!="shot":
 		g.radio.foley(g.cam if me==pawn else pawn.c.actor,p[3],.89)
 		return
@@ -346,7 +349,8 @@ func spectator(dt):
 
 func first_person(dt):
 	g.cam.position=me.eye()
-	g.cam.rotation.z=me.view().z
+	g.cam.rotation.z=me.view().z+me.fall.shake()
+	if me.fall.remaining>0.:g.cam.position.y=maxf(me.base.y+1.03,g.cam.position.y-me.fall.dip())
 	g.base_pos=me.base
 	g.jump_y=me.jump
 	g.climb_weight=me.climb_weight
@@ -403,7 +407,9 @@ func tick(dt):
 		if entering:
 			u.c.actor.position+=u.entry_offset(t)
 		elif u.entry and not u.entry.done:u.entry.sample(1.)
-	if not me or me.body.hp<=0:spectator(dt)
+	if not me or me.body.hp<=0:
+		spectator(dt)
+		if me and me.body.fell:g.cue.text="Rơi từ độ cao"
 	elif entering:
 		g.cam.position=me.eye()+me.entry_offset(t)
 		g.cam.rotation=me.view()

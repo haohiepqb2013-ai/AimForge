@@ -186,7 +186,7 @@ func check_jump():
 				departed=true
 		assert(departed)
 		assert(g.base_pos.y==0. and g.jump_y==0.)
-		assert(m.loud==initial+int(not quiet))
+		assert(m.loud==initial+1)
 	print("TERRAIN_JUMP_CEILING_LANDING_OK")
 
 func check_brass():

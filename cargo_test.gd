@@ -21,13 +21,13 @@ func run():
 		assert(t.geo.targets.size()==1)
 		for i in 32:
 			var dir=Vector3.FORWARD.rotated(Vector3.UP,i*TAU/32.)
-			var from=-dir*(minf(1.5/maxf(.001,absf(dir.x)),.55/maxf(.001,absf(dir.z)))+.65)
+			var from=-dir*(minf(1.5/maxf(.001,absf(dir.x)),.55/maxf(.001,absf(dir.z)))+.85)
 			var start=frame*from
-			if not t.clear_body(start):continue
+			assert(t.clear_body(start))
 			var hit=t.surface_hit(start+Vector3.UP*.5,Vector3.UP*.5)
-			assert(hit and absf(hit[0].distance_to(start+Vector3.UP*.5)-.65)<.001)
+			assert(hit and absf(hit[0].distance_to(start+Vector3.UP*.5)-.85)<.001)
 			var arc=Vault.try_vault(t,BOUNDS,start,frame.basis*dir)
-			if not arc:continue
+			assert(arc,str([angle,i]))
 			var p=arc.settle(t)
 			assert(t.clear_body(p) and absf(p.y-size.y)<.001)
 			var state=[p,0.,0.,0.]
@@ -38,7 +38,7 @@ func run():
 			count+=1
 		var q=t.separate(frame*Vector3(1.75,0,.8))
 		assert(q!=null and t.clear_body(q))
-	assert(count>=112)
+	assert(count==224)
 	print("CARGO_RAY_MANTLE_EXIT_OK ",count)
 	var world=Terrain.new()
 	world.boxes=[AABB(Vector3(-2,0,-1.45),Vector3(4,1,.8)),AABB(Vector3(-2,0,-3),Vector3(4,3,.95))]

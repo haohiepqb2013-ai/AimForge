@@ -1,3 +1,42 @@
+# Chặng 2 · Kiện hàng và rơi tự do · 24/12/2026
+
+Tiếp nối `6b2a0c1` trên `aimforge-map-v2-stage2`, PR #20. Giữ bản đồ JSON, phím Space, C, Shift + C và cấu hình cũ. Cập nhật đồng bộ Host và Client. Phần dưới lưu lịch sử các bản trước.
+
+## Vì sao chân bị khóa và nắp nhấp nháy
+
+- Hai thùng đáy cũ của `crate_stack` rộng 0,49 W mỗi thùng, cách tâm 0,50 W. Khe 0,01 W làm mất mặt đỡ tại đường ghép. Đai cao bằng thân, cùng tâm Y nên hai mặt trên trùng nhau. Gờ vẽ của hộp thường cũng chỉ nhô 4 mm.
+- Lúc tâm chân vừa ra khỏi mép, logic cũ bỏ mặt đỡ trong khi kiểm tra thân vẫn mở rộng hộp 0,38 m. Sau một nhịp rơi, mọi hướng đi có thể bị từ chối. Hộp xoay đã có phép đổi trục đúng trong `Piece.hit`. AABB thế giới chỉ lọc sơ bộ trước phép giao đoạn trong tọa độ hộp.
+- `map_data.gd / validate, build` và `terrain.gd / parse, add_feature, markings` giữ một AABB cho hộp thẳng cũ, một khối định hướng cho hộp xoay. Áp dụng ngoại hình mới cho vật chắn đặc v2 cao 0,45–1,55 m, rộng và sâu từ 0,40 m, cũng như crate và crate_stack. Giữ cửa sổ, sàn và móng đồi. `combat.gd / ray` vẫn qua `duel.gd / blocked` và `terrain.gd / surface_hit`.
+- `props.gd / put` ghép kín cả tầng dưới thành một khối, tầng trên riêng để giữ bậc đứng bên phải. `map_geometry.gd / cargo, build, render_batch` dùng cùng biến đổi cho khối WALK + SHOT và hình vẽ. `cargo.gd / draw, panel` dựng pallet, nắp, ván, khung, đai bằng hai nhóm MultiMesh. Độ nhám 0,91 và 0,39. Mặt ván lùi 12 mm so với nẹp, không có đai chồng lên nắp. Chi tiết trang trí không tạo va chạm.
+- `terrain.gd / inside, landing_y, move_feet, separate, push_out` và `map_geometry.gd / Piece.contains` kiểm tra đĩa chân với cạnh và góc trong hệ tọa độ cục bộ. Chỉ buông mép khi đĩa chân rời hẳn. Tách ngang tối đa 4 vòng, từ chối dịch quá 12 cm. `vault.gd / stable, try_vault, Arc.settle` dò 12 điểm quanh chân, kiểm tra khoảng trống trên đường đi và biên, thử sâu thêm khi vào chéo. Sau leo chỉ nhận hiệu chỉnh nhỏ dưới 2 cm cùng độ cao. Dùng chung tại `main.step_climb`, `duel.vault_step` và `net_pawn.simulate`.
+
+## Hiệu chỉnh rơi
+
+| Hằng số trong fall.gd | Giá trị |
+| --- | --- |
+| UP_G / DOWN_G | 19 / 24 m/s² |
+| TERMINAL / AIR_ACCEL | 28 m/s / 14 m/s² |
+| MEDIUM / HIGH | Từ 2,2 m / trên 3,5 m |
+| RECOVERY | 0 / 0,20 / 0,38 s |
+| PACE | 100 / 78 / 42 % tốc độ |
+| DIP | 0 / 10,5 / 22 cm, giữ giới hạn mắt |
+| GAIN / PITCH của land | 0,94 / 1,16 / 1,32 và 1 / 0,88 / 0,74 |
+
+- `fall.gd / step` tách bước qua đỉnh và qua vận tốc giới hạn, tính tốc độ ngay tại mặt đỡ trước khi đặt vy về 0. Độ rơi lấy đỉnh thế giới trừ cao độ đáp. `apply` chỉ tính HP trên 3,5 m. Với x = max(0, v²/48 − 3,5), làm tròn 10 + 10x + 1,1x², tối đa 100 HP. Rơi đứng 3,51 / 5 / 7 / 9 m mất 10 / 27 / 58 / 98 HP. Giữ ngồi giảm 15% khi đòn gốc không gây chết. Từ 2,2 m luôn Ồn. Dưới ngưỡng này giữ luật nhảy ngồi im của `stealth.gd / landed`.
+- `terrain.advance`, `main.gd / reset_motion, start_climb, terrain_step, move_player, touchdown` và `fall.gd / steer, tick, pace, dip, shake, sound` xử lý rời mép, trần, quán tính, nhún, tiếng land có sẵn. Bám dốc, bậc, bắt đầu leo và hồi sinh xóa đỉnh rơi. Miễn sát thương áp dụng cho người chơi offline và báo HP giả định. Bot và người chơi online vẫn chịu sát thương như quy tắc giao chiến.
+- `fieldcraft.gd / handle`, `duel.gd / enter, try_climb, gravity_step, safe_move, follow, animate` dùng cùng trọng lực và kiểm tra độ rơi dự kiến trước khi đi khỏi mép. Bỏ sai số độ cao dưới 0,1 mm khi bám thang. `combat.gd / Fighter, finish_down, fall_death, strike, render`, `squad.gd / down, tick`, `review.gd / fall_death, describe, suggest`, `mission.gd / check_end, result_screen` ghi Rơi từ độ cao, không quy thành phát đạn hay hướng bắn lén.
+- `net_pawn.gd / simulate, snapshot, apply` để Host tính HP, dùng bit 15–22 cho mức rơi, thời gian và nguyên nhân chết. `net_match.gd / receive_state, first_person, tick`, `coop.gd / emit_sound, receive_state` đồng bộ phản hồi và âm thanh. Không thêm tệp âm thanh.
+
+## Kiểm thử
+
+Chạy `godot --headless --path . --script res://fall_test.gd -- --test` và thay tên script cho từng bộ. Kiểm tra cả Assertion và SCRIPT ERROR. Godot 4.8 đạt 110 mốc trong 13 bộ gồm game chính, AI, awareness, MVP, coach, mission, heightfield, terrain, stage2, vault, cargo, fall và online loopback. Godot 4.4.1 chạy lại 5 bộ terrain, stage2, vault, cargo và fall. Bài chạy game chính 4.8 còn cảnh báo ObjectDB khi thoát, cũng gặp trên bản gốc.
+
+- `cargo_test.gd` thử 7 yaw × 32 hướng, tia chạm, leo, đi khỏi mép, tách góc và từ chối khe 0,6 m. `vault_test.gd / check_cargo` leo qua lại 32 lượt trên bốn vị trí ở Khu tập kết 02. Xem thêm ba khung hình OpenGL của hộp xám, hộp nâu xoay và cụm thùng. Chưa playtest thủ công trên máy Windows.
+- `fall_test.gd` đo 30/60/144 Hz, bước hụt và nhảy khỏi sàn 3,6 m, nhảy ngồi, miễn HP, camera, trượt thang, bot né mép và chết do rơi. `terrain_test.gd / check_jump` đo từ lúc chân rời hẳn mép và yêu cầu Ồn dù giữ C khi đáp từ 3,6 m.
+- Thử tay ở examples/stage2_test.json. Đi qua lại hộp xám (-5, -13), hộp nâu (-4,6, 12), hộp xoay (4, 12) và nửa phải cụm thùng (-5, 2,6). Lên cầu thang, đi khỏi cạnh mở gần X=1,8 Z=−7. Thử có và không nhảy, bật tắt Damage, rồi trượt xuống thang bằng Shift + C để đối chiếu.
+
+---
+
 # Map v2 · Chặng 2 · Space, Vault/Mantle và nền đồi · 24/12/2026
 
 Nhánh `aimforge-map-v2-stage2`, PR #20 vào `aimforge-heightfield`. Bản nền `0263e57`, mã gameplay và test `7505a23`. Thoát game, giải nén AimForge-Stage2-Vault-Hills-Patch.zip vào gốc bản **đã cài Chặng 2** (cạnh AimForge.exe). Mọi máy Co-op nên dùng cùng bản. Giữ riêng profile.cfg, maps/ và music/. Không áp trực tiếp lên Chặng 1, bản Duel cũ hay bản chỉ có PCK.

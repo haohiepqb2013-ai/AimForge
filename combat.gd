@@ -17,6 +17,7 @@ class Fighter:
 	func fold():
 		return smoothstep(0.,.48,buckle)*(1.-smoothstep(.89,1.05,buckle))
 	var hp=100
+	var fell=false
 	var meds=3
 	var damage=[0,0,0,0,0,0]
 	var heal=0.
@@ -282,6 +283,28 @@ func retreat(c,reference=null,quick=false):
 		c.age=0.
 	else:c.set_phase(c.Phase.RUN)
 	return true
+func fall_death(c,human,distance):
+	if human and g.review and g.review.active:g.review.fall_death(distance)
+	finish_down(c,human)
+
+func finish_down(c,human):
+	var victim=player if human else enemy
+	rounds[1 if human else 0]+=1
+	last_loss=human
+	if human:g.stop_climb()
+	c.set_phase(c.Phase.DOWN,1.68)
+	if not human:c.begin_fall()
+	c.marker.visible=false
+	c.seen_at=-1
+	g.squad.down(c,human)
+	if human or g.squad.single():
+		g.gear.loading=0.
+		if g.gear.menu:g.gear.show_menu(false)
+		g.actions.clear()
+		g.locked.clear()
+	victim.drop=0.
+	g.radio.play("hurt" if human else "confirm")
+
 func strike(c,human,zone,melee=0,pellets=false):
 	var victim=player if human else enemy
 	if victim.hp<=0:return ""
@@ -295,21 +318,7 @@ func strike(c,human,zone,melee=0,pellets=false):
 	else:g.radio.play("head" if zone==0 else "hit",.92)
 	if victim.hp<=0:
 		if human and g.review and g.review.active:g.review.death(c,zone,melee>0 and not pellets)
-		rounds[1 if human else 0]+=1
-		last_loss=human
-		if human:g.stop_climb()
-		c.set_phase(c.Phase.DOWN,1.68)
-		if not human:c.begin_fall()
-		c.marker.visible=false
-		c.seen_at=-1
-		g.squad.down(c,human)
-		if human or g.squad.single():
-			g.gear.loading=0.
-			if g.gear.menu:g.gear.show_menu(false)
-			g.actions.clear()
-			g.locked.clear()
-		victim.drop=0.
-		g.radio.play("hurt" if human else "confirm")
+		finish_down(c,human)
 		return ("Bạn bị hạ" if human else "Hạ bot")+("  ·  Trúng đầu" if zone==0 else "  ·  "+LABELS[zone])
 	if not dropped and victim.drop>0:
 		g.radio.play("drop",.93,c.actor.position if not human else null)
@@ -518,7 +527,7 @@ func render(c):
 		if who.hp<=0:note="Đã bị hạ"
 		if j==0 and not g.opt("Damage"):
 			title="BẠN    •    Miễn sát thương"
-			note="Bot bắn trúng   %d lần"%g.late
+			note=last_notice if notify_time>0 and last_notice.begins_with("Rơi -") else "Bot bắn trúng   %d lần"%g.late
 		if j==1 and g.fair() and not c.visible_to_player():
 			title="ĐỐI THỦ   /   Khuất tầm nhìn"
 			note="Lắng nghe tiếng động"
@@ -530,7 +539,10 @@ func render(c):
 		hp_panels[j].color=Color("ff725e") if who.hp<=35 else (g.accent if j==0 else Color("ffb371"))
 	for edge in tint:edge.modulate.a=.26 if player.hp<=0 else clampf(player.flinch*2.8,0.,.86)
 	if c.phase==c.Phase.DOWN:
-		g.cue.text=("Bạn bị hạ" if last_loss else "Hạ bot")+("   •   Trúng đầu" if (player if last_loss else enemy).last==0 else "")+"   /   %.1f s"%maxf(.0,c.limit-c.age)
+		var victim=player if last_loss else enemy
+		var cause="   •   Trúng đầu" if victim.last==0 else ""
+		if victim.fell:cause="   •   Rơi từ độ cao"
+		g.cue.text=("Bạn bị hạ" if last_loss else "Hạ bot")+cause+"   /   %.1f s"%maxf(.0,c.limit-c.age)
 func pose_player():
 	var gun=g.weapon
 	g.gear.support.visible=true

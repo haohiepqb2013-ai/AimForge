@@ -197,7 +197,13 @@ func death(killer,zone,knife):
 	data.deaths.append(entry)
 	_show_card(entry)
 
+func fall_death(distance):
+	var entry={"side":"","dist":distance,"cause":"Rơi từ độ cao"}
+	data.deaths.append(entry)
+	_show_card(entry)
+
 func describe(e):
+	if e.side=="":return "Độ cao rơi %.2f m"%e.dist
 	return "Từ %s, %.1f m, %s%s  •  Bạn đang %s, mức %s (3 s cuối cao nhất: %s)"%[e.side,e.dist,e.gun," (đầu)" if e.head else "",e.pose,NOISE[e.noise],NOISE[e.loud]]
 
 func _show_card(e):
@@ -233,7 +239,7 @@ func suggest(d):
 		if bad>best[1]:best=[key,bad,"Hay vẩy %s ở nhóm %s (%d/%d lần lệch)."%["quá đà" if f[0]>=f[1] else "thiếu",FLICK[key],f[0]+f[1],n]]
 	var flank=0
 	for e in d.deaths:
-		if e.side!="trước mặt":flank+=1
+		if e.side not in ["","trước mặt"]:flank+=1
 	if d.deaths.size()>=3 and float(flank)/d.deaths.size()*.8>best[1]:
 		best=["peripheral",float(flank)/d.deaths.size()*.8,"%d/%d lần bị hạ đến từ hai bên hoặc sau lưng."%[flank,d.deaths.size()]]
 	if d.target_moving[1]>=10 and d.target_still[1]>=5:
