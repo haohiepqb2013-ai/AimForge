@@ -8,23 +8,86 @@ var trigger_node
 var rest={}
 var eject
 var gun
+var receiver: MeshInstance3D
+var hip_mesh: Mesh
+var ads_mesh: Mesh
+var sketchfab := false
+const NEW_SIGHTS = {
+	0: [Vector3(0,.053,.075), Vector3(0,.053,-.102), .27],
+	2: [Vector3(0,.075,.105), Vector3(0,.106,-.33), .20],
+	5: [Vector3(0,.034,.090), Vector3(0,.034,-.49), .19],
+}
 # Model-space rear/front centers measured from the replacement game meshes.
 const REAR=[Vector3(0,.039,-.006),Vector3(0,.065,-.025),Vector3(0,.073,-.034)]
 const FRONT=[Vector3(0,.039,-.248),Vector3(0,.074,-.478),Vector3(0,.079,-.527)]
-func iron_pose():
-	var aim=(FRONT[gun]-REAR[gun]).normalized()
+# Rifle stocks extend about 0.27 m behind the receiver in model space.
+# Seat them behind the view camera at full ADS so the butt face cannot render.
+const REAR_SIGHT_DEPTH=[.32,.19,.19]
+func iron_pose(view_scale=Vector3.ONE):
+	var sights: Array = NEW_SIGHTS[gun] if sketchfab else [REAR[gun], FRONT[gun], REAR_SIGHT_DEPTH[gun]]
+	var aim=(view_scale*(sights[1]-sights[0])).normalized()
 	var pitch=atan2(-aim.y,-aim.z)
-	var rear=Basis(Vector3.RIGHT,pitch)*REAR[gun]
+	var rear=Basis(Vector3.RIGHT,pitch)*(view_scale*sights[0])
+	# ARC's solid rear insert reaches above its nominal sight marker.
+	# Put the sight picture just above the insert.
+	if gun==2 and not sketchfab:rear.y+=.017*view_scale.y
 	# Keep rear sight a short distance ahead of the view camera.
-	return {"rotation":Vector3(pitch,0,0),"origin":Vector3(-rear.x,-rear.y,-.39-rear.z)}
+	return {"rotation":Vector3(pitch,0,0),"origin":Vector3(-rear.x,-rear.y,-sights[2]-rear.z)/view_scale}
 
+func set_ads_view(enabled: bool) -> void:
+	if receiver:
+		var mesh=ads_mesh if enabled else hip_mesh
+		if receiver.mesh!=mesh:receiver.mesh=mesh
+
+static func without_stock(source: ArrayMesh, to_weapon := Transform3D.IDENTITY, cut := .10) -> ArrayMesh:
+	var result=ArrayMesh.new()
+	for surface in source.get_surface_count():
+		var arrays=source.surface_get_arrays(surface)
+		var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+		var kept=PackedInt32Array()
+		for i in range(0,indices.size(),3):
+			var a=indices[i]
+			var b=indices[i+1]
+			var c=indices[i+2]
+			if maxf((to_weapon*vertices[a]).z,maxf((to_weapon*vertices[b]).z,(to_weapon*vertices[c]).z))<=cut:
+				kept.append(a)
+				kept.append(b)
+				kept.append(c)
+		if kept.is_empty():continue
+		arrays[Mesh.ARRAY_INDEX]=kept
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},source.surface_get_format(surface))
+		result.surface_set_material(result.get_surface_count()-1,source.surface_get_material(surface))
+	return result
+
+func relative_to_rig(node: Node3D) -> Transform3D:
+	var result := Transform3D.IDENTITY
+	while node != self:
+		result = node.transform * result
+		node = node.get_parent() as Node3D
+	return result
 
 static func mount(parent,id):
-	var model=Assets.instance("weapons/"+str(id))
+	var key=Assets.active_model_key("weapons/"+str(id))
+	var model=Assets.instance(key)
 	if not model:return null
 	var rig=new()
 	rig.gun=id
+	rig.sketchfab=key.begins_with("weapons/sketchfab/")
 	rig.add_child(model)
+	if id in [1,2] or (id==5 and rig.sketchfab):
+		var part := "SMG_Fixed" if id==1 else "ARC_Fixed"
+		if rig.sketchfab:
+			part = "m4a1_001_colt_m4_furniture_0" if id==2 else "m590_receiver_m590_furniture_0"
+		rig.receiver=model.find_child(part,true,false) as MeshInstance3D
+		if rig.sketchfab and not rig.receiver:
+			for mesh in model.find_children("*","MeshInstance3D",true,false):
+				if str(mesh.name).ends_with("_furniture_0"):rig.receiver=mesh
+		if rig.receiver and rig.receiver.mesh is ArrayMesh:
+			rig.hip_mesh=rig.receiver.mesh
+			rig.ads_mesh=without_stock(rig.hip_mesh,rig.relative_to_rig(rig.receiver),.16 if rig.sketchfab else .10)
+			if rig.ads_mesh.get_surface_count()==0:rig.receiver=null
+		else:rig.receiver=null
 	rig.muzzle=model.find_child("Muzzle",true,false)
 	rig.port=model.find_child("EjectPort",true,false)
 	rig.mag_node=model.find_child("Magazine",true,false)
@@ -34,6 +97,14 @@ static func mount(parent,id):
 	if not (rig.muzzle and rig.port and rig.mag_node and rig.bolt):
 		rig.free()
 		return null
+	if rig.sketchfab and id==2:
+		for mesh in model.find_children("*","MeshInstance3D",true,false):
+			if not str(mesh.name).ends_with("_stanag_mag_0"):continue
+			var local: Transform3D = rig.relative_to_rig(rig.mag_node).affine_inverse() * rig.relative_to_rig(mesh)
+			mesh.owner=null
+			mesh.reparent(rig.mag_node,false)
+			mesh.transform=local
+			break
 	for n in [rig.bolt,rig.mag_node,rig.trigger_node]:
 		if n:rig.rest[n]=n.position
 	parent.add_child(rig)

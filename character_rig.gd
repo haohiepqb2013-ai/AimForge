@@ -52,7 +52,7 @@ func apply_skin(skin_id,has_helmet):
 		current_skin=skin_id
 		if helmet:helmet.visible=has_helmet
 		return true
-	var next=Assets.instance("characters/operator") # all teams use the same SWAT geometry
+	var next=Assets.character(game.visual("GLB skin"))
 	if not next:return false
 	var nodes=next.find_children("*","Skeleton3D",true,false)
 	if nodes.is_empty():

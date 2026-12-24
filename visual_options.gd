@@ -3,6 +3,7 @@ extends RefCounted
 const ITEMS={
 	"Models":["Nhân vật",1,"AFM cổ điển","GLB tiêu chuẩn","GLB cao"],
 	"Skin":["Trang phục",0,"Đặc nhiệm","Dân quân","Thiết giáp","Băng đảng"],
+	"GLB skin":["Trang phục GLB",0,"Black Division","Shturman","Umbrella","Velikan","Polish Soldier","SWAT Operator","SWAT Remastered","SWAT 4K Remaster"],
 	"Bot skins":["Trang phục bot",0,"Theo ải","Ngẫu nhiên"],
 	"Weapons":["Vũ khí",1,"Cổ điển","GLB"],
 	"Animation":["Hoạt ảnh",1,"Đơn giản","Đầy đủ"],

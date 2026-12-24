@@ -11,6 +11,23 @@ const BC7_SOURCE={
 	"weapons/2":"56279944cc56d460ba5c6f1bbca7aa724c196b51bf5c5634fb8242d289d565fd"
 }
 const LIVE_MODELS=["characters/operator","weapons/0","weapons/1","weapons/2"]
+const SKETCHFAB_WEAPONS = ["weapons/0", "weapons/2", "weapons/5"]
+
+static func character(skin_id: int) -> Node3D:
+	var key := "characters/skins/%d" % skin_id
+	# Keep only the selected skin in the packed scene cache. Active instances
+	# still own their resources until their round is closed.
+	for file in scenes.keys():
+		if str(file).begins_with("characters/skins/") and file != key:
+			scenes.erase(file)
+	var model: Node3D = instance(key)
+	return model if model else instance("characters/operator")
+
+static func active_model_key(file: String) -> String:
+	if file in SKETCHFAB_WEAPONS:
+		var replacement := file.replace("weapons/", "weapons/sketchfab/")
+		if FileAccess.file_exists("res://art/" + replacement + ".glb"):return replacement
+	return file
 
 # Imported .scn files in portable installations can be older than the loose GLB.
 # Read the actual loose source first, including the updated embedded textures.
@@ -32,7 +49,7 @@ static func apply_compressed(root):
 
 static func prewarm():
 	for file in LIVE_MODELS+["weapons/3","weapons/4","weapons/5","animations/tactical"]:
-		scene(file)
+		scene(active_model_key(file))
 
 # The models must actually render; merely loading a PackedScene does not
 # exercise the mesh/material draw programs. Skip the draw pass on headless CI.
@@ -52,7 +69,7 @@ static func warm_render(host):
 	lamp.rotation_degrees=Vector3(-35,-40,0)
 	lamp.shadow_enabled=true
 	for file in LIVE_MODELS+["weapons/3","weapons/4","weapons/5"]:
-		var model=instance(file)
+		var model=character(host.visual("GLB skin")) if file=="characters/operator" and host.visual("Models") else instance(active_model_key(file))
 		if not model:continue
 		view.add_child(model)
 		if file=="characters/operator":model.position.y=-.85
