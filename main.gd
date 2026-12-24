@@ -1441,6 +1441,7 @@ func hidden_by_box(p):
 		return true
 	return false
 func on_target():
+	if mode==3 and lab.measured:return lab.is_on_target()
 	if combat():return course.fight.ray(course,false,cam.position,-cam.global_basis.z)[0]>=0
 	if mode==4 and (course.phase==DuelCourse.Phase.DOWN or (course.phase==DuelCourse.Phase.OPEN and course.door_progress<=.62)):
 		return false
@@ -1496,10 +1497,14 @@ func fire():
 	if mode==4:
 		squad.trigger()
 		return
+	if mode==3 and lab.measured and not lab.running:return
 	if not gear.consume():return
 	shots+=1
 	cooldown=0.09 if mode==3 else [0.23,0.075,0.105,0.35,0.82][active_weapon]
 	shoot_fx()
+	if mode==3 and lab.measured:
+		lab.shoot()
+		return
 	if on_target():
 		var head_hit=not actor_joints.is_empty() and (bot.position-cam.position).cross(-cam.global_basis.z).length()<.24*bot.scale.x
 		hits+=1
@@ -1549,6 +1554,9 @@ func _input(e):
 		return
 	if e is InputEventMouseMotion:
 		if mode==3 and (elapsed<0 or lab.part==1):return
+		if mode==3 and lab.measured:
+			lab.add_mouse(e.screen_relative)
+			return
 		var v=e.screen_relative*deg_to_rad(rate(opt("Game"),sens))/lerpf(1.0,magnification(),ads*ads*(3.0-2.0*ads))
 		cam.rotation.y-=v.x
 		cam.rotation.x=clamp(cam.rotation.x+v.y*(1 if opt("Invert Y") else -1),-1.4,1.4)
@@ -1605,7 +1613,7 @@ func _process(dt):
 	if elapsed<0:
 		if mode in [1,3]:gear.refresh()
 		if mode==3:
-			hud.text="Flick    /    Bắn từng bia, sau đó giữ laser để bám"
+			hud.text=lab.instruction()
 			lab.transition(dt)
 		pose_weapon(dt)
 		return
@@ -2028,40 +2036,163 @@ func captures():
 	put("Drill",0)
 	home()
 
+func press_lab(caption):
+	for b in ui.get_children():
+		if b is Button and b.text.begins_with(caption):
+			b.pressed.emit()
+			return
+	assert(false,"Missing lab button "+caption)
+
 func verify_lab():
 	var base=lab.read_current()
-	lab.begin(0)
-	assert(lab.pool.size()==3)
-	for step in 4:
-		var count=lab.jobs.size()
-		for j in count:
-			assert(mode==3 and lab.part==0)
-			elapsed=1.
-			var id=lab.jobs[j][0]
-			hits=4+id*2
-			shots=10
-			clock=.001
-			_process(.016)
-			assert(lab.part==1)
-			clock=.001
-			_process(.016)
-			assert(lab.part==2 and gear.pulse() and rig.mesh==art_cache["pulse"])
-			tracked=1.8+id*1.1
-			clock=.001
-			_process(.016)
-		if step<3:
-			lab.advance(lab.evaluate())
-	assert(lab.confirmed and lab.read_current()==base)
-	lab.apply()
-	assert(lab.read_current()==lab.pair)
-	lab.restore(cfg.get_value("calibration","previous"))
-	assert(lab.read_current()==base)
-	lab.rounds[0][1][3]=false
-	lab.evaluate()
-	assert(not lab.confirmed)
-	lab.train(lab.pair,false)
+	for game in [1,0]:
+		put("Game",game)
+		finder()
+		assert(lab.fov_locked)
+	press_lab("Làm nóng")
+	assert(lab.practice and lab.warmup)
+	elapsed=1.
+	clock=.001
+	_process(.016)
+	assert(lab.part==1)
+	clock=.001
+	_process(.016)
+	assert(lab.part==2 and gear.pulse() and rig.mesh==art_cache["pulse"])
+	clock=.001
+	_process(.016)
+	assert(lab.logbook().is_empty())
+	press_lab("Nhanh")
+	assert(lab.jobs.size()==3)
+	var original=bot.get_instance_id()
+	var first=lab.block.seed
+	elapsed=1.
+	_process(.12)
+	var goal=lab.goal
+	lab.pause()
+	press_lab("Tiếp tục")
+	assert(first==lab.block.seed and original==bot.get_instance_id())
+	elapsed=1.
+	_process(.12)
+	assert(goal==lab.goal and lab.count==0)
+	var mouse=InputEventMouseMotion.new()
+	var offset=lab._offset()
+	mouse.screen_relative=Vector2(offset.x,-offset.y)/rate(opt("Game"),sens)
+	_input(mouse)
+	assert(on_target() and (-cam.global_basis.z).dot((bot.position-cam.position).normalized())>.999)
+	fire()
+	assert(lab.count==1 and lab.samples.is_empty())
+	# Exercise both paths through the actual block scheduler and Vietnamese callbacks.
+	verify_blocks()
+	assert(lab.stage==1 and lab.progress.size()<=3)
+	press_lab("Tiếp tục")
+	assert(lab.stage==3 and lab.jobs.size()==20 and lab.pair[1]==base[1])
+	lab.pause()
+	press_lab("Rời bài đo")
+	press_lab("FOV   •")
+	press_lab("Ưu tiên")
+	press_lab("Nhanh")
+	verify_blocks()
+	press_lab("Tiếp tục")
+	assert(lab.stage==2)
+	verify_blocks()
+	assert(lab.pair[1]==110)
+	press_lab("Tiếp tục")
+	assert(lab.stage==3 and lab.jobs.size()==24)
+	var n=6
+	for k in 2:
+		for i in n:
+			var j=k*2*n+i
+			assert(lab.jobs[j].drill==lab.jobs[j+n].drill and lab.jobs[j].seed==lab.jobs[j+n].seed)
+			assert(lab.jobs[j].tag!=lab.jobs[j+n].tag)
+	assert(lab.jobs[0].tag==lab.jobs[-1].tag)
+	verify_blocks(true)
+	assert(lab.missing.size()==2 and lab.logbook().is_empty())
+	press_lab("Đo lại cặp thiếu")
+	verify_blocks()
+	assert(lab.confirmed and lab.report_data.ci95[0]>0 and lab.read_current()==base)
+	assert(lab.logbook().size()==1)
+	press_lab("Theo bài tập")
+	press_lab("←   Quay lại")
+	press_lab("Tập thích nghi")
 	for j in 3:lab.finish_trial()
+	press_lab("Áp dụng sens")
+	assert(lab.read_current()==lab.pair)
+	press_lab("Hoàn tác")
+	assert(lab.read_current()==base)
+	var saved=ConfigFile.new()
+	assert(saved.parse(cfg.encode_to_text())==OK)
+	var saved_row=saved.get_value("calibration","sessions")[0]
+	assert(saved_row.v2.ci95.size()==2)
+	press_lab("Lịch sử & đề xuất")
+	press_lab("Chi tiết")
+	press_lab("Theo bài tập")
+	press_lab("←   Quay lại")
+	press_lab("So lại với hiện tại")
+	verify_blocks(false,true)
+	assert(not lab.confirmed and is_zero_approx(lab.report_data.gain))
+	# A positive mean alone must not unlock Apply when the paired interval spans zero.
+	for d in lab.results["base"]:
+		for i in lab.results["base"][d].size():
+			lab.results["base"][d][i].score=50.
+			lab.results["new"][d][i].score=93. if i%2 else 13.
+	lab.schedule.seed=831
+	lab._decide()
+	assert(is_equal_approx(lab.report_data.gain,3.) and lab.report_data.ci95[0]<0. and not lab.confirmed)
+	assert(lab.read_current()==base)
+	print("LAB_V2_UNCERTAIN_GAIN_REJECTED_OK")
+	var legacy=saved_row.duplicate(true)
+	legacy.erase("v2")
+	lab.record_view(legacy)
+	press_lab("←   Lịch sử")
+	press_lab("Về bài đo")
+	press_lab("FOV   •")
+	press_lab("Ưu tiên")
+	press_lab("Chuyên sâu")
+	assert(lab.FLICKS[lab.level]==12 and lab.SEGMENTS[lab.level]==10)
+	lab.pause()
+	press_lab("Rời bài đo")
+	put("Game",4)
+	put("Sensitivity",0.)
+	finder()
+	press_lab("Cân bằng")
+	assert(lab.lo>0. and is_finite(lab.current[0]))
+	lab.pause()
+	press_lab("Rời bài đo")
+	put("Game",0)
+	put("Sensitivity",base[0])
 	print("PAIRED_LAB_OK")
+	print("LAB_V2_ABBA_BOOTSTRAP_HISTORY_UI_OK")
+
+func verify_blocks(omit=false,tie=false):
+	var guard=0
+	while playing and guard<100:
+		guard+=1
+		elapsed=1.
+		_process(.016)
+		var job=lab.block
+		assert(not lab.step_text.text.contains("°") and lab.running)
+		var better=(job.tag=="new" or job.tag=="110") and not tie
+		var tracking=lab.is_tracking()
+		if tracking:
+			actions[9]=true
+			assert(gear.pulse())
+		var total=(1+lab.SEGMENTS[lab.level]) if tracking else (lab.WARMUP[lab.level]+lab.FLICKS[lab.level])
+		for j in total:
+			if tracking:
+				lab.tr.t=1.99
+				lab.tr.on=1.65 if better else 1.
+				_process(.016)
+			else:
+				lab.tr.t=.27 if better else 1.14
+				lab.tr.over=1
+				lab.tr.landed=true
+				lab.aim=lab.goal
+				lab.shoot()
+			if omit and guard==1 and j==total-2:lab.engaged=false
+		if omit and guard==1:job.valid=false
+		assert(job.samples.size()==total-(1 if tracking else lab.WARMUP[lab.level]))
+	assert(guard<100)
+
 func verify_equipment():
 	start(0)
 	elapsed=1.
@@ -2237,13 +2368,13 @@ func verify_movement():
 		elif old and not v:hides+=1
 		old=v
 	assert(exposed>=3 and hides>=3)
-	lab.begin(0)
+	lab.train(lab.read_current(),true)
 	var original=bot.get_instance_id()
 	var beams=gear.rays[0].get_instance_id()
 	shots=5
 	hits=4
 	tracked=3.
-	lab.finish_trial()
+	lab.launch()
 	assert(original==bot.get_instance_id() and gear.rays[0].get_instance_id()==beams)
 	print("FLIGHT_PEEK_AND_REUSE_OK")
 

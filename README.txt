@@ -1,13 +1,11 @@
-AIM FORGE 0.11   •   Windows x64   •   Godot 4.8   •   Ngoại tuyến + Phòng Online
+AIM FORGE 0.11   •   LAB V2   •   Windows x64   •   Godot 4.8   •   Ngoại tuyến + Phòng Online
 
 CÁCH CÀI
 Chọn một gói duy nhất. Thoát game trước khi giải nén.
-• Đang dùng 0.10 — Giải nén AimForge-0.11-Patch.zip ngay cạnh AimForge.exe.
-  Chép đè các tệp trùng tên. Giữ nguyên engine, sound và profile.cfg.
-  Kiểm tra room.gd, net_match.gd và net_pawn.gd nằm cạnh main.gd.
-• Cài mới — Giải nén toàn bộ AimForge-0.11-Win64.zip vào thư mục có quyền ghi.
-  Mở AimForge.exe. Muốn chuyển hồ sơ cũ, đóng cả hai bản, chép profile.cfg sang thư mục mới.
-Bản đúng hiện V0.11 ở đầu màn Chơi. Không chạy trực tiếp trong trình xem ZIP.
+• Đang dùng 0.11 — Giải nén AimForge-Lab-v2-Patch.zip bên cạnh AimForge.exe, chép đè
+  lab.gd, main.gd, README.txt và HANDOFF.md. Giữ nguyên profile.cfg, maps và kho nhạc.
+• Cài mới — Giải nén AimForge-Lab-v2-Win64.zip vào thư mục có quyền ghi rồi mở AimForge.exe.
+Mở Tìm độ nhạy & góc nhìn. Bản Lab v2 có 3 bước, nút Ưu tiên và nút khóa FOV. Không chạy trực tiếp trong trình xem ZIP.
 Khi chia sẻ, gửi gói Win64 gốc để tránh kèm hồ sơ cá nhân. Người nhận không cần cài Godot hay Blender.
 
 PHÒNG ONLINE   /   2–5 NGƯỜI CHƠI + TỐI ĐA 5 KHÁN GIẢ
@@ -43,7 +41,7 @@ KẾT NỐI VÀ GIỚI HẠN
   Chưa có máy chủ trung gian, chuyển chủ, kết nối lại giữ mạng sống, chia đội hay bù trễ.
   Ping cao có thể khiến bước đi và kết quả bắn hiển thị chậm. Chế độ tập cũ vẫn chơi ngoại tuyến.
 
-TỆP CẬP NHẬT
+TỆP CẬP NHẬT PHÒNG ONLINE 0.11
 main.gd, duel.gd, gear.gd, combat.gd, room.gd, net_match.gd, net_pawn.gd, online_test.gd,
 HANDOFF.md và README.txt. Xem HANDOFF.md để kiểm tra từng phần.
 
@@ -131,24 +129,29 @@ Lịch sử chi tiết bắt đầu khi hoàn tất đối chứng trên 0.7.
 TÌM ĐỘ NHẠY & GÓC NHÌN
 1. Chọn Cài đặt → Chuột, kiểm tra đúng game, DPI của chuột và độ nhạy đang dùng.
    Minecraft Java dùng thang 0–200%. FOV là góc nhìn ngang theo độ. Không thay DPI giữa bài.
-2. Vào Chơi → Tìm độ nhạy & góc nhìn. Làm nóng 30 giây, sau đó chọn độ dài bài đo.
-   Nhanh có 13 lượt, Cân bằng có 17 lượt, Chuyên sâu có 36 lượt. Có thể khác ở biên thang đo.
-3. Bắn từng bia ở Flick, sau đó giữ nút bắn và rê laser bám bia ở Tracking.
-   Cùng vòng dùng chung trình tự bia, đường di chuyển và thời lượng. Game tắt ADS, WASD, giật và nạp đạn.
-4. Bước 1 quét độ nhạy quanh mức hiện tại. Bước 2 giữ độ nhạy và thử các FOV.
-   Bước 3 tinh chỉnh độ nhạy quanh mức thắng. Bước 4 đối chứng với cấu hình gốc, ẩn tên và đảo thứ tự.
-5. Esc hoặc chuyển sang ứng dụng khác sẽ tạm dừng. Tiếp tục để làm lại lượt đang dở.
-   Thoát bài đo hoặc đóng game sẽ kết thúc phiên. Mỗi lượt cần tối thiểu 2 lần trúng và 0,5 giây bám.
-   Có thể chỉ thử lại lượt thiếu dữ liệu, hoặc thử lại cả cặp nếu đang đối chứng.
-6. Tập thích nghi gồm 3 lượt với bia di chuyển tăng tốc dần. Áp dụng sẽ đổi cả sens và FOV.
-   Có thể hoàn tác lần áp dụng gần nhất tại màn đo khi dùng cùng game và DPI.
+2. Vào Chơi → Tìm độ nhạy & góc nhìn. Có thể làm nóng trước khi đo, không lưu điểm làm nóng.
+   Chọn Chiến thuật để ưu tiên vẩy gần và vừa, hoặc Tracking để ưu tiên hai bài bám.
+   Valorant và hồ sơ chung CS2 / Apex mặc định giữ FOV hiện tại. Bấm FOV để mở khóa nếu chơi Apex.
+3. Nhanh, Cân bằng, Chuyên sâu lần lượt đo 4, 8, 12 bia mỗi lượt hoặc 3, 6, 10 đoạn bám 2 giây.
+   Trước phần tính điểm có 1, 2, 3 bia làm quen tương ứng hoặc một đoạn bám làm quen.
+   Bắn từng bia, dùng mũi tên để tìm bia ngoài tầm nhìn. Ở bài bám, giữ nút bắn và rê laser theo bia.
+4. Tìm sens dùng vẩy gần, vẩy vừa và xoay rộng. Game điều chỉnh khoảng thử theo hướng vẩy
+   thừa hoặc thiếu, tối đa 3, 5, 6 vòng tương ứng với độ dài đã chọn.
+   Nếu mở khóa, bước góc nhìn so FOV gốc với 90°, 100°, 110° và 120° theo hai thứ tự đảo nhau.
+   Bia ngoại vi chỉ hiện 0,35 giây, xen kẽ bia gần. Bài bia nhỏ dùng biến thể của vẩy gần.
+5. Đối chứng ẩn cấu hình. Mỗi cặp dùng chung chuỗi mục tiêu. Vòng sau đảo thứ tự hai cấu hình.
+   Ngoài ba bài vẩy còn có bám mượt, bám đổi hướng và ngoại vi nếu FOV thay đổi.
+   Esc hoặc chuyển cửa sổ sẽ tạm dừng. Tiếp tục để làm lại lượt đang dở.
+   Lượt không thao tác trong phần tính điểm cần đo lại, kèm lượt ghép cặp khi đối chứng.
+6. Xem Theo bài tập tại kết quả hoặc chi tiết lịch sử. Tập thích nghi vẫn có ba lượt tăng tốc.
+   Chỉ khi nhấn Áp dụng, cấu hình mới được ghi. Có thể hoàn tác tại màn đo với cùng hồ sơ và DPI.
 
-CÁCH ĐỌC ĐIỂM
-Flick dùng x = số trúng mỗi giây × tỷ lệ chính xác từ 0 đến 1. Điểm F = 100 × (1 − exp(−x)).
-Tracking dùng T = 100 × thời gian bám / thời lượng bài. Điểm kết hợp là 2FT/(F+T), bằng 0 khi cả hai bằng 0.
-Điểm cuối lấy trung bình các lượt cùng cấu hình. Chênh dưới 0,5 điểm khi chọn mức thì ưu tiên giữ mức cũ.
-Chỉ đề xuất đổi nếu cấu hình thử thắng hơn nửa số cặp hợp lệ, điểm trung bình cao hơn ít nhất 3%
-và mọi lượt đối chứng đủ dữ liệu. Đây là quy tắc gợi ý của trò chơi. Hãy đo lại hôm khác để kiểm tra độ ổn định.
+CÁCH ĐỌC ĐIỂM LAB V2
+Bắn trúng được 40 điểm, thêm 30 nếu trúng ngay phát đầu, thêm tối đa 30 theo tốc độ.
+Bắn trượt hết lượt được 0. Điểm bám là phần trăm thời gian giữ laser trúng bia.
+Gợi ý đổi cần tăng ít nhất 2 điểm trên thang 100 và cận dưới khoảng bootstrap ghép cặp 95%
+lớn hơn 0 sau 2.000 lần lấy mẫu. Nếu chưa đạt cả hai điều kiện, game khuyên giữ cấu hình gốc.
+Khoảng này phản ánh dữ liệu của phiên. Nên đo lại hôm khác. Lịch sử cũ giữ cách tính của bản cũ.
 Quy đổi cm/360° tại cùng DPI áp dụng cho thao tác xoay ngang khi chưa ngắm.
 
 ĐẤU PHẢN XẠ
