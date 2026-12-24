@@ -201,6 +201,9 @@ var sky_program
 var motes_program
 var cfg=ConfigFile.new()
 const VisualOptions=preload("res://visual_options.gd")
+const VisualAssets=preload("res://visual_assets.gd")
+var target_visual
+var view_warm_keys={}
 var effects_pool
 func visual(key):
 	return VisualOptions.read(self,key)
@@ -344,6 +347,14 @@ func _ready():
 	mission=preload("res://mission.gd").new(self)
 	room=preload("res://room.gd").new(self)
 	materials()
+	# CPU decode, packing and GPU material warmup before the user can enter a round.
+	if visual("Models") or visual("Weapons"):
+		var loading=label("Loading models and materials...",40,320,24,INK)
+		if not testing and DisplayServer.get_name()!="headless":await get_tree().process_frame
+		VisualAssets.prewarm()
+		gear.prepare_visuals()
+		if not testing:await VisualAssets.warm_render(self)
+		if is_instance_valid(loading):loading.queue_free()
 	home()
 	if testing:
 		call_deferred("smoke")
@@ -1166,6 +1177,7 @@ func build():
 	respawn_time=0.
 	casings=null
 	wipe(arena)
+	gear.park_visuals()
 	wipe(weapon)
 	arena.visible=true
 	setup_view()
@@ -1257,6 +1269,21 @@ func build():
 	var model=make_actor()
 	bot=model[0]
 	actor_joints=model[1]
+	target_visual=null
+	if mode!=4 and not actor_joints.is_empty() and visual("Models"):
+		target_visual=VisualAssets.instance("characters/operator")
+		if target_visual:
+			for legacy in bot.get_children():
+				if legacy is Node3D:legacy.visible=false
+			bot.add_child(target_visual)
+			target_visual.position.y=-1.60
+			var sks=target_visual.find_children("*","Skeleton3D",true,false)
+			if not sks.is_empty():
+				var anim=AnimationPlayer.new()
+				target_visual.add_child(anim)
+				anim.add_animation_library("",VisualAssets.clips(target_visual.get_path_to(sks[0])))
+				if anim.has_animation("idle"):anim.play("idle")
+				target_visual.set_meta("motion_player",anim)
 	if mode==4:
 		course=DuelCourse.new(self)
 	cam.keep_aspect=Camera3D.KEEP_WIDTH
@@ -1290,6 +1317,22 @@ var waiting=0.0
 var late=0
 var message=""
 var info
+# Warm the actual first-person render path (not only an isolated viewport)
+# once per map/quality combination. No frame is presented until loading ends.
+func warm_round_view():
+	if testing or DisplayServer.get_name()=="headless" or not visual("Weapons") or not opt("Gun") or gear.pulse():return
+	var key=str([current_map,opt("Quality"),visual("Models"),visual("Weapons"),ultra.active,mode])
+	if view_warm_keys.has(key):return
+	var original=active_weapon
+	for id in gear.CAP.size():
+		gear.equip(id)
+		pose_weapon(0.)
+		RenderingServer.force_draw(false)
+		RenderingServer.force_draw(false)
+	gear.equip(original)
+	pose_weapon(0.)
+	view_warm_keys[key]=true
+
 func start(m):
 	if review:review.active=false
 	if m==4 and not online() and not mission.active and maps.current and maps.current.opposing_gates().is_empty():
@@ -1313,6 +1356,7 @@ func start(m):
 	seen=-1
 	wipe(ui)
 	build()
+	warm_round_view()
 	sens=opt("Sensitivity")
 	clock=opt("Seconds")
 	if motion.locked_center():motion.anchor()
@@ -1469,12 +1513,18 @@ func pose_weapon(dt):
 	var pose=Vector3(0.258+travel,-0.213+breathing,back)
 	if active_weapon==0:
 		pose=Vector3(0.174+travel,-0.17+breathing,back)
-	pose=pose.lerp(Vector3(0,-AIM_HEIGHT[last_scope],-0.39),ease)
+	var iron_pitch=0.
+	var ads_pose=Vector3(0,-AIM_HEIGHT[last_scope],-0.39)
+	if gear.embedded_sights():
+		var line=gear.visual_weapon.iron_pose()
+		iron_pitch=line.rotation.x
+		ads_pose=line.origin
+	pose=pose.lerp(ads_pose,ease)
 	pose.y-=sin(ads*PI)*0.016
 	pose.z+=recoil*0.056
 	weapon.position=pose*Vector3(ratio,ratio,1)*macro
 	weapon.scale=Vector3(ratio,ratio,1)*macro
-	weapon.rotation=Vector3((0.049*(1-ease)+recoil*0.094*(1-0.66*ease))*ratio,0.18*(1.0-ease)*ratio,-0.032*(1.0-ease)-0.083*sin(ads*PI)+0.023*recoil)
+	weapon.rotation=Vector3(iron_pitch*ease+(0.049*(1-ease)+recoil*0.094*(1-0.66*ease))*ratio,0.18*(1.0-ease)*ratio,-0.032*(1.0-ease)-0.083*sin(ads*PI)+0.023*recoil)
 	if sprinting and fair():
 		weapon.rotation.z+=.057*sin(run_phase)*move
 		weapon.rotation.x+=.029*sin(run_phase*2.)*move
@@ -1488,6 +1538,7 @@ func pose_weapon(dt):
 		weapon_mat.set_shader_parameter("flash_strength",fire_light)
 	gear.animate()
 	if combat():course.fight.pose_player()
+	gear.update_arms()
 	if blade.active() and (not combat() or not course.fight.player.busy()):
 		weapon.visible=false
 		blade.show_on(cam,true)
@@ -1518,6 +1569,10 @@ func pose_bot(dt):
 	var side_speed=travel.dot(bot.global_basis.x)/maxf(.001,dt)
 	run_axis=move_toward(run_axis,clampf(side_speed/3.,-1.,1.),dt*6.2)
 	var gait=sin(stride)*run_blend
+	if is_instance_valid(target_visual) and target_visual.has_meta("motion_player"):
+		var anim=target_visual.get_meta("motion_player")
+		var key="walk0" if run_blend>.12 else "idle"
+		if anim.has_animation(key) and anim.current_animation!=key:anim.play(key,.12)
 	if motion.locked_center():
 		for i in 2:
 			var j=actor_joints[i]

@@ -8,6 +8,59 @@ var g
 var ammo=[]
 var mag
 var visual_weapon
+var first_person
+var visual_pool
+var pooled={}
+const GunRig=preload("res://weapon_rig.gd")
+const ViewArms=preload("res://view_arms.gd")
+
+func prepare_visuals():
+	if not is_instance_valid(visual_pool):
+		visual_pool=Node3D.new()
+		visual_pool.name="VisualPool"
+		visual_pool.visible=false
+		g.add_child(visual_pool)
+	for id in CAP.size():
+		if not pooled.has(id):
+			var model=GunRig.mount(visual_pool,id)
+			if model:pooled[id]=model
+	if not is_instance_valid(first_person):
+		first_person=ViewArms.create(visual_pool)
+
+func park_visuals():
+	if not is_instance_valid(visual_pool):return
+	if is_instance_valid(visual_weapon) and visual_weapon.get_parent()==g.weapon:
+		visual_weapon.reparent(visual_pool,false)
+	visual_weapon=null
+	if is_instance_valid(first_person) and first_person.get_parent()==g.weapon:
+		first_person.reparent(visual_pool,false)
+
+func equip_visual(id):
+	prepare_visuals()
+	var node=pooled.get(id)
+	if not is_instance_valid(node):return null
+	node.reparent(g.weapon,false)
+	node.transform=Transform3D.IDENTITY
+	node.pose(1.,0.,false)
+	return node
+
+func embedded_sights():
+	return is_instance_valid(visual_weapon) and g.active_weapon in [0,1,2]
+
+func attach_arms():
+	if not g.visual("Models"):return
+	prepare_visuals()
+	if not is_instance_valid(first_person):return
+	if first_person.get_parent()!=g.weapon:first_person.reparent(g.weapon,false)
+	first_person.transform=Transform3D.IDENTITY
+	first_person.visible=true
+
+func update_arms():
+	if not is_instance_valid(first_person) or first_person.get_parent()!=g.weapon:return
+	first_person.drive(g.active_weapon,g.hands,support,visual_weapon)
+	g.hands.visible=false
+	support.visible=false
+
 var empty
 var support
 var target=-1
@@ -78,7 +131,13 @@ func restart_lab():
 	for beam in rays:beam.visible=false
 	dot.visible=false
 	equip(0)
+func pose_anchor():
+	var node=Node3D.new()
+	g.weapon.add_child(node)
+	return node
+
 func equip(id):
+	park_visuals()
 	g.wipe(g.weapon)
 	g.active_weapon=id
 	g.last_scope=0 if training else (int(g.opt("Laser scope")) if pulse() else g.optic(id))
@@ -90,25 +149,32 @@ func equip(id):
 	if premium:
 		fabric=g.weapon_mat.duplicate()
 		fabric.set_shader_parameter("fabric",true)
-	visual_weapon=null
-	g.rig=g.art(g.weapon,"pulse" if pulse() else prefix+"body"+n,g.weapon_mat)
-	if premium and not pulse():g.art(g.weapon,"kit"+n,g.weapon_mat)
-	if id==5:shotgun_parts(g.weapon)
-	g.moving_part=g.art(g.weapon,prefix+"cycle"+n,g.weapon_mat)
-	g.moving_part.visible=not pulse()
-	if not pulse() and g.visual("Weapons"):
-		visual_weapon=preload("res://weapon_rig.gd").mount(g.weapon,id)
-		if visual_weapon:
-			for child in g.weapon.get_children():
-				if child!=visual_weapon and child is Node3D:child.visible=false
-	g.hands=g.art(g.weapon,prefix+"grip"+n,fabric)
-	support=g.art(g.weapon,prefix+"support"+n,fabric)
-	mag=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
-	mag.visible=not pulse()
-	empty=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
+	# Acquire the already-instantiated model before creating visual nodes.
+	visual_weapon=equip_visual(id) if not pulse() and g.visual("Weapons") else null
+	attach_arms()
+	var has_arms=is_instance_valid(first_person) and first_person.get_parent()==g.weapon
+	if visual_weapon:
+		g.rig=pose_anchor()
+		g.moving_part=pose_anchor()
+		mag=pose_anchor()
+		empty=pose_anchor()
+	else:
+		g.rig=g.art(g.weapon,"pulse" if pulse() else prefix+"body"+n,g.weapon_mat)
+		if premium and not pulse():g.art(g.weapon,"kit"+n,g.weapon_mat)
+		if id==5:shotgun_parts(g.weapon)
+		g.moving_part=g.art(g.weapon,prefix+"cycle"+n,g.weapon_mat)
+		g.moving_part.visible=not pulse()
+		mag=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
+		empty=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
+	g.hands=pose_anchor() if has_arms else g.art(g.weapon,prefix+"grip"+n,fabric)
+	support=pose_anchor() if has_arms else g.art(g.weapon,prefix+"support"+n,fabric)
+	mag.visible=not pulse() and not visual_weapon
 	empty.visible=false
-	g.art(g.weapon,"lens"+str(g.last_scope),g.weapon_mat)
-	g.ultra.glass(g.last_scope)
+	if embedded_sights():
+		g.last_scope=0
+	else:
+		g.art(g.weapon,"lens"+str(g.last_scope),g.weapon_mat)
+		g.ultra.glass(g.last_scope)
 	g.burst=g.art(g.weapon,"flash")
 	g.burst.position.z=-g.MUZZLES[id]
 	if visual_weapon:
@@ -269,6 +335,8 @@ func step(dt):
 	elif ammo[g.active_weapon]<=0 and g.cooldown<=0 and g.opt("Auto reload"):
 		reload_mag()
 func animate():
+	g.hands.visible=true
+	support.visible=true
 	if pulse():
 		g.burst.visible=false
 		return

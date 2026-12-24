@@ -215,7 +215,8 @@ func mirror_weapon(c,scope=-1):
 		g.art(gun_holder,prefix+part+str(2 if active_id==5 else active_id))
 	if active_id==5:g.gear.shotgun_parts(gun_holder)
 	c.actor.set_meta("gun_id",active_id)
-	g.art(gun_holder,"lens"+str(active_scope))
+	if not (active_id in [0,1,2] and g.visual("Weapons") and preload("res://visual_assets.gd").scene("weapons/"+str(active_id))):
+		g.art(gun_holder,"lens"+str(active_scope))
 	c.muzzle.position.z=g.MUZZLES[active_id]*.9+.04
 	c.aim_dot.position.z=.12
 func reset_player():

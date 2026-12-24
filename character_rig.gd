@@ -1,6 +1,7 @@
 extends Node3D
 const Assets=preload("res://visual_assets.gd")
 const Gun=preload("res://weapon_rig.gd")
+const WeaponIK=preload("res://character_weapon_ik.gd")
 const SKINS=["operator","militia","armored","gang"]
 const TINT=["475547","8d6846","3b5064","683a38"]
 const STATES=["idle","walk","run","crouch","low","jump","fall","land","slide","vault","mantle","limp_left","limp_right","down","death"]
@@ -25,6 +26,11 @@ var flinch=""
 var active_mask=-1
 var last_time=0
 var muzzle_fx
+var legacy_nodes=[]
+var skinned=false
+var previous_feet=Vector3.ZERO
+var rhythm=1.
+var weapon_ik
 
 func setup(c):
 	game=c.g
@@ -34,18 +40,19 @@ func setup(c):
 	var b=c.fight.enemy
 	if not apply_skin(b.skin,b.has_helmet):return false
 	# Keep the legacy joints and visibility flags for mathematical rays and seating.
-	for source in [c.actor.get_child(0),c.joints[0][1],c.joints[1][1],c.joints[0][2],c.joints[1][2],c.limbs[0][0],c.limbs[0][1],c.limbs[1][0],c.limbs[1][1]]:
+	legacy_nodes=[c.actor.get_child(0),c.joints[0][0],c.joints[1][0],c.joints[0][1],c.joints[1][1],c.joints[0][2],c.joints[1][2],c.limbs[0][0],c.limbs[0][1],c.limbs[1][0],c.limbs[1][1]]
+	for source in legacy_nodes:
 		source.visible=false
 		source.set_meta("legacy_joint",true)
 	return true
 
 func apply_skin(skin_id,has_helmet):
 	skin_id=clampi(skin_id,0,3)
-	if current_skin==skin_id:
+	if current_skin==skin_id or (skinned and is_instance_valid(model)):
+		current_skin=skin_id
 		if helmet:helmet.visible=has_helmet
 		return true
-	var next=Assets.instance("characters/"+SKINS[skin_id])
-	if not next:next=Assets.instance("characters/operator")
+	var next=Assets.instance("characters/operator") # all teams use the same SWAT geometry
 	if not next:return false
 	var nodes=next.find_children("*","Skeleton3D",true,false)
 	if nodes.is_empty():
@@ -70,6 +77,7 @@ func apply_skin(skin_id,has_helmet):
 	active_mask=-1
 	gun=null
 	muzzle_fx=null
+	skinned=model.find_child("SWAT_Body",true,false)!=null
 	helmet=model.find_child("Helmet",true,false)
 	if helmet:helmet.visible=has_helmet
 	var fabric=StandardMaterial3D.new()
@@ -91,10 +99,20 @@ func apply_skin(skin_id,has_helmet):
 	hand=BoneAttachment3D.new()
 	skeleton.add_child(hand)
 	hand.bone_name="RightHand"
+	for bone_name in ["Head","LeftHand"]:
+		var socket=BoneAttachment3D.new()
+		socket.name="HeadSocket" if bone_name=="Head" else "LeftPalm"
+		skeleton.add_child(socket)
+		socket.bone_name=bone_name
 	for old in model.find_children("*","AnimationPlayer",true,false):old.active=false
 	player=AnimationPlayer.new()
 	model.add_child(player)
 	player.add_animation_library("",lib)
+	weapon_ik=WeaponIK.new()
+	weapon_ik.character=self
+	weapon_ik.align_wrist=true
+	weapon_ik.active=false
+	skeleton.add_child(weapon_ik)
 	tree=null
 	if full:build_tree()
 	else:
@@ -144,7 +162,9 @@ func build_tree():
 	var layer=AnimationNodeBlend2.new()
 	filtered(layer)
 	graph.add_node("Upper",layer)
-	graph.connect_node("Upper",0,"Motion")
+	graph.add_node("Cadence",AnimationNodeTimeScale.new())
+	graph.connect_node("Cadence",0,"Motion")
+	graph.connect_node("Upper",0,"Cadence")
 	graph.connect_node("Upper",1,"Aim")
 	var last="Upper"
 	for key in ["reload","swing","grip","kick","hit_l","hit_r","hit_f","hit_b"]:
@@ -175,6 +195,9 @@ func mask(body):
 	var bits=body.severed if game.visual("Parts")==2 else (body.fatal_parts if game.visual("Parts")==1 else 0)
 	if active_mask==bits:return
 	active_mask=bits
+	# SWAT has one weighted body mesh and combined headgear; do not distort it
+	# by applying the old rigid-part scaling effect.
+	if skinned:return
 	for zone in [0,2,3,4,5]:
 		var show_part=(bits&(1<<zone))==0
 		for m in parts.get(zone,[]):m.visible=show_part
@@ -187,6 +210,8 @@ func drive(c):
 	last_time=now
 	var b=c.fight.enemy
 	apply_skin(b.skin,b.has_helmet)
+	for legacy in legacy_nodes:
+		if is_instance_valid(legacy):legacy.visible=false
 	mask(b)
 	var local=c.actor.basis.inverse()*Vector3(c.last_step.x,0,c.last_step.y)
 	var direction=Vector2(-local.x,-local.z).normalized()
@@ -204,6 +229,15 @@ func drive(c):
 	elif walking:
 		if full and b.injury:key="limp_left" if b.injury==1 else "limp_right"
 		else:key="run" if c.sprinting else "walk"
+	if skinned:
+		var step=c.actor.position-previous_feet
+		previous_feet=c.actor.position
+		var speed=clampf(Vector2(step.x,step.z).length()/maxf(dt,.001),0.,8.)
+		var desired_rate=clampf(speed/(4.9 if c.sprinting else 2.3),.78,1.28) if walking and speed>.2 and key in ["walk","run","low"] else 1.
+		rhythm=move_toward(rhythm,desired_rate,dt*2.4)
+		if tree:tree.set("parameters/Cadence/scale",rhythm)
+		else:player.speed_scale=rhythm
+		rotation.z=lerp_angle(rotation.z,-c.actor.rotation.z*.16,1.-exp(-dt*9.))
 	jump_height=c.visual_jump
 	if key!=previous:
 		if tree:tree.active=true
@@ -233,12 +267,17 @@ func drive(c):
 		if gun and gun.gun!=c.fight.active_id:
 			gun.free()
 			gun=null
+			muzzle_fx=null
 		if not gun and Assets.scene("weapons/"+str(c.fight.active_id)):
 			gun=Gun.mount(hand,c.fight.active_id)
 		if gun:
+			gun.top_level=true
 			c.fight.gun_holder.visible=false
 			gun.visible=c.rifle.visible and not c.blade.active() and not (active_mask&4)
-			gun.global_basis=(c.rifle.global_basis*Basis(Vector3.UP,PI)).scaled(Vector3.ONE*.9)
+			gun.global_transform=c.fight.gun_holder.global_transform
+			weapon_ik.is_left=b.left
+			weapon_ik.use_support=not b.left and not b.backup and c.fight.bot_reload<=0.
+			weapon_ik.active=gun.visible and b.hp>0 and b.drop<=0 and b.heal<=0 and c.climb_weight<=0.
 			gun.pose(.065-c.actor_flash if c.actor_flash>0 else 1.,c.fight.bot_reload,game.opt("Flash"))
 			if not muzzle_fx:muzzle_fx=game.art(gun,"flash")
 			muzzle_fx.position=gun.socket()
