@@ -202,6 +202,9 @@ func discharge():
 		locked_at=-1
 		return
 	if fight and not fight.ready_to_fire():return
+	if g.mission.active and fight.active_id==5 and actor.position.distance_to(sight_point)>14.:
+		if skill<2 and phase==Phase.AIM:close_in()
+		return
 	var origin=aim_from()
 	var dir=(solution-origin).normalized()
 	if sprinting:
@@ -646,6 +649,7 @@ func enter():
 	moving_weight=0.
 	if wave>1 or slot>0:fight.primary=posmod(int(g.opt("Weapon"))+slot+wave-1,g.GUNS.size())
 	if fight and g.training and g.training.bot_gun>=0:fight.primary=g.training.bot_gun
+	if g.mission.active:fight.primary=g.mission.weapon(slot)
 	if fight:fight.reset_wave(self)
 	pick=-1
 	var entry=doors[door].position
@@ -741,6 +745,9 @@ func approach(short_move=false):
 			var slot=firing_slot(b,normal,normal.orthogonal()*side)
 			if slot.is_empty():continue
 			var rating=(abs(remaining-6.2) if short_move else abs(gain-7.6)*.74)+travel*.4+randf_range(0.,1.5)
+			if g.mission.active and fight.active_id==5:
+				# Approach a compact corner instead of exposing the SG8 in a long lane.
+				rating+=absf(remaining-4.)*.8+absf(half.dot(normal.orthogonal()))*.4
 			for ally in g.squad.units:
 				if ally!=self and ally.pick==i and ally.corner:rating+=12.
 			rating+=g.squad.director.cost(self,shelter)
@@ -828,6 +835,7 @@ func tactics(dt):
 	switch_for(dist)
 
 func switch_for(dist):
+	if g.mission.active:return
 	if g.training and g.training.bot_gun>=0:return
 	var desired=weapon_for_range(dist)
 	if desired==fight.primary or randf()>[.0,.37,.58,.81,1.][skill]:return
@@ -989,6 +997,7 @@ func tick(dt,simulated_usec=-1):
 		if age>=limit:
 			approach()
 	elif phase==Phase.DOWN:
+		if g.mission.active:return
 		if age>=limit:
 			enter()
 	else:

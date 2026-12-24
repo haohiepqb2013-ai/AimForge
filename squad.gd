@@ -73,6 +73,8 @@ func coordinate():
 
 func noise(kind,origin,source=null):
 	if not g.playing or g.elapsed<0:return
+	if g.mission.active and source==null and director.LOUD.get(kind,0)==2:
+		g.mission.loud+=1
 	for c in units:
 		if source!=null:
 			# A friendly footfall can turn a head, never create a player contact.
@@ -118,6 +120,7 @@ func begin():
 	focus(units[0])
 
 func gate(c):
+	if g.mission.active:return g.mission.gate(c.slot)
 	var free=enemy_gates.duplicate()
 	for other in units:
 		if other!=c:free.erase(other.door)
@@ -220,6 +223,7 @@ func check_pass(origin,dir,stop,hit_surface=false):
 func tick(dt):
 	joke_tick(dt)
 	var lead=units[0].fight
+	if g.mission.active and (loss_timer>0. or progress>=quota):return
 	if loss_timer>0.:
 		loss_timer=maxf(0.,loss_timer-dt)
 		g.cue.text="Bạn bị hạ   /   %.1f s"%loss_timer
