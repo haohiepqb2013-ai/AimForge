@@ -373,10 +373,15 @@ func shotgun_parts(parent):
 	for i in 8:
 		g.mesh(parent,Vector3(0,-.051,-.386-.023*i),Vector3(.072,.065,.014),Color("ad572a"))
 
-static func pattern(axis):
+static func pattern(axis,shot_seed=-1):
 	var right=axis.cross(Vector3.UP).normalized()
 	var up=right.cross(axis)
-	var phase=randf()*TAU
+	var phase=0.
+	if shot_seed<0:phase=randf()*TAU
+	else:
+		var rng=RandomNumberGenerator.new()
+		rng.seed=shot_seed
+		phase=rng.randf()*TAU
 	var rays=[axis]
 	for i in range(1,9):
 		var a=phase+i*2.399963

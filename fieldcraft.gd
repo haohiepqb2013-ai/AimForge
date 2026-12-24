@@ -118,7 +118,7 @@ func escape(c):
 	if c.momentum>3.5 and c.glide.delay<=0 and toward.dot(c.last_step)>.45:
 		c.glide.low_before=false
 		if c.glide.step(0.,true,Vector3(toward.x,0,toward.y)*c.momentum,true,true):
-			c.g.radio.foley(c.actor,"skid",.92)
+			c.bot_sound("skid",.92)
 			return
 	if jump_cd<=0:
 		jump_speed=5.6
@@ -176,7 +176,7 @@ func handle(c,dt):
 			c.g.squad.cancel_taunt(c)
 			c.aim()
 		quiet=0.
-		if (c.known-c.actor.position).normalized().dot(-c.g.cam.global_basis.z)>.6:
+		if (c.known-c.actor.position).normalized().dot(c.target_forward())>.6:
 			if punish<=0:strafe_time=0.
 			punish=maxf(punish,.28)
 		if c.fight.recovering and not quick_cover and c.fight.enemy.drop<=0 and c.fight.recover_time>.36:
@@ -214,7 +214,7 @@ func handle(c,dt):
 		c.visual_jump=maxf(0.,c.visual_jump+jump_speed*dt)
 		if c.visual_jump<=0:
 			jump_speed=0.
-			if c.glide.landed(true):c.g.radio.foley(c.actor,"land",.94)
+			if c.glide.landed(true):c.bot_sound("land",.94)
 	if attention<=0:
 		pending=""
 		priority=0
@@ -226,7 +226,7 @@ func handle(c,dt):
 	if c.tracking and c.skill>=2:
 		pending=""
 		if c.skill>=3 and c.g.free_zone() and c.actor.position.distance_to(c.known)<3.8 and role!=DECOY:
-			stalk=(c.known-c.actor.position).normalized().dot(-c.g.cam.global_basis.z)>.6
+			stalk=(c.known-c.actor.position).normalized().dot(c.target_forward())>.6
 		if finish>0 and next_plan<=0:push(c)
 		return
 	if pending!="" and next_plan<=0:
@@ -334,7 +334,7 @@ func posture(c,dt):
 			slide_now=(c.route[-1]-c.anchor()).normalized().dot(c.last_step)>.65
 	var velocity=Vector3(c.last_step.x,0,c.last_step.y)*c.momentum
 	if c.glide.step(dt,slide_now,velocity,c.visual_jump<=0 and jump_speed<=0,fit and fast):
-		c.g.radio.foley(c.actor,"skid",.92)
+		c.bot_sound("skid",.92)
 	return fast and not low
 
 func leg_point(c):

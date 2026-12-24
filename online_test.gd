@@ -191,6 +191,7 @@ func run():
 	pump()
 	assert(not b.active())
 	print("ONLINE_LOOPBACK_OK")
+	coop_checks(h,a,b,others)
 	quit()
 
 func capacity(h):
@@ -227,3 +228,162 @@ func capacity(h):
 	print("LEAVE_ALL_OK")
 	clients.clear()
 
+
+func coop_checks(h,a,b,others):
+	port+=1
+	connect_test(h,true)
+	connect_test(a)
+	connect_test(b,false,true)
+	pump()
+	h.g.press_lab("Vượt ải Co-op")
+	h.select_trial(3)
+	pump()
+	assert(h.coop and a.coop and b.coop and a.title=="Nhà xe 07" and a.layout.terrain)
+	a.ready_up()
+	pump()
+	assert(h.can_start())
+	h.choose_level(5)
+	pump()
+	assert(not h.can_start() and a.level==5 and b.stage_index==3)
+	h.choose_level(1)
+	pump()
+	a.ready_up()
+	pump()
+	h.launch()
+	pump(36)
+	assert(h.game and a.game and b.game.watching and h.g.terrain and a.g.terrain)
+	assert(a.game.me.entry and not a.game.me.entry.temporary)
+	assert(h.game.me.entry.gate==h.game.units[a.uid].entry.gate)
+	assert(h.g.squad.units.size()==4 and a.g.squad.units.size()==4)
+	assert(h.g.squad.units[0].skill==0 and a.g.squad.units[0].skill==0)
+	pump(133)
+	assert(h.game.elapsed>=0 and a.game.me.entry.done)
+	print("COOP_LOBBY_LOAD_GATES_OK")
+	for c in h.g.squad.units:c.fight.bot_lockout=90.
+	var guest=h.game.units[a.uid]
+	var host=h.game.me
+	guest.base=Vector3(-5,0,13.3)
+	a.g.cam.rotation=Vector3.ZERO
+	a.g.actions[0]=true
+	a.g.actions[14]=true
+	pump(54)
+	a.g.actions.clear()
+	assert(guest.base.y>1. and a.game.me.base.y>1. and b.game.units[a.uid].base.y>1.)
+	assert(guest.noise==2 and guest.reported_noise==2)
+	var before=guest.base
+	var fake=["control",h.epoch,guest.seq+1,0,0.,0.,"",0,true,1,2,Vector3(12,30,5),7,2]
+	h.game.receive_input(a.uid,fake)
+	assert(guest.base==before and guest.reported_pose==7)
+	h.game.receive_input(a.uid,["control",h.epoch,1])
+	assert(guest.base==before)
+	print("COOP_RAMP_AUTHORITY_NOISE_OK")
+	guest.base=Vector3(0,0,0)
+	guest.pose(.01)
+	var attacker=h.g.squad.units[0]
+	attacker.set_phase(attacker.Phase.AIM,50.)
+	attacker.actor.position=Vector3(0,5.2,0)
+	attacker.floor_y=3.6
+	h.game.attack(-1,2,attacker.actor.position,Vector3.DOWN,false)
+	assert(guest.body.hp==100)
+	attacker.actor.position=Vector3(0,1.6,4)
+	attacker.floor_y=0.
+	attacker.actor.rotation=Vector3(0,PI,0)
+	h.game.choose_target(attacker)
+	assert(attacker.opponent==guest and attacker.can_see())
+	attacker.fight.bot_lockout=0.
+	attacker.fight.burst_count=1
+	attacker.sprinting=false
+	attacker.locked_at=1
+	attacker.solution=guest.eye()
+	attacker.discharge()
+	assert(guest.body.hp==0 and host.body.hp==100)
+	attacker.fight.bot_lockout=90.
+	for i in 55:
+		pump(1)
+		if a.game.watching and b.game.units[a.uid].body.hp==0 and not a.game.last_hit.is_empty():break
+	assert(a.game.watching and a.game.follow==1 and not h.game.watching and h.game.ended=="",str([a.game.watching,a.game.follow,h.game.watching,h.game.ended,h.game.living(),a.game.living()]))
+	assert(a.game.last_hit.victim==a.uid and b.game.units[a.uid].body.hp==0)
+	host.base=Vector3(0,0,0)
+	host.pose(.01)
+	h.game.attack(-1,2,Vector3(0,1.6,4),Vector3.FORWARD,false)
+	pump(54)
+	assert(not h.game and not a.game and not b.game)
+	assert(not h.result.won and not a.result.won and not b.result.won and h.best()==0)
+	print("COOP_OCCLUSION_SPECTATE_WIPE_OK")
+	h.replay()
+	a.replay()
+	for i in 250:
+		pump(1)
+		if a.game and a.game.elapsed>=0.:break
+	assert(h.game and a.game and a.game.elapsed>=0. and h.game.me.body.hp==100)
+	assert(h.game.units[a.uid].body.hp==100 and h.g.squad.progress==0)
+	for c in h.g.squad.units:c.fight.bot_lockout=90.
+	a.game.action("gun",5)
+	pump(48)
+	guest=h.game.units[a.uid]
+	assert(guest.gun==5)
+	guest.base=Vector3(0,0,18)
+	a.g.cam.rotation=Vector3.ZERO
+	var bot=h.g.squad.units[0]
+	bot.actor.position=Vector3(0,1.60,16.25)
+	bot.shift=Vector2.ZERO
+	bot.actor.rotation=Vector3.ZERO
+	bot.set_phase(bot.Phase.AIM,40.)
+	bot.fight.enemy.hurt(4,0,5)
+	pump(13)
+	assert(a.g.squad.units[0].fight.enemy.buckle>0)
+	bot.fight.enemy.buckle=0.
+	bot.actor.position=Vector3(0,1.60,16.25)
+	a.g.cam.rotation.x=-.2
+	a.game.action("fire")
+	pump(22)
+	assert(h.game.latest_seed>0 and a.game.latest_seed==h.game.latest_seed and b.game.latest_seed==h.game.latest_seed)
+	assert(a.game.pellet_dirs.size()==9)
+	for i in 9:assert(a.game.pellet_dirs[i].is_equal_approx(h.game.pellet_dirs[i]))
+	assert(guest.kills==1 and h.g.squad.progress==1 and a.g.squad.progress==1)
+	assert(b.g.squad.units[0].fight.enemy.hp==0)
+	assert(a.g.casings.cells.size()==1 and a.g.casings.cells.keys()==b.g.casings.cells.keys())
+	print("COOP_SHOTGUN_SEED_HIT_OK")
+	for slot in range(1,4):
+		var c=h.g.squad.units[slot]
+		c.actor.position=Vector3(0,1.6,14)
+		c.set_phase(c.Phase.AIM)
+		h.game.attack(1,2,h.game.me.eye(),Vector3.FORWARD,false)
+	pump(56)
+	assert(h.result.won and a.result.won and b.result.won)
+	assert(a.result.scores[1][1]==3 and b.result.scores[a.uid][1]==1)
+	assert(h.best()>0 and a.best()==h.best() and b.best()==0)
+	assert(not h.g.cfg.has_section_key("missions",h.best_key()))
+	assert(h.g.mission.selected==0 and not h.g.mission.active)
+	print("COOP_WIN_SCORE_RECORD_OK")
+	h.return_lobby()
+	pump()
+	b.open()
+	for other in others:connect_test(other)
+	pump()
+	h.select_trial(2)
+	h.choose_level(5)
+	pump()
+	for other in others:other.ready_up()
+	a.ready_up()
+	pump()
+	h.launch()
+	pump(169)
+	assert(h.game.units.size()==5 and a.g.squad.units.size()==5 and a.g.squad.units[0].skill==4)
+	assert(var_to_bytes(h.game.frame()).size()<1200 and var_to_bytes(h.game.bot_frame()).size()<1200)
+	h.game.attack(1,2,h.game.me.eye(),Vector3.UP,false)
+	connect_test(b,false,true)
+	pump(26)
+	assert(b.game and b.game.watching and b.game.units.size()==5 and b.g.squad.units.size()==5)
+	assert(not b.g.casings.cells.is_empty())
+	for other in others:other.open()
+	pump()
+	assert(h.game.units.size()==2 and h.game.ended=="")
+	h.finish("Test")
+	pump()
+	h.select_map(1)
+	pump()
+	assert(not a.coop and not h.coop and not a.g.mission.active)
+	h.open()
+	pump()
+	print("COOP_FIVE_PLAYERS_LATE_WATCH_RETURN_OK")

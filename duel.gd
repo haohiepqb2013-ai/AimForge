@@ -5,6 +5,7 @@ const NAMES=["Mở cửa","Di chuyển","Ẩn nấp","Ló góc","Đang ngắm","
 const BOUNDS=Rect2i(-39,-73,79,85)
 const LOCK_HEIGHT=1.60
 var g
+var opponent # Host-selected NetPawn. No client camera drives AI.
 var solids=[]
 var doors=[]
 var door=-1
@@ -110,7 +111,18 @@ func anchor():
 	return pos2(actor.position)-shift
 func aim_from():
 	return rifle.to_global(Vector3(0,.02,.03))
+func target_eye():
+	return opponent.eye() if opponent else g.cam.position
+
+func target_forward():
+	return -Basis.from_euler(opponent.view()).z if opponent else -g.cam.global_basis.z
+
+func bot_sound(kind,gain):
+	if g.online() and g.room.coop:g.room.game.emit_sound(-slot-1,kind)
+	else:g.radio.foley(actor,kind,gain)
+
 func torso():
+	if opponent:return opponent.c.actor.to_global(Vector3(0,-.382,0))
 	var center=g.base_pos.lerp(g.cam.position,.50)
 	center.y=g.cam.position.y-(.36 if g.crouch>.26 else .43)
 	return center
@@ -120,12 +132,13 @@ func zoom_power():
 
 func can_see():
 	if phase in [Phase.DOWN,Phase.OPEN]:return false
-	var d=g.cam.position-actor.position
+	if g.online() and g.room.coop and (not opponent or opponent.body.hp<=0):return false
+	var d=target_eye()-actor.position
 	var f=actor.global_basis.z
 	var zoom=zoom_power() if load_pose>.9 else 1.
 	if f.dot(d.normalized())<.23+.53*(1.-1./zoom):return false
-	if not blocked(actor.position,g.cam.position):
-		sight_point=g.cam.position
+	if not blocked(actor.position,target_eye()):
+		sight_point=target_eye()
 		return true
 	var body=torso()
 	if not blocked(actor.position,body):
@@ -139,7 +152,7 @@ func observe(dt):
 	keep_angle=maxf(0.,keep_angle-dt)
 	if can_see():
 		var steady=known.distance_to(sight_point)<.018
-		var facing=-g.cam.global_basis.z.dot((actor.position-g.cam.position).normalized())>.965
+		var facing=target_forward().dot((actor.position-target_eye()).normalized())>.965
 		holding=holding+dt if facing and steady else 0.
 		if holding>.27:keep_angle=2.1
 		if not tracking and skill>=2:g.squad.cancel_taunt(self)
@@ -171,9 +184,9 @@ func sample_aim(now):
 	var point=sight_point
 	var mid=torso()+Vector3.UP*(.075 if skill==4 else .028)
 	var chest_clear=not blocked(actor.position,mid) and not blocked(aim_from(),mid)
-	if chest_clear and not (aim_high and point==g.cam.position):point=mid
+	if chest_clear and not (aim_high and point==target_eye()):point=mid
 	field.aim_leg=false
-	if not chest_clear and point!=g.cam.position:
+	if not chest_clear and point!=target_eye():
 		var leg=field.leg_point(self)
 		if leg!=null:
 			point=leg
@@ -229,32 +242,38 @@ func discharge():
 		for ally in g.squad.units:
 			if ally!=self and ally.fight.ray(ally,false,actor.position,line)[1]<contact[1]:return
 		blade.attack()
-		g.radio.foley(actor,"swing",.86)
+		bot_sound("swing",.86)
 		fight.bot_lockout=.63
 		fight.burst_count=0
 		locked_at=-1
 		if contact[1]<=Blade.REACH:
-			var back=line.dot(-g.cam.global_basis.z)>.45
-			g.radio.foley(g.cam,"slash",.95)
-			feedback=fight.strike(self,true,contact[0],Blade.power(contact[0],contact[1],back))
+			var back=line.dot(target_forward())>.45
+			if opponent:g.room.game.attack(-slot-1,fight.active_id,actor.position,line,true)
+			else:
+				g.radio.foley(g.cam,"slash",.95)
+				feedback=fight.strike(self,true,contact[0],Blade.power(contact[0],contact[1],back))
 			alert=.7
 		return
 	blade.drawn=false
-	fight.shell(actor,floor_y)
-	g.radio.shot(fight.active_id,origin)
+	if opponent:
+		entry=g.room.game.attack(-slot-1,fight.active_id,origin,dir,false)
+		struck=entry[1]
+	else:
+		fight.shell(actor,floor_y)
+		g.radio.shot(fight.active_id,origin)
 	if fight:
 		fight.bot_ammo[fight.active_id]-=1
 		fight.bot_lockout=g.INTERVAL[fight.active_id]
 		fight.burst_count-=1
 		field.follow_up=true
 	enemy_shots+=1
-	if fight.active_id==5:
+	if not opponent and fight.active_id==5:
 		entry=fight.volley(self,true,origin,dir)
 		struck=entry[1]
 	last_hit=struck!=INF
 	if last_hit:
 		g.late+=1
-		feedback=entry[2] if fight.active_id==5 else fight.strike(self,true,entry[0])
+		if not opponent:feedback=entry[2] if fight.active_id==5 else fight.strike(self,true,entry[0])
 		if skill==4 and g.fair() and entry[0]>=4 and phase!=Phase.DOWN:
 			field.finish=2.4
 			field.next_plan=0.
@@ -436,7 +455,7 @@ func vault_step(dt):
 	walking=true
 	sprinting=false
 	if vault_left<=0.:
-		if glide.landed(skill>=3):g.radio.foley(actor,"land",.94)
+		if glide.landed(skill>=3):bot_sound("land",.94)
 		plan(vault_goal)
 
 
@@ -931,10 +950,10 @@ func follow(dt):
 		p=pos2(next)
 		actor.position.y+=next.y-floor_y
 		floor_y=next.y
-	if g.casings and g.casings.crossed(slot+1,Vector3(initial.x,floor_y,initial.y),Vector3(p.x,floor_y,p.y),visual_jump<=0 and (was_sliding or glide.remaining>0 or (fast and not low))):
+	if g.casings and g.casings.crossed(-slot-1 if g.online() else slot+1,Vector3(initial.x,floor_y,initial.y),Vector3(p.x,floor_y,p.y),visual_jump<=0 and (was_sliding or glide.remaining>0 or (fast and not low))):
 		actor.position.x=p.x
 		actor.position.z=p.y
-		g.radio.foley(actor,"casing",1.)
+		bot_sound("casing",1.)
 	var displacement=p-initial
 	if displacement.length_squared()>.0000001:
 		last_step=displacement.normalized()
@@ -948,7 +967,7 @@ func follow(dt):
 			actor.position.x=p.x+shift.x
 			actor.position.z=p.y+shift.y
 			if phase==Phase.SOUND_FAKE:field.fake_step=true
-			g.radio.foley(actor,"sneak" if low else ("sprint" if fast else "step"),1.)
+			bot_sound("sneak" if low else ("sprint" if fast else "step"),1.)
 			foot_sound-=spacing
 	actor.position.x=p.x+shift.x
 	actor.position.z=p.y+shift.y
@@ -1100,6 +1119,7 @@ func tick(dt,simulated_usec=-1):
 		if glide.remaining>0 and not route.is_empty():plan(route[-1])
 		glide.step(dt,false,Vector3.ZERO,true,false)
 	if not walking:momentum=move_toward(momentum,0.,dt*28.)
+	if g.online() and g.room.coop:return
 	screen_contact(now)
 	if g.course!=self:return
 	g.seen=seen_at

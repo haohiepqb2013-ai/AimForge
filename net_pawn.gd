@@ -35,6 +35,12 @@ var synced=false
 var trigger=false
 var auto_load=true
 var seq=-1
+var command_seq=-1
+var noise=0
+var noise_time=0.
+var last_report=Vector3.ZERO
+var reported_pose=0
+var reported_noise=0
 
 func _init(owner,number,pos):
 	g=owner
@@ -59,6 +65,7 @@ func _init(owner,number,pos):
 
 func eye():
 	var shift=Vector3(lean.x*.67,1.65+jump-crouch+.43*lean.y,0).rotated(Vector3.UP,yaw)
+	if g.terrain:return g.terrain.lean(base+Vector3.UP*(1.65+jump-crouch),base+shift)
 	return c.slide(base,base+shift,.20)
 
 func view():
@@ -99,6 +106,8 @@ func command(cmd,arg):
 
 func simulate(dt):
 	if body.hp<=0:return
+	noise_time=maxf(0.,noise_time-dt)
+	if noise_time<=0:noise=0
 	c.blade.step(dt)
 	stale+=dt
 	if stale>.38:keys=0
@@ -133,12 +142,13 @@ func simulate(dt):
 		g.room.game.emit_sound(id,"skid")
 	var sliding=travel.remaining>0
 	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if down(5) else 0.)),dt*7.)
-	var airborne=jump>0 or vy>0
-	vy-=19.*dt
-	jump=maxf(0.,jump+vy*dt)
-	if jump==0:
-		if airborne and travel.landed(down(5)):g.room.game.emit_sound(id,"land")
-		vy=0.
+	if not g.terrain:
+		var airborne=jump>0 or vy>0
+		vy-=19.*dt
+		jump=maxf(0.,jump+vy*dt)
+		if jump==0:
+			if airborne and travel.landed(down(5)):g.room.game.emit_sound(id,"land")
+			vy=0.
 	fast=not sliding and down(14) and axes!=Vector2.ZERO and not down(5) and not body.busy()
 	ads=not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
 	var speed=c.fight.walk_speed(body,fast)*(.5 if down(5) else 1.)
@@ -148,10 +158,23 @@ func simulate(dt):
 	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
 	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
 	var before=base
-	base=c.slide(base,goal,.40)
+	if g.terrain:
+		var state=g.terrain.advance(base,jump,vy,crouch,goal,dt)
+		base=state[0]
+		jump=state[1]
+		vy=state[2]
+		crouch=state[3]
+		if state[4] and travel.landed(down(5)):g.room.game.emit_sound(id,"land")
+	else:base=c.slide(base,goal,.40)
 	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")
 	velocity=(base-before)/maxf(.0001,dt)
+	velocity.y=0.
 	stride=fmod(stride+before.distance_to(base)*2.48,TAU)
+	if g.room.coop and jump<=0 and not sliding:
+		steps+=velocity.length()*dt
+		if steps>=(1.27 if fast else .92):
+			steps=0.
+			g.room.game.emit_sound(id,"sprint" if fast else ("sneak" if crouch>.25 else "step"))
 
 func shoot(others):
 	var melee=quick or c.blade.drawn
@@ -173,6 +196,9 @@ func shoot(others):
 		var err=c.fight.run_error(stride)
 		angles+=Vector3(-err.y,-err.x,0)
 	var dir=-Basis.from_euler(angles).z
+	if g.room.coop:
+		g.room.game.attack(id,gun,o,dir,melee)
+		return
 	if not melee and gun==5:
 		var hits={}
 		for ray in g.gear.pattern(dir):
@@ -221,7 +247,10 @@ func shoot(others):
 
 func entry_offset(t):
 	if not entry:
-		entry=g.Travel.Entry.new(g,base,yaw)
+		entry=g.Travel.Entry.new(g,g.room.game.home_gate if g.room.coop else base,yaw)
+	if g.room.coop:
+		var shift=base-entry.end
+		return entry.sample(t)+shift*lerpf(.32,1.,smoothstep(.58,1.,t))-base
 	return entry.sample(t)-base
 
 func pose(dt):
@@ -237,7 +266,7 @@ func pose(dt):
 	if motion.length()>.00001:
 		c.last_step=Vector2(motion.x,motion.z).normalized()
 		c.gait+=motion.length()*4.3
-		if g.room.game.elapsed>=0 and jump<=0 and travel.remaining<=0 and id!=g.room.uid:
+		if not g.room.coop and g.room.game.elapsed>=0 and jump<=0 and travel.remaining<=0 and id!=g.room.uid:
 			steps+=motion.length()
 			if steps>=(1.27 if fast else .92):
 				steps=0.
@@ -253,6 +282,7 @@ func pose(dt):
 	c.sprinting=fast
 	c.stride_phase=stride
 	c.crouched=crouch/.62
+	c.floor_y=base.y
 	c.visual_jump=jump
 	c.load_pose=move_toward(c.load_pose,0. if swap_time>0 else (1. if ads else (.32 if fast else .78)),dt*8.)
 	var r=c.actor.rotation.y
@@ -261,7 +291,7 @@ func pose(dt):
 # Snapshot layout is versioned with the room. No client sends these to the host.
 func snapshot():
 	# Keep a full five-player frame below 1200 bytes, including all five magazines.
-	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3 | int(c.blade.drawn)<<4
+	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3 | int(c.blade.drawn)<<4 | noise<<5
 	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
 		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time])
@@ -278,6 +308,7 @@ func apply(s):
 	crouch=s[8]
 	jump=s[9]
 	var flags=int(s[10])
+	noise=(flags>>5)&3
 	fast=bool(flags&1)
 	ads=bool(flags&2)
 	body.backup=bool(flags&4)

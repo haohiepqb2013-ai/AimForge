@@ -1,6 +1,36 @@
+# AimForge · Vượt ải Co-op (`aimforge-coop`)
+
+Nền `aimforge-terrain` tại `80e268d` (PR #16). Phòng ENet UDP 27711, giao thức **14** cho cả Duel và Co-op. Mọi máy cần cùng phiên bản và cùng dữ liệu sân. Co-op hỗ trợ cả bốn ải, kể cả Nhà xe 07. Duel Online vẫn chọn sân phẳng như cũ.
+
+- 2–5 người cùng xuất phát một phía, tối đa 5 khán giả nếu cho phép. Một mạng mỗi người, không sát thương đồng đội. Mất kết nối là rời đội, điểm hạ gục đã có vẫn hiện khi tổng kết. Host rời thì đóng phòng.
+- Hạ hết địch để thắng. Còn một người vẫn tiếp tục. Bị hạ thì theo dõi người sống bằng Q/E, V đổi góc nhìn. Thời gian tính từ sau lúc ra cổng. Không giới hạn theo thời gian Duel.
+- Host chốt kết quả và gửi cùng bảng điểm cho cả phòng. Chỉ người tham chiến lưu thành tích thắng nhanh hơn ở `profile.cfg` → `[coop]` → `best_<mission_id>_lv<level>_ms`. Solo vẫn dùng `[missions]`. Khi cả đội và Host chọn **Chơi lại**, trận mới bắt đầu. **Host đổi ải** trở lại phòng và đặt lại sẵn sàng.
+
+## Luồng đồng bộ
+
+| Gói | Nội dung |
+| --- | --- |
+| `list`, `ready`, `load`, `loaded` | Cấu hình gồm id ải, map, Lv 1–5 và mã kiểm tra dữ liệu sân. Số phiên bản phòng ngăn xác nhận cũ sau đổi ải. Mỗi lần bắt đầu tăng `epoch`. |
+| `control` | Số thứ tự, phím, yaw/pitch, lệnh, vũ khí và ống ngắm. Co-op thêm XYZ chân, cờ ngồi/nhảy/trượt và mức ồn 0–2 để đối chiếu. Host tự mô phỏng chuyển động và tiếng động, bỏ qua vị trí do Client khai khi tính trúng đạn. |
+| `state`, `bots` | Hai gói riêng, tối đa 30 lần/giây, bỏ ảnh cũ theo số nhịp. 43 số mỗi người, 36 số mỗi bot. Vị trí gồm cao độ, tư thế, súng, HP, ngã, trạng thái cửa và tiến độ. |
+| `cue`, `blast`, `impact`, `floor` | Tiếng động, phát bắn, kết quả trúng/hạ, bẫy hiện có cho khán giả vào muộn. SG8 dùng seed do Host cấp, trục bắn và tầm dừng từng tia. ID dương là người, âm là `-(slot+1)`. |
+| `result`, `lobby` | Kết quả gồm thắng/thua, mili giây, số địch hạ và bảng điểm theo ID. Trở về phòng khi Host đổi ải. |
+
+Kênh 0 tin cậy cho lệnh và sự kiện quan trọng. Kênh 1 cho điều khiển liên tục, ảnh trạng thái và bước chân. Host chọn mục tiêu sống theo góc nhìn và `blocked()`, nghe tiếng thật. Client chỉ dựng hình bot. Không gửi kết quả sát thương từ Client.
+
+## File và cách thử
+
+- `room.gd` có `select_trial/choose_level/apply_settings/complete/summary`. `mission.gd → prepare` tách tùy chọn tạm khỏi hồ sơ solo. `net_match.gd` chia sẻ luồng nhận điều khiển, theo dõi và gửi trạng thái.
+- `coop.gd` kế thừa trận Online, phụ trách `choose_target/resolve_combat/attack/damage/bot_frame/replicate`. `squad.gd`, `duel.gd`, `fieldcraft.gd`, `combat.gd` dùng mục tiêu của từng bot. `gear.gd → pattern` nhận seed tùy chọn. `main.gd` và `net_pawn.gd` dùng chung `terrain.gd → advance`.
+- Hai cửa sổ Godot nên chạy từ hai bản sao để mỗi bên sở hữu một hồ sơ. Mở **Chơi Online / Phòng**. Máy A tạo phòng, chọn **Vượt ải Co-op → 04 Phong tỏa nhà xe → Lv 2**. Máy B dùng cùng ID, mật khẩu và cổng, nhập `127.0.0.1` nếu cùng máy hoặc IPv4 LAN của A. Bấm **Sẵn sàng**. A đổi Lv, xác nhận B phải sẵn sàng lại rồi bấm **Bắt đầu**.
+- Cùng chạy lên dốc, thử trượt, bắn SG8 và nạp đạn. Thử bắn xuyên sàn. Cho một người bị hạ, đổi góc theo dõi, sau đó để cả đội bị hạ. Chơi lại, thắng ải, so giờ, điểm và kỷ lục. Đổi ải rồi chuyển về Duel.
+- Tự động chạy `godot --headless --path . --script res://online_test.gd -- --test` trong bản sao. Đọc cả stderr. Bài thử dùng ENet loopback với vị trí và sát thương kiểm soát để tái hiện thắng/thua, SG8, dốc, 5 người và người xem vào muộn. Chạy thêm `terrain_test.gd`, `mission_test.gd` và các lệnh hồi quy Coach bên dưới.
+
+---
+
 # AimForge · Địa hình nhiều cao độ (`aimforge-terrain`)
 
-Nền `aimforge-missions` tại `9056088`. Tầng 2 bổ sung địa hình cho Duel ngoại tuyến và Vượt ải. Trong danh sách **Tầng 1**, chọn **Trang sau → 04 Phong tỏa nhà xe**. Map Nhà xe 07 có hai dốc, tầng lửng 3,6 m, gầm cao 3,24 m và bục 0,58 m. Đội hình ARC, SG8, S7, SG8. Chọn Lv 1–5, chuẩn 135 giây, kỷ lục theo id `garage` và Lv. LAN giữ bản đồ phẳng vì mô phỏng mạng hiện chưa đồng bộ cao độ.
+Nền `aimforge-missions` tại `9056088`. Tầng 2 bổ sung địa hình cho Duel ngoại tuyến và Vượt ải. Trong danh sách **Tầng 1**, chọn **Trang sau → 04 Phong tỏa nhà xe**. Map Nhà xe 07 có hai dốc, tầng lửng 3,6 m, gầm cao 3,24 m và bục 0,58 m. Đội hình ARC, SG8, S7, SG8. Chọn Lv 1–5, chuẩn 135 giây, kỷ lục theo id `garage` và Lv. Từ giao thức 14, Co-op dùng được Nhà xe 07. Duel LAN vẫn dùng bản đồ phẳng.
 
 ## JSON map
 

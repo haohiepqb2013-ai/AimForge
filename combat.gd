@@ -218,7 +218,8 @@ func start_heal(target):
 		g.zoomed=false
 		g.radio.play("wrap")
 	else:
-		g.radio.play("wrap",.65,c.actor.position)
+		if g.online() and g.room.coop:c.bot_sound("wrap",.65)
+		else:g.radio.play("wrap",.65,c.actor.position)
 		c.locked_at=-1
 		c.aim_set=false
 	return true
@@ -330,7 +331,7 @@ func reload_enemy(c):
 		bot_reload=g.gear.SECS[active_id]
 		c.locked_at=-1
 		burst_count=0
-		g.radio.foley(c.actor,"out",.89)
+		c.bot_sound("out",.89)
 func player_tick(dt):
 	var disarmed=player.drop>0
 	if player.step(dt):
@@ -347,7 +348,8 @@ func tick(c,dt):
 	if c.phase==c.Phase.DOWN:return false
 	mirror_weapon(c)
 	if enemy.step(dt):
-		g.radio.play("heal",.82,c.actor.position)
+		if g.online() and g.room.coop:c.bot_sound("heal",.82)
+		else:g.radio.play("heal",.82,c.actor.position)
 		backoff=4.1
 		recovering=false
 		c.flank()
@@ -359,8 +361,8 @@ func tick(c,dt):
 		var old=bot_reload
 		var sec=g.gear.SECS[active_id]
 		bot_reload=maxf(0.,bot_reload-dt)
-		if old>.32*sec and bot_reload<=.32*sec:g.radio.foley(c.actor,"seat",.91)
-		if old>.155*sec and bot_reload<=.155*sec:g.radio.foley(c.actor,"rack",.96)
+		if old>.32*sec and bot_reload<=.32*sec:c.bot_sound("seat",.91)
+		if old>.155*sec and bot_reload<=.155*sec:c.bot_sound("rack",.96)
 		if bot_reload<=0:
 			bot_ammo[active_id]=g.gear.CAP[active_id]
 	reload_enemy(c)
@@ -419,6 +421,7 @@ func capsule(o,d,a,b,r):
 		if dist>0. and extent>=0. and extent<=1.:best=minf(best,dist)
 	return best
 func volumes(c,human):
+	if human and c.opponent:return c.opponent.c.fight.volumes(c.opponent.c,false)
 	var parts=[]
 	var head=g.cam.position if human else c.actor.position
 	var spine=c.torso()+Vector3.UP*.036 if human else c.actor.to_global(Vector3(0,-.382,0))
