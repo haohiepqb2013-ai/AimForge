@@ -1,0 +1,60 @@
+name: Publish AimForge Map v2 Stage 1
+on:
+  push:
+    branches: [aimforge-publish-map-v2-stage1]
+permissions:
+  contents: write
+concurrency: publish-map-v2-stage1
+jobs:
+  release:
+    if: github.repository == 'haohiepqb2013-ai/AimForge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SOURCE: c1d88feb814b0e096da0aed9f5d020f1e799c79d
+      TAG: v0.1-map-v2-stage1
+      FILE: AimForge-v0.1-map-v2-stage1-source.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Package only tracked project files
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test -z "$(git status --porcelain)"
+          git ls-files -z -- '*.gd' project.godot main.tscn art/ sound/ examples/ missions.json README.txt HANDOFF.md MAP_PROMPT.md GODOT-LICENSES.txt .gitignore launcher.cs > "$RUNNER_TEMP/list"
+          python3 - <<'PY'
+          import os, zipfile, pathlib
+          files = (pathlib.Path(os.environ['RUNNER_TEMP']) / 'list').read_bytes().decode().strip('\0').split('\0')
+          with zipfile.ZipFile(os.environ['FILE'],'x',zipfile.ZIP_DEFLATED) as z:
+              for name in files:
+                  f = pathlib.Path(name)
+                  assert f.is_file() and not f.is_symlink()
+                  assert not set(f.parts) & {'profile.cfg','.godot','local','music','maps','.git'}
+                  assert f.suffix.lower() not in ('.exe','.log','.tmp','.cfg','.key','.env')
+                  z.write(f,name)
+          with zipfile.ZipFile(os.environ['FILE']) as z:
+              assert z.testzip() is None
+              assert {'project.godot','main.gd','main.tscn','heightfield.gd','art/routes.json','examples/hill_test.json','examples/harbor.json','examples/garage.json'} <= set(z.namelist())
+          PY
+      - name: Publish tag and source archive at the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          ## AimForge · Map v2 · Chặng 1
+
+          Địa hình lưới độ cao, đồi, cao nguyên và rãnh. Bao gồm Duel, Vượt ải, Co-op và camera đồng đội.
+
+          **Cách chạy** — Tải `AimForge-v0.1-map-v2-stage1-source.zip` trong Assets và giải nén. Dùng Godot 4.4+ Standard (đã kiểm thử bằng Godot 4.8), chọn Import, mở `project.godot` rồi nhấn F5.
+
+          Vào **Map tùy chỉnh → Đồi thử → Chọn cho Duel** để thử Đồi 17. Bản mã nguồn không kèm Godot, hồ sơ người chơi hay thư mục cache.
+
+          Mốc mã nguồn `c1d88feb814b0e096da0aed9f5d020f1e799c79d`.
+          NOTES
+          gh release create "$TAG" "$FILE" --target "$SOURCE" --title "AimForge v0.1 · Map v2 · Chặng 1" --notes-file "$RUNNER_TEMP/notes.md"
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG --jq .object.sha)" = "$SOURCE"
+          gh release view "$TAG" --json url,assets,isDraft
