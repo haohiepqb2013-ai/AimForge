@@ -68,6 +68,8 @@ func begin() -> void:
 		weapon_ik.character = self
 		weapon_ik.align_wrist = true
 		skeleton.add_child(weapon_ik)
+		if player.has_meta("original_skin_pose"):
+			skeleton.move_child(player.get_meta("original_skin_pose"),-1)
 	camera = Camera3D.new()
 	camera.environment = game.cam.environment
 	camera.far = game.cam.far
@@ -146,7 +148,9 @@ func ground_player(dt: float) -> void:
 	if game.jump_y <= .01:
 		var lowest := INF
 		for name in FOOT_BONES:
-			lowest = minf(lowest, player.to_local(Geometry.rig_point(skeleton, name)).y)
+			var toe := skeleton.find_bone(name)
+			var point := skeleton.to_global(skeleton.get_bone_global_pose(toe).origin)
+			lowest = minf(lowest, player.to_local(point).y)
 		desired = clampf(rest_toe_height - lowest, -.65, .24)
 	ground_offset = move_toward(ground_offset, desired, dt * 4.5)
 	player.position.y += ground_offset if game.jump_y <= .01 else 0.0
@@ -171,6 +175,8 @@ func pose_gun(aim: Vector3, flat_forward: Vector3, right: Vector3) -> void:
 	gun.look_at(gun.global_position + direction)
 	gun.rotate_object_local(Vector3.FORWARD, .26 * reload)
 	gun.pose(age, game.gear.loading, game.opt("Flash"))
+	if player.has_meta("original_skin_pose"):
+		player.get_meta("original_skin_pose").gun=gun
 	muzzle_flash.position = gun.socket()
 	muzzle_flash.visible = game.opt("Flash") and age < .034
 
@@ -211,8 +217,10 @@ func update(dt: float) -> void:
 		if not game.cam.current:game.cam.make_current()
 	elif view == 1:
 		if not camera.current:camera.make_current()
-		camera.global_position = eye + flat_forward * 3.2 + right * .55 + Vector3.UP * .4
-		camera.look_at(eye - Vector3.UP * .65)
+		# Inspect body proportions from near torso height in both stances.
+		var focus: Vector3 = game.base_pos+Vector3.UP*(game.jump_y+1.0-.38*clampf(game.crouch/.62,0.,1.))
+		camera.global_position = focus+flat_forward*3.2+right*.55+Vector3.UP*.15
+		camera.look_at(focus)
 	else:
 		if not camera.current:camera.make_current()
 		camera.global_position = eye - flat_forward * 3.0 + right * .82 + Vector3.UP * .62

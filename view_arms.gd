@@ -4,14 +4,13 @@ extends Node3D
 const Assets=preload("res://visual_assets.gd")
 const Solver=preload("res://support_hand_ik.gd")
 static var arm_meshes={}
-static var cached_skin=-1
 var model
 var sk
 var solver
 var arm_nodes={}
 
-static func create(parent, skin_id: int):
-	var actor=Assets.character(skin_id)
+static func create(parent):
+	var actor=Assets.instance("characters/operator")
 	if not actor:return null
 	var rigs=actor.find_children("*","Skeleton3D",true,false)
 	var body=actor.find_child("SWAT_Body",true,false)
@@ -22,9 +21,6 @@ static func create(parent, skin_id: int):
 	view.name="SWAT_ViewArms"
 	view.model=actor
 	view.sk=rigs[0]
-	if cached_skin!=skin_id:
-		arm_meshes.clear()
-		cached_skin=skin_id
 	if arm_meshes.is_empty():
 		for side in ["Right","Left"]:
 			var mesh=extract_arm(body,view.sk,side)

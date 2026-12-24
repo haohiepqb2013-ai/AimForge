@@ -512,6 +512,9 @@ static func capsule(o,d,a,b,r):
 		if dist>0. and extent>=0. and extent<=1.:best=minf(best,dist)
 	return best
 static func rig_point(sk: Skeleton3D, bone: String) -> Vector3:
+	if sk.has_meta("original_skin_pose"):
+		var appearance = sk.get_meta("original_skin_pose")
+		if is_instance_valid(appearance):return appearance.bone_point(bone)
 	return sk.to_global(sk.get_bone_global_pose(sk.find_bone(bone)).origin)
 
 static func rig_volumes(sk: Skeleton3D) -> Array:

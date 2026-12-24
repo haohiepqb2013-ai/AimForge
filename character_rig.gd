@@ -113,6 +113,8 @@ func apply_skin(skin_id,has_helmet):
 	weapon_ik.align_wrist=true
 	weapon_ik.active=false
 	skeleton.add_child(weapon_ik)
+	if model.has_meta("original_skin_pose"):
+		skeleton.move_child(model.get_meta("original_skin_pose"),-1)
 	tree=null
 	if full:build_tree()
 	else:
@@ -278,6 +280,11 @@ func drive(c):
 			weapon_ik.is_left=b.left
 			weapon_ik.use_support=not b.left and not b.backup and c.fight.bot_reload<=0.
 			weapon_ik.active=gun.visible and b.hp>0 and b.drop<=0 and b.heal<=0 and c.climb_weight<=0.
+			if model.has_meta("original_skin_pose"):
+				var source_pose=model.get_meta("original_skin_pose")
+				source_pose.gun=gun if weapon_ik.active else null
+				source_pose.primary_left=b.left
+				source_pose.support_hand=weapon_ik.use_support
 			gun.pose(.065-c.actor_flash if c.actor_flash>0 else 1.,c.fight.bot_reload,game.opt("Flash"))
 			if not muzzle_fx:muzzle_fx=game.art(gun,"flash")
 			muzzle_fx.position=gun.socket()
