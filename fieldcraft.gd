@@ -25,6 +25,15 @@ var stalk=false
 var check_gap=0.
 var gap=false
 var aim_leg=false
+var follow_up=false
+var punish=0.
+var strafe_time=0.
+var sidestep=0.
+var crouch_time=0.
+var cover_id=-1
+var cover_side=Vector2.ZERO
+var cover_normal=Vector2.ZERO
+var quick_cover=false
 
 var lead=Vector2.ZERO
 var heard_step=Vector2.ZERO
@@ -78,7 +87,15 @@ func look(c,yaw,running):
 	return yaw
 
 func threat(c,direction=Vector3.ZERO):
-	if c.phase in [c.Phase.DOWN,c.Phase.OPEN] or c.can_see():return
+	if c.phase in [c.Phase.DOWN,c.Phase.OPEN]:return
+	if c.skill>=2:
+		c.g.squad.cancel_taunt(c)
+		if c.phase in [c.Phase.HOLD_SILENT,c.Phase.SOUND_FAKE]:
+			c.corner=false
+			c.aim()
+	if c.can_see():
+		if c.skill>=2 and escape_cd<=0:incoming=true
+		return
 	if direction!=Vector3.ZERO:
 		bearing=atan2(direction.x,direction.z)
 		turn_time=.52
@@ -110,7 +127,7 @@ func escape(c):
 
 func hear(kind,distance):
 	var rank=1
-	if kind in ["out","seat","rack"]:rank=5
+	if kind in ["out","drop","seat","rack"]:rank=5
 	elif kind=="land" or (kind=="sprint" and distance<=10.):rank=4
 	elif kind in ["shot","skid","sprint","casing"]:rank=3
 	if attention>0 and rank<priority:return false
@@ -151,7 +168,36 @@ func handle(c,dt):
 	turn_time=maxf(0.,turn_time-dt)
 	escape_cd=maxf(0.,escape_cd-dt)
 	if not c.fight.recovering:escaping=false
-	if incoming:escape(c)
+	punish=maxf(0.,punish-dt)
+	sidestep=maxf(0.,sidestep-dt)
+	crouch_time=maxf(0.,crouch_time-dt)
+	if c.tracking and c.skill>=2:
+		if c.phase in [c.Phase.HOLD_SILENT,c.Phase.SOUND_FAKE]:
+			c.g.squad.cancel_taunt(c)
+			c.aim()
+		quiet=0.
+		if (c.known-c.actor.position).normalized().dot(-c.g.cam.global_basis.z)>.6:
+			if punish<=0:strafe_time=0.
+			punish=maxf(punish,.28)
+		if c.fight.recovering and not quick_cover and c.fight.enemy.drop<=0 and c.fight.recover_time>.36:
+			c.fight.recovering=false
+			c.fight.backoff=1.5
+			escaping=false
+		if c.fight.enemy.heal>0:
+			c.fight.enemy.heal=0.
+			c.fight.recovering=false
+			c.fight.backoff=1.5
+	if incoming:
+		if c.tracking:
+			incoming=false
+			if not c.fight.recovering:
+				escape_cd=[0.,0.,1.65,1.15,.72][c.skill]
+				sidestep=.25 if c.glide.delay>.2 else .42
+				strafe_time=0.
+				c.dodge=0.
+				crouch_time=0.
+				c.fight.retreat(c,c.known,true)
+		else:escape(c)
 	attention=maxf(0.,attention-dt)
 	next_plan=maxf(0.,next_plan-dt)
 	urgent=maxf(0.,urgent-dt)
@@ -174,16 +220,19 @@ func handle(c,dt):
 		priority=0
 	if c.phase!=c.Phase.STRAFE or c.tracking:reverse=false
 	if c.phase in [c.Phase.DOWN,c.Phase.OPEN] or c.fight.recovering or c.fight.enemy.busy():return
-	if c.skill==4 and c.fight.enemy.hp<=40 and c.fight.backoff<=0:
+	if c.skill==4 and c.fight.enemy.hp<=40 and c.fight.backoff<=0 and (not c.tracking or c.phase==c.Phase.CLOSE):
 		c.fight.retreat(c)
 		return
-	if c.phase==c.Phase.HOLD_SILENT and c.tracking:
-		c.corner=false
-		c.aim()
+	if c.tracking and c.skill>=2:
+		pending=""
+		if c.skill>=3 and c.g.free_zone() and c.actor.position.distance_to(c.known)<3.8 and role!=DECOY:
+			stalk=(c.known-c.actor.position).normalized().dot(-c.g.cam.global_basis.z)>.6
+		if finish>0 and next_plan<=0:push(c)
+		return
 	if pending!="" and next_plan<=0:
 		var cue=pending
 		pending=""
-		var rush=c.skill==0 or (c.skill>=3 and cue in ["out","seat","rack"]) or (c.skill>=2 and priority==4)
+		var rush=punish>0 or c.skill==0 or (c.skill>=3 and cue in ["out","seat","rack"]) or (c.skill>=2 and priority==4)
 		if rush:
 			urgent=1.35
 			quiet=0.
@@ -196,20 +245,13 @@ func handle(c,dt):
 			else:c.close_in()
 			return
 	if c.phase in [c.Phase.HOLD_SILENT,c.Phase.SOUND_FAKE]:return
-	# A rear approach requires current sight. Break it immediately if the target turns.
-	if c.skill>=3 and c.tracking and c.g.free_zone() and finish<=0 and urgent<=0 and role!=DECOY:
-		var delta=c.known-c.actor.position
-		if delta.length()<3.8 and delta.normalized().dot(-c.g.cam.global_basis.z)>.6:
-			stalk=true
-			if delta.length()>1.55 and next_plan<=0:push(c)
-			return
-	if finish>0 and c.tracking and next_plan<=0 and c.actor.position.distance_to(c.known)>1.3:
-		push(c)
-		return
-	if c.skill==4 and not c.tracking and c.memory>0 and urgent<=0 and quiet<=0 and fake_cd<=0:
+	if c.skill==4 and c.memory>0 and urgent<=0 and quiet<=0 and fake_cd<=0 and c.anchor().distance_to(c.pos2(c.known))<14.:
 		if role!=FLANK and c.g.free_zone() and c.since_seen>.35 and not c.corner and c.visual_jump<=0 and c.glide.remaining<=0:
 			if begin_fake(c):return
 	if c.phase==c.Phase.AIM and not c.tracking and c.age>.34 and not c.corner and role!=DECOY:
+		if c.skill>=3 and c.memory>0 and c.anchor().distance_to(c.pos2(c.known))>10.:
+			c.close_in()
+			return
 		listen(c)
 
 func resume(c):
@@ -272,7 +314,7 @@ func posture(c,dt):
 	if check_gap<=0:
 		check_gap=.16
 		gap=false
-		if c.skill>=2 and c.route.size()>=4 and c.memory>0 and c.g.free_zone():
+		if c.skill>=2 and not c.tracking and c.route.size()>=4 and c.memory>0 and c.g.free_zone():
 			var ahead=c.eye(c.route[mini(5,c.route.size()-1)])
 			gap=c.blocked(c.known,c.eye(c.anchor())) and not c.blocked(c.known,ahead)
 	var cross_gap=gap and not sneaking and not fake and not c.fight.recovering
@@ -283,6 +325,13 @@ func posture(c,dt):
 		jump_cd=4.
 	if c.visual_jump>0 or jump_speed>0:low=true
 	var slide_now=c.skill>=2 and not sneaking and not fake and not c.fight.recovering and (breach or cross_gap or (c.phase==c.Phase.RUN and c.route.size()<3) or (c.duck and c.dodge>0))
+	if c.skill>=2 and ((c.tracking and c.phase==c.Phase.STRAFE) or quick_cover):
+		fast=sidestep>0 or c.glide.remaining>0 or quick_cover
+		if not c.fight.recovering or quick_cover:
+			low=((stalk or crouch_time>0) and not fast) or c.visual_jump>0 or jump_speed>0
+		slide_now=sidestep>0 and c.momentum>3.5 and c.glide.delay<=0 and c.glide.remaining<=0
+		if slide_now and not c.route.is_empty():
+			slide_now=(c.route[-1]-c.anchor()).normalized().dot(c.last_step)>.65
 	var velocity=Vector3(c.last_step.x,0,c.last_step.y)*c.momentum
 	if c.glide.step(dt,slide_now,velocity,c.visual_jump<=0 and jump_speed<=0,fit and fast):
 		c.g.radio.foley(c.actor,"skid",.92)
@@ -296,3 +345,66 @@ func leg_point(c):
 		if not c.blocked(c.actor.position,leg) and not c.blocked(c.aim_from(),leg):
 			return leg
 	return null
+
+# Short straight strides avoid snapping back to the grid on each reversal.
+func duel_step(c,dt):
+	var contact=c.phase!=c.Phase.STRAFE or c.corner
+	c.phase=c.Phase.STRAFE
+	c.corner=false
+	c.pursuing=false
+	c.limit=0.
+	strafe_time-=dt
+	if c.glide.remaining>0:return
+	if not contact and strafe_time>0 and not c.route.is_empty():return
+	var start=c.anchor()
+	var delta=c.pos2(c.known)-start
+	var forward=delta.normalized()
+	var side=forward.orthogonal()
+	var preferred=[6.,8.,13.,17.,21.,3.2][c.fight.active_id]
+	var pressure=clampf((delta.length()-preferred)*.21,-.85,1.)
+	if punish>0 or finish>0 or c.fight.active_id==5:
+		pressure=1.7 if delta.length()>2.2 else .08
+	if c.skill>=3 and delta.length()<=2.35:pressure=.45
+	strafe_time=randf_range(.78,1.25)*[0.,0.,.78,.55,.41][c.skill]
+	if sidestep>0:
+		strafe_time=.29 if c.glide.delay>.2 else .7
+		pressure*=.22
+	elif c.skill>=3 and not c.blocked(c.actor.position-Vector3.UP*.52,c.known) and randf()<(.5 if contact else .35):
+		crouch_time=randf_range(.14,.22)
+	c.side_turn=-c.side_turn
+	c.route.clear()
+	var keep_lane=sidestep<=0 and c.skill>=3 and c.clear_fire()
+	for sign_dir in [c.side_turn,-c.side_turn]:
+		var stride=(side*sign_dir+forward*pressure).normalized()
+		var goal=start
+		for j in (13 if sidestep>0 else 9):
+			var point=goal+stride*.25
+			if not c.g.free_zone() and point.y> -1.35:break
+			if not c.valid(Vector2i((point*2.).round())) or not c.player_safe(c.eye(point),.55):break
+			if keep_lane and c.blocked(c.eye(point)-Vector3.UP*.22,c.known):break
+			goal=point
+		if start.distance_to(goal)<.45:continue
+		c.side_turn=sign_dir
+		c.route.append(goal)
+		return
+	# A narrow lane can leave no lateral space.
+	var goal=start+forward*signf(pressure)*1.5
+	if not c.g.free_zone():goal.y=minf(-1.4,goal.y)
+	c.plan(goal)
+	strafe_time=.22
+
+func repeek(c):
+	quick_cover=false
+	if cover_id<0 or c.memory<=0:return false
+	var slot=c.firing_slot(c.solids[cover_id],cover_normal,cover_side)
+	if slot.is_empty():return false
+	c.plan(slot[0])
+	var end=c.anchor() if c.route.is_empty() else c.route[-1]
+	if end.distance_to(slot[0])>.8:return false
+	c.pick=cover_id
+	c.corner=true
+	c.tuck=slot[0]
+	c.lean_out=slot[1]
+	c.route.append(c.tuck)
+	c.set_phase(c.Phase.SWING)
+	return true

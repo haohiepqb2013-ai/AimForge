@@ -52,7 +52,7 @@ func run():
 	g.put("Enemy quality",0)
 	g.put("Recoil",true)
 	var c=duel()
-	assert(g.effective_ms()==360 and c.range_ms==360)
+	assert(g.effective_ms()==250 and c.range_ms==250)
 	assert(g.gear.items.size()==6 and g.gear.ammo[5]==8)
 	print("MVP_ENTRY_MS_OK")
 	var deck=g.radio

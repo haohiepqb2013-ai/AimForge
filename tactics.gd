@@ -54,6 +54,10 @@ func hear(c,kind,source):
 	var distance=c.actor.position.distance_to(source)
 	if distance>range_m:return false
 	if not c.field.hear(kind,distance):return true
+	if c.skill>=2 and (kind in ["out","drop","seat","rack","land"] or (kind=="shot" and distance<=10.)):
+		if c.field.punish<=0:c.field.strafe_time=0.
+		c.field.punish=.52 if kind=="shot" else .95
+		c.field.next_plan=0.
 	if not c.can_see():
 		# Do not advance the sight timer or acquire a shot from a noise.
 		var radius=.85+distance*.075

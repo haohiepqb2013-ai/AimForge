@@ -24,6 +24,11 @@ func queue_taunt(c):
 	talker=c.slot
 	taunt_wait=randf_range(.6,1.2)
 
+func cancel_taunt(c):
+	if talker==c.slot:
+		talker=-1
+		taunt_wait=0.
+
 func joke_tick(dt):
 	joke_clock+=dt
 	if talker<0:return
