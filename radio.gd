@@ -2,9 +2,7 @@ extends Node
 # Two independent mixes. The music deck survives page changes and slot changes.
 const MAX_BYTES=268435456
 const YouTube=preload("res://youtube.gd")
-var yt=YouTube.new()
 var cache=""
-var last_status=""
 var worker=Thread.new()
 var work_name=""
 var work_choice=-1
@@ -88,7 +86,7 @@ func setup(game):
 		snd.max_db=0.
 		snd.panning_strength=.93
 		spatial.append(snd)
-	for n in ["shot0","shot1","shot2","shot3","shot4","hit","head","drop","seat","rack","plate","switch","sprint","step","hurt","lock","out","wrap","confirm","heal","laser"]:
+	for n in ["shot0","shot1","shot2","shot3","shot4","hit","head","drop","seat","rack","plate","switch","sprint","step","hurt","lock","out","wrap","confirm","heal","laser","stone","grass","swing","slash","land","skid"]:
 		var sample=AudioStreamWAV.load_from_file(PATH+n+".wav")
 		effects[n]=sample
 	laser.stream=effects.laser
@@ -123,10 +121,12 @@ func play(n,gain=.78,location=null):
 	snd.play()
 # Short cues travel with their source, with separate channels for overlapping stages.
 func foley(owner,n,gain):
-	if owner==g.cam and g.combat() and g.squad:g.squad.noise(n,g.cam.position)
+	if owner==g.cam and not g.online() and g.combat() and g.squad:g.squad.noise(n,g.cam.position)
 	var volume=g.opt("Volume")
 	if volume<=0. or not is_instance_valid(owner):return
-	var step=n in ["step","sprint"]
+	var step=n in ["step","sprint","sneak"]
+	if step:gain={"sneak":.07,"step":.24,"sprint":.92}[n]
+	elif not effects.has(n):return
 	var key="Footfall" if step else "Magazine_"+n
 	var snd=owner.get_node_or_null(key)
 	if not snd:
@@ -138,14 +138,16 @@ func foley(owner,n,gain):
 		snd.max_db=0.
 		snd.panning_strength=1.12 if owner!=g.cam else .3
 		snd.attenuation_filter_cutoff_hz=10500.
-	if owner!=g.cam and g.fair():
+	if owner!=g.cam:
 		snd.max_distance=preload("res://tactics.gd").RADIUS.get(n,16.)
-		if g.course.blocked(owner.position,g.cam.position):snd.max_distance*=.55
+		if g.course and g.course.blocked(owner.position,g.cam.position):snd.max_distance*=.55
 	else:snd.max_distance=0.
 	if not step:duck=.17
-	snd.stream=effects[n]
+	var point=g.base_pos if owner==g.cam else owner.global_position
+	var clip=preload("res://stealth.gd").surface(g.custom.theme if g.custom else g.current_map,point,g.custom.surfaces if g.custom else []) if step else n
+	snd.stream=effects[clip]
 	snd.volume_db=linear_to_db(volume*gain*.75)
-	snd.pitch_scale=rng.randf_range(.925,1.062)
+	snd.pitch_scale=rng.randf_range(.925,1.062)*(1.12 if n=="sprint" else 1.)
 	snd.play()
 
 func shot(id,pos=null):
@@ -173,7 +175,6 @@ func fixture():
 		g.mesh(cabinet,Vector3(0,y,.28),Vector3(d*.38,d*.38,.11),Color("485461"),true)
 	led=g.mesh(cabinet,Vector3(0,-.533,.241),Vector3(.54,.03,.023),g.accent,false,true)
 func _exit_tree():
-	yt.stop()
 	request.cancel_request()
 	if worker.is_started():worker.wait_to_finish()
 	clear_cache()
@@ -186,13 +187,6 @@ func _process(dt):
 	if not pending.is_empty():
 		var mb=request.get_downloaded_bytes()/1048576.
 		status="Đang tải   •   %.1f MB / 256 MB"%mb if mb>0. else "Đang kết nối máy chủ âm thanh…"
-	if yt.video!="":
-		yt.volume=music_level
-		yt.tick(dt)
-		if yt.status!=last_status:
-			last_status=yt.status
-			if pending.is_empty() and not worker.is_started():status=yt.status
-		if yt.done:ended()
 	elapsed+=dt
 	last_lock=maxf(0.,last_lock-dt)
 	step_cd=maxf(0.,step_cd-dt)
@@ -205,15 +199,17 @@ func _process(dt):
 		laser.pitch_scale=1.39 if g.gear.lock else 1.
 		if not laser.playing:laser.play()
 	elif laser.playing:laser.stop()
-	if active and g.mode!=3:
+	if active and g.mode!=3 and (not g.online() or not g.room.game.watching):
 		var d=g.base_pos.distance_to(last_walk)
-		if d<1. and g.jump_y<=.01:distance+=d
-		var fast=g.sprinting if g.fair() else g.move_speed>3.5 and g.crouch<.2
+		var walking=d>.00001 and d<1. and g.jump_y<=0 and g.travel.remaining<=0
+		if walking:distance+=d
+		else:distance=0.
+		var fast=g.sprinting if g.online() else g.held(14) and not g.held(5)
 		var spacing=1.27 if fast else .92
-		if distance>=spacing and step_cd<=0.:
+		if walking and distance>=spacing and step_cd<=0.:
 			distance-=spacing
 			step_cd=.16
-			foley(g.cam,"sprint" if fast else "step",.64 if fast else (.45 if g.crouch<.3 else .2))
+			foley(g.cam,"sprint" if fast else ("sneak" if g.held(5) or g.crouch>.25 else "step"),1.)
 		last_walk=g.base_pos
 	var spatial_mode=g.playing and speaker_on
 	fade=move_toward(fade,1. if spatial_mode else 0.,dt*3.7)
@@ -226,13 +222,10 @@ func _process(dt):
 	if is_instance_valid(slider) and slider.is_inside_tree():
 		var now=stereo.get_playback_position() if stereo.stream else 0.
 		var length=stereo.stream.get_length() if stereo.stream else 0.
-		if yt.video!="":
-			now=yt.position
-			length=yt.duration
 		slider.max_value=maxf(.1,length)
 		if not drag:slider.set_value_no_signal(now)
 		counter.text=stamp(now)+"   /   "+stamp(length)
-		play_btn.text="Tạm dừng" if (stereo.playing and not paused) or (yt.video!="" and yt.state==1) else "Phát"
+		play_btn.text="Tạm dừng" if (stereo.playing and not paused) else "Phát"
 		message.text=status
 		for i in meters.size():
 			var h=3.+(16.+13.*sin(i*3.8+elapsed*6.7)+9.*sin(i*.48+elapsed*11.7))*(minf(1.,music_level*2.) if stereo.playing and not paused else 0.)
@@ -257,20 +250,10 @@ func play_index(i,prepared=null):
 	var choice=posmod(i,tracks.size()+1)
 	revision+=1
 	if choice>0 and tracks[choice-1].has("youtube"):
-		if yt.silence>12.:yt.stop()
-		if not yt.start(tracks[choice-1].youtube):
-			status=yt.status
+		choice=YouTube.lookup(tracks[choice-1].youtube,tracks)
+		if choice<0:
+			status="Hãy nhập tệp có tên ID video trước."
 			return
-		index=choice
-		page=int(index/5.)
-		paused=false
-		status=yt.status
-		for p in [stereo,speaker]:
-			p.stop()
-			p.stream=null
-		save()
-		redraw()
-		return
 	var sample=prepared
 	if sample==null:
 		var file=source(choice)
@@ -286,7 +269,6 @@ func play_index(i,prepared=null):
 	if not sample or sample.get_length()<=0:
 		status="Không mở được bài này. Hãy thêm lại tệp âm thanh."
 		return
-	yt.stop()
 	index=choice
 	page=int(index/5.)
 	paused=false
@@ -298,13 +280,17 @@ func play_index(i,prepared=null):
 	status="Đang phát   •   "+track_name(index).left(41)
 	save()
 	redraw()
+func shortcut(event):
+	for i in g.KEYS.size():
+		if g.key(i)==event.keycode:return false
+	if event.shift_pressed:
+		music_level=clampf(music_level+(-.05 if event.keycode==KEY_F7 else .05),0.,1.)
+		save()
+	elif event.keycode==KEY_F7:toggle()
+	else:skip()
+	return true
+
 func toggle():
-	if yt.video!="":
-		if yt.silence>12. or yt.state==-3 or yt.state>5:
-			yt.stop()
-			play_index(index)
-		else:yt.send("pause" if yt.state==1 else "play")
-		return
 	if not stereo.stream:
 		play_index(index)
 		return
@@ -313,17 +299,20 @@ func toggle():
 	speaker.stream_paused=paused
 	status="Đã tạm dừng" if paused else "Đang phát   •   "+track_name(index).left(40)
 func ended():
-	yt.done=false
 	if repeat:
 		play_index(index,stereo.stream)
-	else:play_index(index+1)
+	else:skip()
 func skip(amount=1):
-	play_index(index+amount)
+	var next=posmod(index+amount,tracks.size()+1)
+	for i in tracks.size()+1:
+		if next==0 or not tracks[next-1].has("youtube"):
+			play_index(next)
+			return
+		next=posmod(next+signi(amount),tracks.size()+1)
 func remove(i):
 	if i<=0 or i>tracks.size():return
 	revision+=1
 	if i==index:
-		yt.stop()
 		stereo.stop()
 		speaker.stop()
 		stereo.stream=null
@@ -424,13 +413,9 @@ func fetch():
 		status="URL YouTube không hợp lệ. Cần liên kết đến một video."
 		return
 	if video!="":
-		for i in tracks.size():
-			if tracks[i].get("youtube","")==video:
-				play_index(i+1)
-				return
-		tracks.append({"title":"YouTube   •   "+video,"youtube":video})
-		save()
-		play_index(tracks.size())
+		var match_index=YouTube.lookup(video,tracks)
+		if match_index>0:play_index(match_index)
+		else:status="Thêm tệp "+video+".mp3, .ogg hoặc .wav vào kho trước."
 		return
 	pending=link.split("?")[0].split("#")[0].get_file().uri_decode()
 	if pending.is_empty():pending="Bản nhạc trực tuyến"
@@ -481,9 +466,6 @@ func volume(name,y,music):
 	knob.value_changed.connect(set_level.bind(music,l))
 	g.ui.add_child(knob)
 func seek(value):
-	if yt.video!="":
-		yt.send("seek:"+str(clampf(value,0.,7199.)))
-		return
 	if not stereo.stream:return
 	for p in [stereo,speaker]:
 		p.seek(value)
@@ -495,7 +477,7 @@ func draw():
 	page=clampi(page,0,int((count-1)/5.))
 	g.panel(80,234,520,355,g.PANEL)
 	g.panel(80,234,4,355,g.accent)
-	g.label("BỘ PHÁT     /     "+("YOUTUBE  •  STEREO" if yt.video!="" else ("LOA TRONG SÂN" if speaker_on else "STEREO")),103,249,14,g.accent)
+	g.label("BỘ PHÁT     /     "+("LOA TRONG SÂN" if speaker_on else "STEREO"),103,249,14,g.accent)
 	title=g.label(track_name(index).left(29),101,281,21,g.INK)
 	title.clip_text=true
 	title.size=Vector2(342,34)
@@ -536,13 +518,16 @@ func draw():
 	url.position=Vector2(644,507)
 	url.size=Vector2(405,37)
 	url.placeholder_text="https://…  •  YouTube, MP3, WAV, OGG"
+	url.text_changed.connect(func(value):
+		if pending.is_empty() and value.begins_with("https://") and YouTube.valid(YouTube.parse(value.strip_edges())):
+			fetch())
 	url.text_submitted.connect(func(_v):fetch())
 	g.ui.add_child(url)
 	g.btn("Thêm URL" if pending.is_empty() else "Hủy tải",1058,507,118,fetch,false,37)
-	g.label("Tệp ≤ 256 MB   •   YouTube ≤ 2 giờ qua trình duyệt",645,555,13,g.DIM)
+	g.label("Tệp ≤ 256 MB   •   YouTube tra theo ID tệp đã nhập",645,555,13,g.DIM)
 	if page>0:g.btn("‹",1029,549,36,turn.bind(page-1),false,30)
 	g.label("%d / %d"%[page+1,ceili(count/5.)],1081,555,13,g.INK)
 	if (page+1)*5<count:g.btn("›",1138,549,36,turn.bind(page+1),false,30)
 	message=g.label(status,81,624,16,g.DIM)
 	g.btn("Xong   →",1000,610,198,g.home,true)
-	g.hint_line.text="Nhạc nhỏ lại khi có tiếng súng. F7 và F8 hoạt động trong sân nếu chưa gán cho thao tác khác."
+	g.hint_line.text="Nhạc nhỏ lại khi có tiếng súng. Shift + F7 / F8 giảm hoặc tăng nhạc trong sân."

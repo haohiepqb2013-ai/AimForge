@@ -5,13 +5,17 @@ const DRESS=2.35
 const HANDOVER=1.13
 const LABELS=["Đầu","Thân","Tay phải","Tay trái","Chân phải","Chân trái"]
 const REGEN=45
-const SPEED=5.6
+const Travel=preload("res://stealth.gd")
+const SPEED=Travel.RUN
 static func run_sway(phase):
 	return Vector2(.022*sin(phase),.015*sin(phase*2.+.32))
 static func run_error(phase):
 	return run_sway(phase)+Vector2(randfn(0.,.012),randfn(0.,.012))
 
 class Fighter:
+	var buckle=0.
+	func fold():
+		return smoothstep(0.,.48,buckle)*(1.-smoothstep(.89,1.05,buckle))
 	var hp=100
 	var meds=3
 	var damage=[0,0,0,0,0,0]
@@ -32,16 +36,18 @@ class Fighter:
 		var activity=.33 if heal>0 else (.58 if drop>0 else 1.)
 		var injury=.46 if limp() else (.71 if damage[4]+damage[5]>0 else 1.)
 		if slow>0:injury=minf(injury,.64)
-		return activity*injury
+		return activity*injury*(1.-.91*fold())
 	func limp():
-		return maxi(damage[4],damage[5])>=32 or damage[4]+damage[5]>=46
+		return buckle>0 or maxi(damage[4],damage[5])>=32 or damage[4]+damage[5]>=46
 	func busy():
 		return heal>0 or drop>0 or hp<=0
 	func can_heal():
 		return hp<100 and not busy() and meds>0
-	func hurt(zone,id):
+	func hurt(zone,id,melee=0):
 		if hp<=0:return 0
 		var points=100 if zone==0 else roundi(CHEST[id]*(1. if zone==1 else (.57 if zone<=3 else .68)))
+		if melee>0:points=melee
+		if zone>=4:buckle=1.05
 		points=mini(hp,points)
 		last=zone
 		hp-=points
@@ -59,6 +65,7 @@ class Fighter:
 			drop=HANDOVER
 		return points
 	func step(dt):
+		buckle=maxf(0.,buckle-dt)
 		slow=maxf(0.,slow-dt)
 		clutch=maxf(0.,clutch-dt)
 		flinch=maxf(0.,flinch-dt)
@@ -114,11 +121,11 @@ func _init(game):
 	g=game
 	bot_ammo=g.gear.CAP.duplicate()
 func ready_to_fire():
-	return not enemy.busy() and bot_reload<=0 and bot_lockout<=0 and bot_ammo[active_id]>0
+	return controller.get_ref().blade.time<=0. and not enemy.busy() and bot_reload<=0 and bot_lockout<=0 and bot_ammo[active_id]>0
 func accelerate(current,limit,dt):
 	return minf(limit,move_toward(current,limit,dt*28.))
 func walk_speed(who,sprint=false):
-	return (SPEED if sprint else 2.75)*who.speed_scale()
+	return (SPEED if sprint else Travel.WALK)*who.speed_scale()
 func init_body(c):
 	controller=weakref(c)
 	bot_kit=med_kit(c.actor)
@@ -244,14 +251,14 @@ func retreat(c):
 	recovering=true
 	recover_time=0.
 	c.set_phase(c.Phase.RUN)
-func strike(c,human,zone):
+func strike(c,human,zone,melee=0):
 	var victim=player if human else enemy
 	if victim.hp<=0:return ""
 	var dropped=victim.drop>0
 	if human and not g.opt("Damage"):
 		g.radio.play("hurt",.51)
 		return "Bạn quá chậm"
-	var amount=victim.hurt(zone,active_id if human else g.active_weapon)
+	var amount=victim.hurt(zone,active_id if human else g.active_weapon,melee)
 	total_damage[1 if human else 0]+=amount
 	if human:g.radio.play("hurt",.77)
 	else:g.radio.play("head" if zone==0 else "hit",.92)
@@ -273,6 +280,7 @@ func strike(c,human,zone):
 	if not dropped and victim.drop>0:
 		g.radio.play("drop",.93,c.actor.position if not human else null)
 		if human:
+			g.blade.drawn=false
 			if player.saved<0:player.saved=g.active_weapon
 			if g.gear.menu:g.gear.show_menu(false)
 			g.gear.changing=0.

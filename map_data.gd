@@ -13,6 +13,7 @@ var colors=[]
 var nav=AStarGrid2D.new()
 var weather=-1
 var theme=0
+var surfaces=[]
 
 static func number(v):
 	return (v is float or v is int) and is_finite(float(v))
@@ -36,7 +37,7 @@ func validate(source):
 	var d=reader.data
 	if not d is Dictionary or not number(d.get("version")) or d.version!=1:return "Cần đối tượng JSON có version = 1."
 	for key in d:
-		if not key in ["version","name","bounds","player","theme","weather","sun","ground","speaker","gates","cover","obstacles","backdrop","meta"]:
+		if not key in ["version","name","bounds","player","theme","weather","sun","ground","speaker","gates","cover","obstacles","backdrop","meta","surfaces"]:
 			return "Trường chưa hỗ trợ • "+str(key).left(35)
 	if not d.get("backdrop",true) is bool:return "backdrop phải là true hoặc false."
 	var title=d.get("name")
@@ -56,6 +57,13 @@ func validate(source):
 	var t=d.get("theme",0)
 	if not number(t) or t!=floor(t) or t<0 or t>4:return "theme phải là số nguyên từ 0 đến 4."
 	theme=int(t)
+	surfaces.clear()
+	var zones=d.get("surfaces",[])
+	if not zones is Array or zones.size()>64:return "Tối đa 64 vùng vật liệu."
+	for z in zones:
+		if not z is Array or z.size()!=5 or not vector(z.slice(0,4),4) or not z[4] in ["grass","stone"] or z[2]<=0 or z[3]<=0:
+			return "Vùng cần [x, z, rộng, sâu, grass hoặc stone]."
+		surfaces.append([Rect2(z[0],z[1],z[2],z[3]),z[4]])
 	var sky=d.get("weather","clear")
 	if not sky is String or not WEATHER.has(sky):return "Thời tiết gồm clear, snow, rain, dust hoặc embers."
 	weather=WEATHER[sky]

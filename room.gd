@@ -2,7 +2,7 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=11
+const VERSION=12
 var g
 var wire
 var host=false
@@ -272,7 +272,7 @@ func remove_peer(peer):
 func accept_join(peer,p):
 	if not pending.has(peer):return
 	if p.size()!=6 or p[0]!="join" or p[1]!=VERSION or not p[2] is String or not p[3] is PackedByteArray or not p[4] is String or not p[5] is bool:
-		refuse(peer,"Cần cùng phiên bản AimForge 0.11.")
+		refuse(peer,"Cần cùng bản Dao và Trượt (giao thức 12).")
 		return
 	if p[2]!=tag or p[3].size()!=32 or not crypto.constant_time_compare(proof(pending[peer][0]),p[3]):
 		refuse(peer,"Sai ID phòng hoặc mật khẩu.")

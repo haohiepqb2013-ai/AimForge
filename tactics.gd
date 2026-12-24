@@ -1,7 +1,7 @@
 extends RefCounted
 # The director receives IDs, not opponent transforms. A future roster can supply
 # human IDs here. Only a unit's own sight/hearing updates its local contact.
-const RADIUS={"sprint":22.,"step":6.,"shot":52.,"out":12.,"seat":10.,"rack":13.}
+const RADIUS={"sprint":32.,"step":3.,"sneak":.85,"land":19.,"skid":22.,"swing":6.,"slash":9.,"shot":52.,"out":12.,"seat":10.,"rack":13.}
 var opponents=[0]
 var orders={}
 var roster=[]

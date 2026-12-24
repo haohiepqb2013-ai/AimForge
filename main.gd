@@ -10,8 +10,8 @@ const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
 const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7"]
 const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
-const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh"]
-const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT]
+const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh"]
+const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F]
 const INTERVAL=[.23,.075,.105,.35,.82]
 var radio
 var room
@@ -20,6 +20,18 @@ func online():
 
 var maps
 var custom
+const Travel=preload("res://stealth.gd")
+const Blade=preload("res://blade.gd")
+var blade=Blade.new()
+var travel=Travel.new()
+var velocity=Vector3.ZERO
+func reset_motion():
+	travel=Travel.new()
+	velocity=Vector3.ZERO
+	blade.time=0.
+	blade.drawn=false
+	if is_instance_valid(blade.model):blade.model.visible=false
+
 var sprinting=false
 var run_phase=0.
 var reticle_offset=Vector2.ZERO
@@ -32,6 +44,7 @@ func enemy_tier():
 	return int(opt("Quality")) if v==4 else clampi(v,0,3)
 
 func spawn_player():
+	reset_motion()
 	base_pos=custom.spawn if custom else Vector3(0,0,2)
 	cam.position=base_pos+Vector3.UP*1.65
 	cam.rotation=Vector3(0,custom.heading if custom else 0.,0)
@@ -47,7 +60,7 @@ func lower_scope():
 	if is_instance_valid(reticle):reticle.queue_redraw()
 
 func aim_motion(moved):
-	sprinting=fair() and held(14) and moved>.00001 and not held(5) and not held(8)
+	sprinting=fair() and held(14) and moved>.00001 and not held(5) and not held(8) and travel.remaining<=0
 	if fair() and held(14) and (zoomed or ads>0 or held(10)):lower_scope()
 	run_phase=fmod(run_phase+moved*2.48,TAU)
 	var offset=Vector2.ZERO
@@ -218,7 +231,7 @@ func _ready():
 			cfg.set_value("optics",str(int(opt("Weapon"))),int(cfg.get_value("options","Scope")))
 			cfg.erase_section_key("options","Scope")
 		# Preserve older custom layouts that already use R or the backtick.
-		for i in [11,12,13,14]:
+		for i in [11,12,13,14,15,16]:
 			if cfg.has_section_key("keys",str(i)):continue
 			var occupied=[]
 			for j in KEYS.size():
@@ -305,6 +318,7 @@ func btn(t,x,y,w,fn,active=false,h=44):
 		tip(b,"Lần lượt thử năm mức độ nhạy. Bắn nhanh và chính xác, giữ nguyên DPI giữa các lượt.")
 	return b
 func shell(page,title):
+	reset_motion()
 	if page!=7 and room and room.active():room.close()
 	commit_numbers()
 	playing=false
@@ -338,7 +352,7 @@ func shell(page,title):
 			n.add_theme_color_override("font_color",accent)
 			panel(x+24,73,102,3,accent)
 		tip(n,["Chọn khu tập, bối cảnh và bài tập.","Xem kết quả các lượt gần nhất và xuất tệp CSV.","Chỉnh độ nhạy, phím, hình ảnh và vũ khí."][i])
-	label("V0.11   /   PREVIEW",976,28,14,DIM)
+	label("LAB V2   /   DAO",976,28,14,DIM)
 	tip(btn("Thoát",1139,18,104,get_tree().quit,false,40),"Đóng AIM FORGE. Các cài đặt đã được lưu tự động.")
 	if page not in [0,5,6,7]:
 		panel(0,77,218,643,Color("101923"))
@@ -371,6 +385,7 @@ func free_zone():
 	if online():return true
 	return (opt("Zone")==1 or (mode==4 and maps and maps.current!=null)) and mode!=3
 func home():
+	reset_motion()
 	shell(0,"")
 	mode=int(opt("Drill"))
 	build()
@@ -637,8 +652,8 @@ func key_label(code):
 	return {1:"Chuột trái",2:"Chuột phải",3:"Chuột giữa",8:"Chuột 4",9:"Chuột 5"}.get(-code,"Chuột")
 func binding_menu():
 	for i in BINDS.size():
-		var x=80+int(i/8.0)*603
-		var y=225+i%8*47
+		var x=80+int(i/9.0)*603
+		var y=222+i%9*43
 		label(BINDS[i],x,y+9,17)
 		tip(btn(key_label(key(i)),x+165,y,174,listen.bind(i),false,42),"Nhấn rồi gõ phím hoặc bấm nút chuột mới. Nếu trùng, hai phím sẽ đổi chỗ.")
 		if i in [5,6,7,8,10]:
@@ -1159,6 +1174,7 @@ var late=0
 var message=""
 var info
 func start(m):
+	reset_motion()
 	commit_numbers()
 	mode=m
 	locked.clear()
@@ -1342,6 +1358,11 @@ func pose_weapon(dt):
 		weapon_mat.set_shader_parameter("flash_strength",fire_light)
 	gear.animate()
 	if combat():course.fight.pose_player()
+	if blade.active() and (not combat() or not course.fight.player.busy()):
+		weapon.visible=false
+		blade.show_on(cam,true)
+		blade.model.visible=opt("Gun")
+	elif is_instance_valid(blade.model):blade.model.visible=false
 func pose_bot(dt):
 	if mode==4:
 		for unit in squad.units:unit.animate(dt)
@@ -1469,16 +1490,24 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 	var aim=axes if ctrl else Vector2.ZERO
 	aim.x=clamp(aim.x+mouse_side,-1,1)
 	lean=lean.move_toward(aim,dt*7)
-	crouch=move_toward(crouch,0.62 if low else 0.0,dt*4)
+	var body=course.fight.player if combat() else null
+	var fold=body.fold() if body else 0.
+	if travel.step(dt,low,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
+		radio.foley(cam,"skid",.92)
+	var sliding=travel.remaining>0
+	crouch=move_toward(crouch,maxf(.86*fold,.78 if sliding else (.62 if low else 0.)),dt*7)
+	var airborne=jump_y>0 or vy>0
 	vy-=19*dt
 	jump_y=max(0.0,jump_y+vy*dt)
 	if jump_y<=0:
+		if airborne and travel.landed(low):radio.foley(cam,"land",.94)
 		vy=0
-	if not ctrl and (free_zone() or opt("WASD") or mode==4):
-		var fast=held(14) and not low
-		var max_speed=course.fight.walk_speed(course.fight.player,fast) if combat() else (5.6 if fast else 2.75)
+	if (sliding or not ctrl) and (free_zone() or opt("WASD") or mode==4):
+		var fast=held(14) and not low and not sliding
+		var max_speed=course.fight.walk_speed(course.fight.player,fast) if combat() else (Travel.RUN if fast else Travel.WALK)
 		move_speed=course.fight.accelerate(move_speed,max_speed,dt) if combat() and axes.length_squared()>0 else (0. if combat() else max_speed)
 		var goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(.5 if low else 1.)*move_speed
+		if sliding:goal=base_pos+travel.velocity()*dt
 		if custom:
 			var limited=custom.bounds.grow(-.46)
 			goal.x=clampf(goal.x,limited.position.x,limited.end.x)
@@ -1489,9 +1518,39 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 		base_pos=course.slide(base_pos,goal,.40) if mode==4 else goal
 	var eye=base_pos+Vector3(lean.x*0.7,1.65-crouch+jump_y+lean.y*0.46,0).rotated(Vector3.UP,cam.rotation.y)
 	cam.position=course.slide(base_pos,eye,.21) if mode==4 else eye
-	cam.rotation.z=-lean.x*0.19
+	velocity=(base_pos-before)/maxf(.0001,dt)
+	cam.rotation.z=-lean.x*.19-.12*travel.remaining/Travel.SLIDE-.16*fold
 	if mode==4:aim_motion(base_pos.distance_to(before))
+func melee():
+	if elapsed<0 or unavailable() or cooldown>0 or gear.menu or blade.time>0:return
+	gear.loading=0.
+	gear.changing=0.
+	lower_scope()
+	blade.attack()
+	cooldown=.63
+	radio.foley(cam,"swing",.86)
+	var direction=-cam.global_basis.z
+	var victim=null
+	var nearest=INF
+	var zone=-1
+	for c in squad.units:
+		var hit=c.fight.ray(c,false,cam.position,direction)
+		if hit[1]<nearest:
+			nearest=hit[1]
+			victim=c
+			zone=hit[0]
+	if nearest>Blade.REACH:return
+	var back=direction.dot(victim.actor.global_basis.z)>.45
+	radio.foley(victim.actor,"slash",.96)
+	var msg=victim.fight.strike(victim,false,zone,Blade.power(zone,nearest,back))
+	victim.fight.say(msg)
+	hit_mark=.14
+	reticle.queue_redraw()
+
 func fire():
+	if mode==4 and blade.active():
+		if blade.drawn:melee()
+		return
 	if cooldown>0 or elapsed<0 or mode==1 or (mode==3 and lab.part!=0):
 		return
 	if mode==4:
@@ -1540,13 +1599,7 @@ func _input(e):
 	if not playing:
 		return
 	if e is InputEventKey and e.pressed and code in [KEY_F7,KEY_F8]:
-		var used=false
-		for i in KEYS.size():
-			if key(i)==code:used=true
-		if not used:
-			if code==KEY_F7:radio.toggle()
-			else:radio.skip()
-			return
+		if radio.shortcut(e):return
 	if gear.handle(e,code):return
 	if code==KEY_ESCAPE and e.pressed:
 		if mode==3:lab.pause()
@@ -1573,9 +1626,18 @@ func _input(e):
 			if i in [6,7] and held(i):
 				locked[13-i]=false
 		if fair() and (i==14 or (i==10 and held(14))):lower_scope()
+		if mode==4 and i in [15,16] and elapsed>=0 and not unavailable() and not gear.menu:
+			if i==16:melee()
+			elif blade.time<=0:
+				gear.loading=0.
+				gear.changing=0.
+				blade.drawn=not blade.drawn
+				lower_scope()
+				radio.play("switch",.55)
 		if i==13 and combat() and elapsed>=0 and (not squad.single() or course.phase!=DuelCourse.Phase.DOWN):
 			course.fight.start_heal(course.fight.player)
-		if i==4 and mode!=3 and elapsed>=0 and jump_y<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
+		if i==4 and mode!=3 and elapsed>=0 and jump_y<=0 and travel.remaining<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
+			travel.quiet_jump=held(5)
 			vy=5.6
 		if i==9:
 			fire()
@@ -1606,6 +1668,7 @@ func _process(dt):
 		hud.text="%s      %02d s      %d hits      %.1f%%      %d FPS"%[prefix,ceil(clock),hits,accuracy(),Engine.get_frames_per_second()]
 		if mode==1:hud.text="Tracking      %02d s      %.1f s bám      %.1f%%      %d FPS"%[ceil(clock),tracked,accuracy(),Engine.get_frames_per_second()]
 		next_hud=0.08
+	blade.step(dt)
 	gear.step(dt)
 	if mode!=1 and mode!=3:gear.refresh()
 	elapsed+=dt
@@ -1627,11 +1690,11 @@ func _process(dt):
 		var axes=Vector2(int(held(3))-int(held(2)),int(held(0))-int(held(1)))
 		var lateral=int(held(7))-int(held(6))
 		move_player(dt,axes,held(8),held(5),lateral)
-		var want_ads=held(10) and not (fair() and held(14)) and not gear.busy() and not gear.menu and not unavailable()
+		var want_ads=not blade.active() and travel.remaining<=0 and held(10) and not (fair() and held(14)) and not gear.busy() and not gear.menu and not unavailable()
 		if zoomed!=want_ads:
 			zoomed=want_ads
 			reticle.queue_redraw()
-		if held(9) and active_weapon in [1,2] and mode in [0,2,4]:
+		if not blade.active() and held(9) and active_weapon in [1,2] and mode in [0,2,4]:
 			fire()
 	pose_weapon(dt)
 	if mode in [1,2]:motion.step(dt)
@@ -1655,6 +1718,7 @@ func _process(dt):
 	if clock<=0:
 		finish()
 func finish():
+	reset_motion()
 	playing=false
 	if mode==3:
 		lab.finish_trial()
@@ -1995,6 +2059,7 @@ func smoke():
 	verify_preview()
 	verify_ten()
 	verify_room_menu()
+	await verify_stealth()
 	home()
 	print("AIMFORGE_TEST_OK")
 	get_tree().quit()
@@ -2398,10 +2463,10 @@ func verify_preview():
 	assert(first.fight.bot_ammo!=[] and first.actor!=second.actor)
 	var me=first.fight.player
 	move_player(.25,Vector2.RIGHT,false,false,0)
-	assert(is_equal_approx(move_speed,2.75))
+	assert(is_equal_approx(move_speed,Travel.WALK))
 	actions[14]=true
 	move_player(.25,Vector2.LEFT,false,false,0)
-	assert(is_equal_approx(move_speed,5.6))
+	assert(is_equal_approx(move_speed,Travel.RUN))
 	actions.clear()
 	base_pos=Vector3(0,0,2)
 	cam.position=Vector3(0,1.65,2)
@@ -2476,18 +2541,13 @@ func verify_preview():
 		c.fight.tick(c,2.45)
 		assert(not c.fight.enemy.left and c.fight.active_id==2)
 		finish()
-	var yt=radio.yt
+	var yt=preload("res://youtube.gd")
 	var id="of9sUvtd2vk"
 	assert(yt.parse("https://youtu.be/of9sUvtd2vk?si=WhoUNV8hjmJVeJIw")==id)
 	assert(yt.parse("https://www.youtube.com/watch?t=10&v="+id)==id)
 	assert(yt.parse("https://youtu.be/invalid")=="invalid" and yt.parse("https://youtu.be.other/a")=="")
-	assert(yt.start(id,false))
-	var header=" HTTP/1.1\r\nHost: "+yt.origin.substr(7)+"\r\n\r\n"
-	assert(yt.respond("GET /other"+header)=="")
-	assert(yt.respond("GET "+yt.token+header).contains("youtube.com/iframe_api"))
-	var path=yt.token+"sync/"+id+"/"+str(yt.seq)+"/1/189/8500"
-	assert(yt.respond("GET "+path+header).contains(id) and yt.position==189 and yt.duration==7200)
-	yt.stop()
+	assert(yt.lookup(id,[{"title":id,"file":"af_test.wav"}])==1)
+	assert(yt.lookup(id,[])==-1)
 	assert(radio.effects.has("sprint") and radio.effects.has("out"))
 	print("PREVIEW09_SQUAD_SPRINT_MOVING_FIRE_HANDOVER_MEDIA_OK")
 
@@ -2643,3 +2703,121 @@ func verify_room_menu():
 	room.open()
 	assert(not room.active())
 	print("ROOM_SETTINGS_011_OK")
+
+func verify_stealth():
+	put("Volume",.3)
+	for n in ["stone","grass","land","skid","swing","slash"]:
+		assert(radio.effects[n]!=null and radio.effects[n].get_length()>.1)
+	var floor_data=preload("res://map_data.gd").new()
+	var doc=JSON.parse_string(FileAccess.get_file_as_string("res://examples/harbor.json"))
+	doc.surfaces=[[-2,4,4,4,"grass"]]
+	assert(floor_data.validate(JSON.stringify(doc))=="")
+	assert(Travel.surface(2,Vector3(0,0,6),floor_data.surfaces)=="grass")
+	assert(Travel.surface(2,Vector3(4,0,6),floor_data.surfaces)=="stone")
+	doc.surfaces=[[0,0,-1,2,"grass"]]
+	assert(floor_data.validate(JSON.stringify(doc))!="")
+	var m=Travel.new()
+	assert(m.landed(false) and not m.landed(true))
+	m.quiet_jump=true
+	assert(not m.landed(false) and m.landed(false))
+	assert(not m.step(.01,true,Vector3.ZERO,true,true))
+	m.step(.01,false,Vector3.ZERO,true,true)
+	assert(m.step(.01,true,Vector3.RIGHT*5,true,true))
+	var initial=m.velocity()
+	m.step(.2,true,Vector3.LEFT*5,true,true)
+	assert(m.velocity().x>0 and m.velocity().x<initial.x)
+	assert(not m.step(.5,true,Vector3.RIGHT*5,true,true) and m.remaining==0)
+	assert(Blade.power(0,1.7,false)==100 and Blade.power(1,1.7,true)==100)
+	assert(Blade.power(1,1.7,false)==55 and Blade.power(1,.8,false)==100)
+	put("Damage",true)
+	put("Bots",1)
+	put("Waves",false)
+	put("Zone",1)
+	start(4)
+	elapsed=1.
+	var c=squad.units[0]
+	var f=c.fight
+	c.set_phase(c.Phase.AIM)
+	c.actor.position=cam.position+Vector3.FORWARD*1.3
+	c.actor.rotation.y=PI
+	assert(not c.can_see())
+	radio.foley(c.actor,"sprint",1.)
+	assert(c.actor.get_node("Footfall").max_distance==32.)
+	radio.foley(c.actor,"sneak",1.)
+	assert(is_equal_approx(c.actor.get_node("Footfall").max_distance,.85))
+	c.actor.rotation.y=0.
+	c.known=cam.position
+	c.solution=cam.position
+	c.locked_at=0
+	c.animate(.05)
+	var rounds_before=f.bot_ammo.duplicate()
+	c.discharge()
+	assert(c.blade.time>0 and f.player.hp==0 and f.bot_ammo==rounds_before)
+	f.reset_player()
+	squad.loss_timer=0.
+	c.set_phase(c.Phase.RUN)
+	c.actor.position=cam.position+Vector3.FORWARD*3.
+	c.route=PackedVector2Array([c.anchor()+Vector2(0,2)])
+	c.momentum=5.
+	c.last_step=Vector2.DOWN
+	c.follow(.04)
+	assert(c.glide.remaining>0 and c.anchor().y>base_pos.z-3.)
+	c.glide.remaining=0.
+	c.set_phase(c.Phase.AIM)
+	for fighter in [f.player,f.enemy]:
+		fighter.hurt(4,2,Blade.power(4,.6,true))
+		fighter.step(.2)
+		assert(fighter.hp==64 and fighter.fold()>.99 and fighter.speed_scale()<.05)
+	move_player(.2,Vector2.ZERO,false,false,0)
+	c.animate(.2)
+	assert(cam.position.y<.85 and c.actor.position.y<.9)
+	for fighter in [f.player,f.enemy]:
+		fighter.step(1.)
+		assert(fighter.fold()==0 and fighter.limp())
+	move_player(.2,Vector2.ZERO,false,false,0)
+	c.actor.position=cam.position+Vector3.FORWARD*1.3
+	cam.rotation=Vector3.ZERO
+	cooldown=0.
+	var ammo=gear.ammo.duplicate()
+	var key_event=InputEventKey.new()
+	key_event.keycode=key(16)
+	key_event.pressed=true
+	_input(key_event)
+	pose_weapon(.1)
+	assert(blade.time>0 and not blade.drawn and f.enemy.hp==0 and gear.ammo==ammo)
+	blade.step(.65)
+	pose_weapon(.1)
+	assert(not blade.active() and not blade.model.visible)
+	finish()
+	print("STEALTH_SURFACES_LANDING_SLIDE_FOLD_MELEE_OK")
+	# A disposable sound fixture exercises the same decoder as a local recording.
+	var id="Test_Aim123"
+	var name="af_"+str(Time.get_ticks_usec())+"_test.wav"
+	var folder=ProjectSettings.globalize_path("res://music")
+	var existed=DirAccess.dir_exists_absolute(folder)
+	DirAccess.make_dir_recursive_absolute(folder)
+	var path=folder.path_join(name)
+	assert(not FileAccess.file_exists(path))
+	assert(DirAccess.copy_absolute(ProjectSettings.globalize_path("res://sound/grass.wav"),path)==OK)
+	radio.tracks.append({"file":name,"title":id})
+	tab(5)
+	var field=radio.url
+	field.text="https://youtu.be/"+id
+	field.text_changed.emit(field.text)
+	DirAccess.remove_absolute(path)
+	if not existed:DirAccess.remove_absolute(folder)
+	assert(radio.index==radio.tracks.size() and radio.speaker.stream!=null and radio.speaker.stream==radio.stereo.stream)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	key_event.keycode=KEY_F7
+	assert(radio.shortcut(key_event))
+	assert(radio.speaker.stream_paused and radio.stereo.stream_paused)
+	key_event.shift_pressed=true
+	var level=radio.music_level
+	radio.shortcut(key_event)
+	assert(is_equal_approx(level-.05,radio.music_level))
+	key_event.keycode=KEY_F8
+	radio.shortcut(key_event)
+	assert(is_equal_approx(level,radio.music_level))
+	radio.remove(radio.index)
+	print("RADIO_LOCAL_ID_3D_OK")

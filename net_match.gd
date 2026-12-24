@@ -135,9 +135,7 @@ func input(e,code):
 		blur()
 		return
 	if code in [KEY_F7,KEY_F8] and e.pressed:
-		if code==KEY_F7:g.radio.toggle()
-		else:g.radio.skip()
-		return
+		if g.radio.shortcut(e):return
 	if e is InputEventMouseMotion and (not watching or fly):
 		var delta=e.screen_relative*deg_to_rad(g.rate(g.opt("Game"),g.sens))/lerpf(1.,g.magnification(),g.ads)
 		g.cam.rotation.y=wrapf(g.cam.rotation.y-delta.x,-PI,PI)
@@ -160,6 +158,8 @@ func input(e,code):
 			if i==4:action("jump")
 			if i==9:action("fire")
 			if i==13:action("heal")
+			if i==15:action("knife")
+			if i==16:action("quick")
 		break
 
 func action(cmd,arg=0):
@@ -168,7 +168,7 @@ func action(cmd,arg=0):
 func controls(cmd="",arg=0):
 	var mask=0
 	if not menu and not g.gear.menu:
-		for i in g.KEYS.size():
+		for i in 15:
 			if g.held(i):mask|=1<<i
 	seq+=1
 	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),g.optic(me.gun),me.gun]
@@ -209,7 +209,7 @@ func receive_state(p):
 		elapsed=p[3]
 		ended=p[4]
 		for row in p[5]:
-			if not row is PackedFloat32Array or row.size()!=39 or not units.has(int(row[0])):continue
+			if not row is PackedFloat32Array or row.size()!=42 or not units.has(int(row[0])):continue
 			var u=units[int(row[0])]
 			u.apply(row)
 			if not received and u==me:g.cam.rotation=me.view()
@@ -263,6 +263,7 @@ func fly_axis(positive,negative):
 	return int(keys.get(positive,false))-int(keys.get(negative,false))
 
 func spectator(dt):
+	if g.blade.active() or g.travel.remaining>0:g.reset_motion()
 	if not watching:
 		watching=true
 		g.actions.clear()
@@ -297,6 +298,9 @@ func first_person(dt):
 	g.base_pos=me.base
 	g.jump_y=me.jump
 	g.crouch=me.crouch
+	g.travel.remaining=me.travel.remaining
+	g.blade.drawn=me.c.blade.drawn
+	g.blade.time=me.c.blade.time
 	g.lean=me.lean
 	g.sprinting=me.fast
 	g.run_phase=me.stride
@@ -308,7 +312,7 @@ func first_person(dt):
 	gear.target=me.target if me.swap_time>0 else -1
 	gear.duration=gear.CHANGE[me.target]
 	gear.refresh()
-	g.zoomed=g.held(10) and not me.busy() and not g.held(14) and not me.fast
+	g.zoomed=not g.blade.active() and me.travel.remaining<=0 and g.held(10) and not me.busy() and not g.held(14) and not me.fast
 	if g.held(14):g.lower_scope()
 	g.pose_weapon(dt)
 	g.reticle.visible=true

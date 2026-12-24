@@ -16,6 +16,9 @@ var route=PackedVector2Array()
 var pick=-1
 var walking=false
 var gait=0.0
+const Blade=preload("res://blade.gd")
+var blade=Blade.new()
+var glide=preload("res://stealth.gd").new()
 var visual_jump=0.
 var load_pose=0.0
 var crouched=0.0
@@ -113,7 +116,7 @@ func can_see():
 	var d=g.cam.position-actor.position
 	var f=actor.global_basis.z
 	var zoom=zoom_power() if load_pose>.9 else 1.
-	if d.length()>2.4 and f.dot(d.normalized())<.23+.53*(1.-1./zoom):return false
+	if f.dot(d.normalized())<.23+.53*(1.-1./zoom):return false
 	if not blocked(actor.position,g.cam.position):
 		sight_point=g.cam.position
 		return true
@@ -150,7 +153,7 @@ func observe(dt):
 					if phase in [Phase.CLOSE,Phase.STRAFE,Phase.AIM]:close_in()
 			return
 		# Assist mode retains nearby walking cues.
-		if since_seen>.72 and pos2(g.cam.position).distance_to(anchor())<10. and g.base_pos.distance_to(last_known)>.56:
+		if g.crouch<.25 and since_seen>.72 and pos2(g.cam.position).distance_to(anchor())<10. and g.base_pos.distance_to(last_known)>.56:
 			var pos=g.base_pos.snapped(Vector3(1.6,1.,1.6))
 			known=Vector3(pos.x,1.55,pos.z)
 			last_known=g.base_pos
@@ -200,6 +203,23 @@ func discharge():
 			aim_set=false
 			fight.burst_count=0
 			return
+	if actor.position.distance_to(sight_point)<=Blade.REACH:
+		var line=(solution-actor.position).normalized()
+		var contact=fight.ray(self,true,actor.position,line)
+		for ally in g.squad.units:
+			if ally!=self and ally.fight.ray(ally,false,actor.position,line)[1]<contact[1]:return
+		blade.attack()
+		g.radio.foley(actor,"swing",.86)
+		fight.bot_lockout=.63
+		fight.burst_count=0
+		locked_at=-1
+		if contact[1]<=Blade.REACH:
+			var back=line.dot(-g.cam.global_basis.z)>.45
+			g.radio.foley(g.cam,"slash",.95)
+			feedback=fight.strike(self,true,contact[0],Blade.power(contact[0],contact[1],back))
+			alert=.7
+		return
+	blade.drawn=false
 	g.radio.shot(fight.active_id,origin)
 	if fight:
 		fight.bot_ammo[fight.active_id]-=1
@@ -512,6 +532,9 @@ func plan(dest):
 	if route.size()>0 and p.distance_to(route[0])<.025:
 		route.remove_at(0)
 func enter():
+	glide=preload("res://stealth.gd").new()
+	blade.time=0.
+	blade.drawn=false
 	reset_brain()
 	dodge=0.
 	dodge_delay=0.
@@ -711,10 +734,18 @@ func follow(dt):
 	var p=anchor()
 	var initial=p
 	var fast=fight.recovering or pursuing or phase in [Phase.RUN,Phase.CLOSE] or (skill>=2 and phase==Phase.STRAFE)
-	var vmax=fight.walk_speed(fight.enemy,fast)
-	if duck and dodge>0:vmax*=.5
+	var low=(duck and dodge>0) or (phase==Phase.RUN and route.size()<3)
+	var velocity=Vector3(last_step.x,0,last_step.y)*momentum
+	if glide.step(dt,low,velocity,true,fast and not fight.enemy.limp() and not fight.enemy.busy()):
+		g.radio.foley(actor,"skid",.92)
+	var vmax=fight.walk_speed(fight.enemy,fast and not low)
+	if low:vmax*=.5
 	momentum=fight.accelerate(momentum,vmax,dt)
 	var budget=dt*momentum
+	if glide.remaining>0:
+		var start=eye(p)
+		p=pos2(slide(start,start+glide.velocity()*dt,.4))
+		budget=0.
 	while not route.is_empty() and budget>0:
 		var dest=route[0]
 		var gap=p.distance_to(dest)
@@ -725,14 +756,14 @@ func follow(dt):
 	var displacement=p-initial
 	if displacement.length_squared()>.0000001:
 		last_step=displacement.normalized()
-		sprinting=g.fair() and fast and not (duck and dodge>0)
+		sprinting=g.fair() and fast and not low and glide.remaining<=0
 		stride_phase=fmod(stride_phase+displacement.length()*2.48,TAU)
 		walking=true
 		gait+=displacement.length()*(3.12 if not fight or not fight.enemy.limp() else 4.25)
-		foot_sound+=displacement.length()
+		if glide.remaining<=0:foot_sound+=displacement.length()
 		var spacing=1.27 if momentum>3.5 else .92
 		if foot_sound>=spacing:
-			g.radio.foley(actor,"sprint" if momentum>3.5 else "step",.81 if momentum>3.5 else .65)
+			g.radio.foley(actor,"sneak" if low else ("sprint" if fast else "step"),1.)
 			foot_sound-=spacing
 	actor.position.x=p.x+shift.x
 	actor.position.z=p.y+shift.y
@@ -786,6 +817,7 @@ func trigger():
 		g.cam.rotation.x=min(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042][g.active_weapon])
 func tick(dt,simulated_usec=-1):
 	var now=Time.get_ticks_usec() if simulated_usec<0 else simulated_usec
+	blade.step(dt)
 	sparks_step(dt)
 	trace_left=maxf(0.,trace_left-dt)
 	if trace_left<=0:trace.visible=false
@@ -795,6 +827,7 @@ func tick(dt,simulated_usec=-1):
 	walking=false
 	sprinting=false
 	var treating=fight!=null and fight.tick(self,dt)
+	blade.drawn=tracking and actor.position.distance_to(known)<2.35 and not fight.enemy.busy() and fight.bot_reload<=0 and phase!=Phase.DOWN
 	alert=maxf(0,alert-dt)
 	actor_flash=maxf(0,actor_flash-dt)
 	muzzle.visible=actor_flash>0 and g.opt("Flash")
@@ -846,6 +879,7 @@ func tick(dt,simulated_usec=-1):
 			Phase.AIM:
 				lock_step(now)
 	if walking and phase in [Phase.RUN,Phase.STRAFE,Phase.CLOSE,Phase.SWING]:moving_fire(now)
+	if not walking:glide.step(dt,false,Vector3.ZERO,true,false)
 	if not walking:momentum=move_toward(momentum,0.,dt*28.)
 	screen_contact(now)
 	if g.course!=self:return
@@ -930,7 +964,7 @@ func animate(dt):
 		turn=lerp_angle(turn,atan2(last_step.x,last_step.y),.6 if phase!=Phase.SWING else .18)
 	root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*15,0,1))
 	var low=(dodge>0 and duck) or phase==Phase.HIDE or (phase==Phase.RUN and route.size()<3) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
-	crouched=move_toward(crouched,1.0 if low else 0.0,dt*6.0)
+	crouched=move_toward(crouched,maxf(fight.enemy.fold(),1. if low or glide.remaining>0 else 0.),dt*7.)
 	if sprinting:load_pose=minf(.54,move_toward(load_pose,.54,dt*8.))
 	else:load_pose=move_toward(load_pose,1.0 if phase==Phase.AIM or (running and since_seen<.25) else (.54 if phase==Phase.SWING else 0.0),dt*8.0)
 	var fall=smoothstep(.0,.42,age) if phase==Phase.DOWN and (not fight or not fight.last_loss) else 0.0
@@ -948,11 +982,11 @@ func animate(dt):
 	if fight:
 		bounce-=.045*sin(PI*fight.enemy.flinch/.31)
 		if fight.enemy.drop>0:bounce-=.22*sin(PI*fight.enemy.drop/fight.HANDOVER)
-	root.position.y=LOCK_HEIGHT-.47*crouched+bounce-1.39*fall-.184*shift.length_squared()/(LEAN*LEAN)
-	root.rotation.x=-1.49*fall+(.16+.035*cos(2.*gait))*moving_weight
+	root.position.y=LOCK_HEIGHT-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-1.39*fall-.184*shift.length_squared()/(LEAN*LEAN)
+	root.rotation.x=.38*fight.enemy.fold()-1.49*fall+(.16+.035*cos(2.*gait))*moving_weight
 	var lean_axis=Vector2(cos(root.rotation.y),-sin(root.rotation.y))
 	var signed_lean=shift.dot(lean_axis)
-	root.rotation.z=-asin(clampf(signed_lean/.98,-.64,.64))+(-side*(.041+.072*load_good) if limp else .042*sin(gait))*moving_weight
+	root.rotation.z=.16*fight.enemy.fold()+.12*glide.remaining/glide.SLIDE-asin(clampf(signed_lean/.98,-.64,.64))+(-side*(.041+.072*load_good) if limp else .042*sin(gait))*moving_weight
 	var shoulder_side=signf(signed_lean) if abs(signed_lean)>.03 else -1.
 	var brace=clampf(shift.length()/LEAN,0.,1.)
 	articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward)
@@ -974,6 +1008,13 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 		var delta=root.to_local(solution)-rifle.position
 		rifle.rotation.y=atan2(delta.x,delta.z)
 		rifle.rotation.x=-atan2(delta.y,Vector2(delta.x,delta.z).length())-fire_kick*.11
+	if fight.gun_holder:fight.gun_holder.visible=not blade.active()
+	if blade.active():
+		blade.show_on(rifle,false)
+		rifle.position=Vector3(-.26+.51*blade.arc(),-.31,.33+.22*blade.arc())
+		rifle.rotation=Vector3(-.3,-.63+1.39*blade.arc(),.42)
+		aim_dot.visible=false
+	elif is_instance_valid(blade.model):blade.model.visible=false
 	for j in 2:
 		var sign_x=-1 if j==0 else 1
 		var chain=joints[j]
@@ -983,7 +1024,8 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 		var support=(j==1)!=reverse
 		var reach=.45 if not fight else [.117,.282,.37,.416,.44][fight.active_id]
 		var palm=rifle.transform*Vector3(0,-.06,reach if support else 0.)
-		if fight:palm=fight.palm_pos(self,j,palm,shoulder)
+		if blade.active() and support:palm=shoulder+Vector3(0,-.34,.21)
+		elif fight:palm=fight.palm_pos(self,j,palm,shoulder)
 		var elbow=(shoulder+palm)*.5+Vector3(sign_x*.085,-.16+.05*load_pose,-.034)
 		limb(limbs[j][0],shoulder,elbow)
 		limb(limbs[j][1],elbow,palm)
