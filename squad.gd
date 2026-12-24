@@ -200,6 +200,7 @@ func pick(firing=false):
 	return chosen
 
 func trigger():
+	if g.climb:return
 	if units[0].fight.player.hp<=0:return
 	g.fire_dir=g.shot_direction()
 	var c=pick(true)

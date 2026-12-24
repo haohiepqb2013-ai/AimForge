@@ -297,6 +297,7 @@ func strike(c,human,zone,melee=0,pellets=false):
 		if human and g.review and g.review.active:g.review.death(c,zone,melee>0 and not pellets)
 		rounds[1 if human else 0]+=1
 		last_loss=human
+		if human:g.stop_climb()
 		c.set_phase(c.Phase.DOWN,1.68)
 		if not human:c.begin_fall()
 		c.marker.visible=false
@@ -366,6 +367,7 @@ func tick(c,dt):
 		if bot_reload<=0:
 			bot_ammo[active_id]=g.gear.CAP[active_id]
 	reload_enemy(c)
+	if c.climb:return true
 	if not recovering:return false
 	recover_time+=dt
 	if enemy.heal>0:

@@ -349,8 +349,11 @@ func first_person(dt):
 	g.cam.rotation.z=me.view().z
 	g.base_pos=me.base
 	g.jump_y=me.jump
+	g.climb_weight=me.climb_weight
+	if me.climb_weight>0:g.radio.last_walk=me.base
 	g.crouch=me.crouch
 	if g.terrain and g.held(14) and me.jump<=0 and g.terrain.forced_low(me.base):g.cue.text="Trần thấp"
+	elif g.cue.text=="Trần thấp":g.cue.text=""
 	g.travel.remaining=me.travel.remaining
 	g.blade.drawn=me.c.blade.drawn
 	g.blade.time=me.c.blade.time

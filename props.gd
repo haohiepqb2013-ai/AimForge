@@ -117,9 +117,11 @@ func put(row,terrain,map):
 				for j in 5:add((j-2)*.198,y,(depth-1.)*.5,.196,.249,depth,tint.lightened(.06*((j+i)%2)))
 				if kind=="sandbag_L":add(-.42,y,.1,.16,.249,.8,tint)
 		"jersey":
-			add(0,.14,0,1,.28,1,tint)
-			add(0,.41,0,1,.26,.66,tint)
-			add(0,.77,0,1,.46,.39,tint)
+			# A single footprint for feet. Keep the stepped profile for bullets.
+			add(0,.5,0,1,1,1,tint,geo.WALK)
+			add(0,.14,0,1,.28,1,tint,geo.DRAW|geo.SHOT)
+			add(0,.41,0,1,.26,.66,tint,geo.DRAW|geo.SHOT)
+			add(0,.77,0,1,.46,.39,tint,geo.DRAW|geo.SHOT)
 			for side in [-1,1]:add(.38*side,.84,0,.09,.16,.41,YELLOW,geo.DRAW)
 		"barrel_cluster":
 			for i in 3:

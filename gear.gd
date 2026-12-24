@@ -360,7 +360,7 @@ func trace(dt):
 	var glow=Color("56ffd3") if lock else Color("ff6759")
 	for i in 2:
 		var width=.009 if i==0 else .0025
-		rays[i].transform=Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())).scaled_local(Vector3(width,width,line.length())),(end+start)*.5)
+		rays[i].transform=Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())) * Basis.from_scale(Vector3(width,width,line.length())),(end+start)*.5)
 		rays[i].mesh.material.albedo_color=Color(glow,.29) if i==0 else glow.lightened(.33)
 	dot.position=end
 	dot.scale=Vector3.ONE*clampf(distance*.009,.006,.16)

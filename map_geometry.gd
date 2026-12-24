@@ -57,6 +57,7 @@ static func bin_at(p):
 func nearby(p):
 	return bins.get(bin_at(p),[])
 
+var foundation
 func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
 	if error!="":return
 	count+=1
@@ -64,10 +65,18 @@ func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
 		error="Quá nhiều chi tiết hình học."
 		return
 	var frame=Transform3D(t.basis,t*center)
+	# Extend only ground-contact parts, keeping the top, windows and open bays.
+	if foundation and absf(center.y-size.y*.5)<.001 and (flags & (WALK|SHOT)):
+		var depth=frame.origin.y-size.y*.5-foundation.footing(frame,size)
+		if depth>.001:
+			if not (flags & DRAW):
+				box(t,Vector3(center.x,center.y-size.y*.5-depth*.5,center.z),Vector3(size.x,depth,size.z),color,tag,DRAW)
+			frame.origin.y-=depth*.5
+			size.y+=depth
 	if flags & DRAW:
 		var key=bin_at(frame.origin)/4
 		if not batches.has(key):batches[key]=[]
-		batches[key].append([Transform3D(frame.basis.scaled_local(size),frame.origin),color])
+		batches[key].append([Transform3D(frame.basis * Basis.from_scale(size),frame.origin),color])
 	if not (flags & (WALK|SHOT)):return
 	var part=Piece.new(frame,size,tag,support)
 	if flags & SHOT:

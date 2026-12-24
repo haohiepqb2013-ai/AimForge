@@ -232,12 +232,13 @@ func build(g):
 		var across=item.direction.orthogonal()
 		for side in [-1,1]:
 			var q=p+across*side*1.59
-			append_box(batches,ground_point(q)+Vector3.UP*1.67,Vector3(.2,3.34,.2),Color("263440"))
+			var extra=1. if terrain and terrain.heightfield else 0.
+			append_box(batches,Vector3(q.x,item.y+1.67-extra*.5,q.y),Vector3(.2,3.34+extra,.2),Color("263440"))
 		append_box(batches,Vector3(p.x,item.y+3.41,p.y),Vector3(abs(across.x)*3.3+.12,.19,abs(across.y)*3.3+.12),g.accent)
 		# Threshold plates identify the usable side of a spawn door.
 		for i in 3:
 			var pos=p+item.direction*(.4+.28*i)
-			append_box(batches,ground_point(pos)+Vector3.UP*.009,Vector3(abs(across.x)*2.42+.075,.016,abs(across.y)*2.42+.075),g.accent)
+			append_box(batches,Vector3(pos.x,item.y+.009,pos.y),Vector3(abs(across.x)*2.42+.075,.016,abs(across.y)*2.42+.075),g.accent)
 	for key in batches:
 		var list=batches[key]
 		var mesh=MultiMesh.new()
@@ -275,7 +276,13 @@ func build_skyline(groups):
 			var height=rng.randf_range(4.5,13.)
 			var width=(length+18.)/n+.5
 			var span=Vector3(absf(side.x)*width+absf(normal.x)*7.,height,absf(side.y)*width+absf(normal.y)*7.)
-			var center=Vector3(pos.x,height*.5-1.,pos.y)
+			var bottom=-1.
+			if terrain and terrain.heightfield:
+				var hf=terrain.heightfield
+				bottom=hf.lowest-1.
+				height+=hf.ground_y(pos.x,pos.y)-bottom
+				span.y=height
+			var center=Vector3(pos.x,bottom+height*.5,pos.y)
 			var base=Color("394955").lerp(Color("829098"),rng.randf_range(.08,.74))
 			append_box(groups,center,span,base)
 			append_box(groups,center+Vector3.UP*(height*.5),Vector3(span.x+.3,.24,span.z+.3),base.darkened(.27))

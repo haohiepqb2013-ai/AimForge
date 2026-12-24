@@ -12,6 +12,8 @@ var pitch=0.
 var lean=Vector2.ZERO
 var crouch=0.
 var jump=0.
+var climb
+var climb_weight=0.
 var vy=0.
 const Travel=preload("res://stealth.gd")
 var travel=Travel.new()
@@ -66,14 +68,14 @@ func _init(owner,number,pos):
 
 func eye():
 	var shift=Vector3(lean.x*.67,1.65+jump-crouch+.43*lean.y,0).rotated(Vector3.UP,yaw)
-	if g.terrain:return g.terrain.lean(base+Vector3.UP*(1.65+jump-crouch),base+shift)
+	if g.terrain:return g.terrain.eye_position(base,jump,crouch,shift-Vector3.UP*(1.65+jump-crouch))
 	return c.slide(base,base+shift,.20)
 
 func view():
-	return Vector3(pitch,yaw,-lean.x*.19-.12*travel.remaining/travel.SLIDE-.16*body.fold())
+	return Vector3(pitch,yaw,-.078*climb_weight-lean.x*.19-.12*travel.remaining/travel.SLIDE-.16*body.fold())
 
 func busy():
-	return body.busy() or swap_time>0. or reload_time>0.
+	return climb!=null or climb_weight>0. or body.busy() or swap_time>0. or reload_time>0.
 
 func down(i):
 	return (keys & (1<<i))!=0
@@ -82,9 +84,21 @@ func wants_low():
 	return Travel.wants_low(down(5),down(14),g.terrain,base+Vector3.UP*jump)
 
 func command(cmd,arg):
+	if climb:return
 	if body.hp<=0:return
 	if cmd=="fire":trigger=true
 	if cmd=="jump" and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
+		if g.terrain and g.custom and not busy() and c.blade.time<=0.:
+			climb=preload("res://vault.gd").try_vault(g.terrain,g.custom.bounds,base,Vector3.FORWARD.rotated(Vector3.UP,yaw))
+			if climb:
+				lean=Vector2.ZERO
+				fast=false
+				ads=false
+				vy=0.
+				quick=false
+				trigger=false
+				g.room.game.emit_sound(id,"swing")
+				return
 		travel.quiet_jump=wants_low()
 		vy=5.6
 	if cmd in ["knife","quick"] and not body.busy() and c.blade.time<=0:
@@ -109,7 +123,10 @@ func command(cmd,arg):
 		g.room.game.emit_sound(id,"out")
 
 func simulate(dt):
-	if body.hp<=0:return
+	if body.hp<=0:
+		climb=null
+		climb_weight=0.
+		return
 	noise_time=maxf(0.,noise_time-dt)
 	if noise_time<=0:noise=0
 	c.blade.step(dt)
@@ -137,6 +154,21 @@ func simulate(dt):
 			var mark=t*g.gear.SECS[gun]
 			if prev>mark and reload_time<=mark:g.room.game.emit_sound(id,"seat" if t>.2 else "rack")
 		if reload_time<=0:clip[gun]=g.gear.CAP[gun]
+	if climb:
+		var feet=climb.advance(dt)
+		base=climb.support(g.terrain,feet)
+		jump=maxf(0.,feet.y-base.y)
+		climb_weight=climb.weight()
+		crouch=.44*climb_weight
+		velocity=Vector3.ZERO
+		if climb.progress()>=1.:
+			base=climb.finish
+			jump=0.
+			crouch=0.
+			climb=null
+			climb_weight=0.
+			if not down(5):g.room.game.emit_sound(id,"land")
+		return
 	if clip[gun]==0 and auto_load and cooldown<=0:command("reload",0)
 	var axes=Vector2(int(down(3))-int(down(2)),int(down(0))-int(down(1))).normalized()
 	var low=wants_low()
@@ -296,6 +328,8 @@ func pose(dt):
 	c.crouched=crouch/.62
 	c.floor_y=base.y
 	c.visual_jump=jump
+	c.climb_weight=climb_weight
+	c.actor.rotation.x+=.48*climb_weight
 	c.load_pose=move_toward(c.load_pose,0. if swap_time>0 else (1. if ads else (.32 if fast else .78)),dt*8.)
 	var r=c.actor.rotation.y
 	c.articulate(c.actor,Vector2(base.x,base.z),Vector2(cos(r),-sin(r)),absf(lean.x),0.,-1.,-Basis.from_euler(view()).z*25.)
@@ -303,7 +337,7 @@ func pose(dt):
 # Snapshot layout is versioned with the room. No client sends these to the host.
 func snapshot():
 	# Keep a full five-player frame below 1200 bytes, including all five magazines.
-	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3 | int(c.blade.drawn)<<4 | noise<<5
+	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3 | int(c.blade.drawn)<<4 | noise<<5 | roundi(climb_weight*255.)<<7
 	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
 		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time])
@@ -321,6 +355,7 @@ func apply(s):
 	jump=s[9]
 	var flags=int(s[10])
 	noise=(flags>>5)&3
+	climb_weight=((flags>>7)&255)/255.
 	fast=bool(flags&1)
 	ads=bool(flags&2)
 	body.backup=bool(flags&4)

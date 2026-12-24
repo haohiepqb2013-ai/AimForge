@@ -213,6 +213,7 @@ func engage(now):
 	next_sample=0
 	sample_aim(now)
 func discharge():
+	if vault_left>0:return
 	if locked_at<0 or not clear_fire():
 		locked_at=-1
 		return
@@ -299,7 +300,7 @@ func discharge():
 	trace_left=.054
 	trace.visible=g.opt("Flash")
 	if length>.25:
-		trace.transform=Transform3D(Basis(Quaternion(Vector3.BACK,dir)).scaled_local(Vector3(.011,.011,length)),origin+dir*length*.5)
+		trace.transform=Transform3D(Basis(Quaternion(Vector3.BACK,dir)) * Basis.from_scale(Vector3(.011,.011,length)),origin+dir*length*.5)
 	if phase==Phase.DOWN or (field.finish>0 and locked_at<0):return
 	if fight and fight.burst_count>0 and fight.bot_ammo[fight.active_id]>0:
 		next_sample=0
@@ -402,6 +403,9 @@ var tilt=0.
 var duck=false
 var decision=0.
 var pursuing=false
+const Vault=preload("res://vault.gd")
+var climb
+var climb_weight=0.
 var vault_left=0.
 var vault_from=Vector2.ZERO
 var vault_to=Vector2.ZERO
@@ -409,7 +413,39 @@ var vault_goal=Vector2.ZERO
 var vault_check=0.
 
 # Test the entire arc against expanded cover, not just the landing cell.
+func try_climb(dest):
+	if climb or skill<3 or not g.custom or vault_check>0 or glide.remaining>0 or visual_jump>0 or field.jump_speed>0:return false
+	if phase not in [Phase.CLOSE,Phase.RUN,Phase.STRAFE,Phase.SWING] or shift.length()>.02:return false
+	if fight.enemy.limp() or fight.enemy.busy() or fight.bot_reload>0 or blade.time>0:return false
+	var start=anchor()
+	if start.distance_to(dest)<.9:return false
+	vault_check=.15
+	var feet=Vector3(start.x,floor_y,start.y)
+	var delta=(dest-start).normalized()
+	var dir=Vector3(delta.x,0,delta.y)
+	var arc=Vault.try_vault(g.terrain,g.custom.bounds,feet,dir)
+	if not arc and floor_y>g.terrain.soil(feet)+.44 and not g.terrain.slope_at(feet):
+		arc=Vault.drop_from(g.terrain,g.custom.bounds,feet,dir)
+	if not arc or pos2(arc.finish).distance_to(dest)>=start.distance_to(dest):return false
+	climb=arc
+	vault_goal=dest
+	vault_left=arc.duration
+	shift=Vector2.ZERO
+	last_step=delta
+	field.jump_speed=0.
+	field.jump_cd=1.
+	dodge=0.
+	momentum=0.
+	sprinting=false
+	locked_at=-1
+	aim_set=false
+	fight.burst_count=0
+	blade.drawn=false
+	bot_sound("swing",.48)
+	return true
+
 func try_vault(dest):
+	if g.terrain:return try_climb(dest)
 	if skill<2 or not g.free_zone() or fight.enemy.limp() or fight.enemy.busy():return false
 	if vault_check>0 or field.jump_cd>0 or glide.remaining>0 or visual_jump>0 or shift.length()>.02:return false
 	if phase not in [Phase.RUN,Phase.CLOSE,Phase.STRAFE] or field.silent(self):return false
@@ -447,6 +483,22 @@ func try_vault(dest):
 	return true
 
 func vault_step(dt):
+	if climb:
+		var feet=climb.advance(dt)
+		vault_left=maxf(0.,climb.duration-climb.elapsed)
+		climb_weight=climb.weight()
+		floor_y=g.terrain.ground_y(feet)
+		visual_jump=maxf(0.,feet.y-floor_y)
+		actor.position=feet+Vector3.UP*(LOCK_HEIGHT-.54*climb_weight)
+		walking=false
+		if vault_left<=0.:
+			climb=null
+			climb_weight=0.
+			visual_jump=0.
+			vault_check=0.
+			bot_sound("land",.84)
+			plan(vault_goal)
+		return
 	vault_left=maxf(0.,vault_left-dt)
 	var t=1.-vault_left/.84
 	visual_jump=6.8*t*(1.-t)
@@ -589,7 +641,7 @@ func sparks_step(dt):
 		var vel=impact_velocities[j]
 		var n=vel+Vector3.DOWN*(impact_age*9.8)
 		var pos=vel*impact_age+Vector3.DOWN*(4.9*impact_age*impact_age)
-		var axis=Basis(Quaternion(Vector3.UP,n.normalized())).scaled_local(Vector3(.014,.097,.014)*fade)
+		var axis=Basis(Quaternion(Vector3.UP,n.normalized())) * Basis.from_scale(Vector3(.014,.097,.014)*fade)
 		impact_fx.multimesh.set_instance_transform(j,Transform3D(axis,pos))
 
 func pos2(p):
@@ -661,6 +713,10 @@ func plan(dest,deck=null):
 		elif absf(target_floor-floor_y)>.45 and (memory>0 or tracking or dest.distance_to(pos2(known))<1.):
 			goal=Vector3(known.x,target_floor,known.z)
 		var path=g.terrain.path(start3,goal)
+		# A mantle can end on an isolated top that the walking graph pruned.
+		if skill>=3 and path.size() and absf(path[0].y-floor_y)>.44 and floor_y>g.terrain.soil(start3)+.44:
+			route=PackedVector2Array([dest])
+			return
 		route.clear()
 		for pt in path:
 			if route.is_empty() and p.distance_to(pos2(pt))<.025:continue
@@ -682,6 +738,8 @@ func enter():
 	posting=false
 	floor_y=0.
 	vault_left=0.
+	climb=null
+	climb_weight=0.
 	vault_check=0.
 	field=Field.new()
 	rifle.visible=true
@@ -921,7 +979,7 @@ func reaction_ms():
 	return maxi(80,roundi(range_ms*[1.,1.,.92,.78,.68][skill]))
 
 func follow(dt):
-	if not g.terrain and not (tracking and skill>=2) and not route.is_empty() and try_vault(route[-1]):
+	if not route.is_empty() and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1]):
 		vault_step(dt)
 		return
 	var p=anchor()
@@ -995,6 +1053,7 @@ func screen_contact(now):
 		seen_at=-1
 		sampled=false
 func trigger():
+	if g.climb:return
 	if phase==Phase.DOWN:return
 	var now=Time.get_ticks_usec()
 	screen_contact(now)
@@ -1161,12 +1220,12 @@ func tick(dt,simulated_usec=-1):
 func limb(node,a,b):
 	var d=b-a
 	node.position=a
-	node.basis=Basis(Quaternion(Vector3.DOWN,d.normalized())).scaled_local(Vector3(1,d.length()/.295,1))
+	node.basis=Basis(Quaternion(Vector3.DOWN,d.normalized())) * Basis.from_scale(Vector3(1,d.length()/.295,1))
 func bone(node,start,stop,rotation,len0):
 	var rest=Basis(Vector3.UP,rotation)
 	var d=stop-start
 	var face=Basis(Quaternion(Vector3.DOWN,d.normalized()))*rest
-	node.global_transform=Transform3D(face.scaled_local(Vector3(1.,clampf(d.length()/len0,.81,1.25),1.)),start)
+	node.global_transform=Transform3D(face * Basis.from_scale(Vector3(1.,clampf(d.length()/len0,.81,1.25),1.)),start)
 func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	var hip=root.to_global(Vector3(sign_x*.135,-.84,0))
 	if brace>.005:
@@ -1185,6 +1244,7 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	var stride_len=((.31 if limp else .56) if hurt else .68)*moving_weight
 	var target=Vector3(feet.x,floor_y+.062+visual_jump,feet.y)+right*sign_x*(.179+.062*crouched)
 	target+=Vector3(last_step.x,0,last_step.y)*reach*stride_len
+	target+=climb_weight*(Vector3.UP*(.27+.07*sign_x)+forward*.16*sign_x)
 	target.y+=moving_weight*lift*(.115 if limp else .187)
 	if fall>0:
 		target=target.lerp(root.to_global(Vector3(sign_x*.235,-1.52,.036)),fall)
@@ -1201,6 +1261,8 @@ var settled=false
 
 func begin_fall():
 	vault_left=0.
+	climb=null
+	climb_weight=0.
 	glide=preload("res://stealth.gd").new()
 	field=Field.new()
 	momentum=0.
@@ -1250,6 +1312,13 @@ func animate(dt):
 		return
 	var root=actor
 	var feet=anchor()
+	if climb:
+		var yaw=atan2(last_step.x,last_step.y)
+		root.rotation=Vector3(.56*climb_weight,yaw,.12*climb_weight)
+		load_pose=0.
+		moving_weight=0.
+		articulate(root,feet,Vector2(cos(yaw),-sin(yaw)),0.,0.,-1.,root.basis.z)
+		return
 	var want=lean_out*LEAN if phase==Phase.AIM and corner and limit<=0 else Vector2.ZERO
 	if corner and phase==Phase.AIM and skill>=3 and not tracking and age<.23:
 		# Brief shoulder check, tuck back, then commit to the full lean.
@@ -1314,6 +1383,9 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 		rifle.rotation.z+=.13*sin(stride_phase)
 		rifle.rotation.x+=shake.y*2.
 	if fight:fight.pose_bot(self)
+	if climb_weight>0.:
+		rifle.position.y-=.23*climb_weight
+		rifle.rotation.x+=.76*climb_weight
 	if aim_set and load_pose>.8:
 		var delta=root.to_local(solution)-rifle.position
 		rifle.rotation.y=atan2(delta.x,delta.z)
@@ -1336,6 +1408,10 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 		var palm=rifle.transform*Vector3(0,-.06,reach if support else 0.)
 		if blade.active() and support:palm=shoulder+Vector3(0,-.34,.21)
 		elif fight:palm=fight.palm_pos(self,j,palm,shoulder)
+		if climb_weight>0. and support:
+			var grip=Vector3(sign_x*.31,-.71,.45)
+			if climb:grip=root.to_local(climb.grip)+Vector3(sign_x*.28,.03,0)
+			palm=palm.lerp(shoulder+(grip-shoulder).limit_length(.65),climb_weight)
 		var elbow=(shoulder+palm)*.5+Vector3(sign_x*.085,-.16+.05*load_pose,-.034)
 		limb(limbs[j][0],shoulder,elbow)
 		limb(limbs[j][1],elbow,palm)

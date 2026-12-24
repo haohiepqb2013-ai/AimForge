@@ -136,7 +136,7 @@ func bot_frame():
 		var p=c.actor.position
 		var r=c.actor.rotation
 		var b=c.fight.enemy
-		var flags=int(c.blade.drawn) | int(c.sprinting)<<1 | int(b.backup)<<2 | int(b.brace)<<3
+		var flags=int(c.blade.drawn) | int(c.sprinting)<<1 | int(b.backup)<<2 | int(b.brace)<<3 | roundi(c.climb_weight*255.)<<4
 		rows.append(PackedFloat32Array([p.x,p.y,p.z,r.x,r.y,r.z,c.floor_y,c.phase,c.age,c.fight.active_id,
 			c.fight.active_scope,b.hp,b.buckle,b.drop,b.heal,b.flinch,b.clutch,c.fight.bot_reload,c.crouched,
 			c.visual_jump,c.glide.remaining,c.blade.time,flags,c.load_pose,c.gait,c.moving_weight,
@@ -169,6 +169,7 @@ func replicate(c,s,dt):
 	c.actor.rotation=Vector3(s[3],lerp_angle(c.actor.rotation.y,s[4],alpha),s[5])
 	c.floor_y=lerpf(c.floor_y,s[6],alpha)
 	var flags=int(s[22])
+	c.climb_weight=((flags>>4)&255)/255.
 	b.backup=bool(flags&4)
 	b.left=b.backup
 	b.brace=bool(flags&8)
@@ -389,5 +390,5 @@ func show_blast(p):
 		var dir=pellet_dirs[i]
 		var length=p[8][i]
 		var start=minf(length,.65)
-		var basis=Basis(Quaternion(Vector3.BACK,dir)).scaled_local(Vector3(.008,.008,maxf(.001,length-start)))
+		var basis=Basis(Quaternion(Vector3.BACK,dir)) * Basis.from_scale(Vector3(.008,.008,maxf(.001,length-start)))
 		trail[0].multimesh.set_instance_transform(i,Transform3D(basis,p[5]+dir*(length+start)*.5))

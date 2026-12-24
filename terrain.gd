@@ -14,6 +14,9 @@ const Slope=preload("res://incline.gd")
 const Props=preload("res://props.gd")
 const CLEARANCE=2.2
 const CRAWL=1.3
+const CROUCH=.62
+const EYE_MIN=1.65-CROUCH
+const RADIUS=.38
 var geo=preload("res://map_geometry.gd").new()
 var features=0
 var advanced=false
@@ -33,10 +36,14 @@ func parse(d,map):
 		heightfield=preload("res://heightfield.gd").new()
 		var error=heightfield.parse(d.terrain,map.bounds)
 		if error!="":return error
-		# Legacy obstacles sit on the soil. Decks and props keep absolute Y.
+		heightfield.grade_gates(d.gates)
+		# Place legacy boxes before building their graph and ray geometry.
 		for i in map.solids.size():
 			var box=map.solids[i]
 			box.position.y=soil(box.get_center())
+			var y=heightfield.footing(Transform3D(Basis.IDENTITY,box.get_center()),box.size)
+			box.size.y+=box.position.y-y
+			box.position.y=y
 			map.solids[i]=box
 	boxes=map.solids
 	var count=boxes.size()
@@ -48,7 +55,15 @@ func parse(d,map):
 			var hint="%s[%d] • "%[group,i]
 			var row=rows[i]
 			if not row is Dictionary:return hint+"cần một đối tượng."
+			if heightfield and group in ["props","obstacles"]:
+				if not row.has("y"):
+					geo.foundation=heightfield
+				elif number(row.y) and number(row.get("x")) and number(row.get("z")):
+					var size_y=row.get("h")
+					if size_y==null and row.get("kind") is String and Props.TYPES.has(row.kind):size_y=Props.TYPES[row.kind][1]
+					if number(size_y) and absf(row.y-size_y-heightfield.ground_y(row.x,row.z))<.001:geo.foundation=heightfield
 			var message=add_feature(map,group,row)
+			geo.foundation=null
 			if message!="":return hint+message
 			if geo.error!="":return hint+geo.error
 			if geo.count+geo.assets.size()>geo.MAX_PARTS:return hint+"quá nhiều chi tiết."
@@ -119,7 +134,11 @@ func add_feature(map,group,row):
 	var ink=Color(row.get("color",COLORS[kind]))
 	if rail!="none" and kind!="platform":return "Lan can cần sàn, dốc hoặc cầu thang."
 	if group!="obstacles" and not row.has("yaw") and not row.has("openings") and not row.has("surface") and rail=="none" and row.has("y"):
-		boxes.append(AABB(Vector3(row.x-row.w*.5,top-row.h,row.z-row.d*.5),Vector3(row.w,row.h,row.d)))
+		var base=top-row.h
+		if geo.foundation:
+			var frame=Transform3D(Basis.IDENTITY,Vector3(row.x,base+row.h*.5,row.z))
+			base=heightfield.footing(frame,Vector3(row.w,row.h,row.d))
+		boxes.append(AABB(Vector3(row.x-row.w*.5,base,row.z-row.d*.5),Vector3(row.w,top-base,row.d)))
 		map.colors.append(ink)
 		return ""
 	t.origin.y=top-row.h
@@ -175,9 +194,28 @@ func headroom(p,pad=.38):
 	return ceiling(p,pad)-p.y
 
 func forced_low(p):
-	var gap=headroom(p)
-	# A vertical jump cannot borrow extra clearance by folding mid-flight.
-	return gap<CLEARANCE-.0001 and (gap<HEIGHT-.0001 or p.y<=ground_y(p)+.001)
+	# A jump changes current eye clearance, not the required ground stance.
+	var floor_point=Vector3(p.x,ground_y(p),p.z)
+	var gap=headroom(floor_point)
+	return gap<CLEARANCE-.0001
+
+# Support the footprint on the lip during descent. A centre-only query can
+# drop feet through the side of the same box that clear_body just tested.
+func landing_y(p,previous):
+	var y=ground_y(p)
+	# Walking off a deck releases it immediately. Only catch a new lip on descent.
+	if slope_at(p) or ground_y(previous)>y+.001:return y
+	for b in boxes:
+		if b.end.y>y and b.end.y<=p.y+.0001 and inside(b,p,RADIUS):y=b.end.y
+	if advanced:
+		for part in geo.nearby(p):
+			var top=part.bounds.end.y
+			if part.support and top>y and top<=p.y+.0001 and part.contains(p,RADIUS):y=top
+	for r in ramps:
+		if r.contains(p,RADIUS) and not r.contains(p):
+			var h=r.top(Vector2(p.x,p.z))
+			if h>y and h<=p.y+.0001:y=h
+	return y
 
 func walk_clear(p,height,pad):
 	var gap=headroom(p,pad)
@@ -347,6 +385,11 @@ func path(start,target):
 	return graph.get_point_path(from,to)
 
 func build_ground(arena,material):
+	var apron=MeshInstance3D.new()
+	apron.name="OuterGround"
+	apron.mesh=heightfield.apron_mesh()
+	apron.material_override=material
+	arena.add_child(apron)
 	for cj in range(0,heightfield.rows-1,16):
 		for ci in range(0,heightfield.cols-1,16):
 			var node=MeshInstance3D.new()
@@ -396,11 +439,17 @@ func build(g):
 		var length=run*sqrt(1.+r.grade*r.grade)
 		for side in [-1,1]:
 			var strip=g.mesh(pivot,mid+right*side*(span*.5-.12)+r.normal*.008,Vector3(.105,.014,length),Color("f2b54b"))
-			strip.basis=basis.scaled_local(strip.scale)
+			strip.basis=basis * Basis.from_scale(strip.scale)
 			for ratio in [-.31,0.,.31]:
 				var point=mid+right*side*.25+forward*length*ratio+r.normal*.012
 				var arrow=g.mesh(pivot,point,Vector3(.64,.012,.095),Color("e3e5dc"))
-				arrow.basis=(basis*Basis(Vector3.UP,side*.58)).scaled_local(arrow.scale)
+				arrow.basis=(basis*Basis(Vector3.UP,side*.58)) * Basis.from_scale(arrow.scale)
+
+func eye_position(base,jump,crouch,offset):
+	var head=base+Vector3.UP*(1.65-crouch+jump)
+	var eye=lean(head,head+offset)
+	eye.y=maxf(eye.y,base.y+EYE_MIN)
+	return eye
 
 func lean(head,goal):
 	var pos=head
@@ -452,22 +501,23 @@ func markings(g,map,batches):
 # Solo and server use the same support, ceiling and landing calculation.
 func advance(base_pos,jump_y,vy,crouch,goal,dt):
 	var landed=false
-	var feet=base_pos+Vector3.UP*jump_y
+	var feet=base_pos+Vector3.UP*maxf(0.,jump_y)
 	var grounded=jump_y<=0. and vy<=0.
-	var height=HEIGHT-crouch
-	feet=move_feet(feet,goal,height,grounded)
-	var floor_y=ground_y(feet)
-	var gap=headroom(feet)
-	if grounded and gap<CLEARANCE-.0001:crouch=maxf(crouch,.62)
-	crouch=maxf(crouch,HEIGHT-gap)
-	var falling=not grounded or feet.y>floor_y+.001
-	if falling:
+	# Sliding and injury may lower the body further. A ceiling never can.
+	crouch=clampf(crouch,0.,.86)
+	if forced_low(feet):crouch=maxf(crouch,CROUCH)
+	feet=move_feet(feet,goal,HEIGHT-crouch,grounded)
+	var floor_y=landing_y(feet,base_pos) if vy<=0. else ground_y(feet)
+	feet.y=maxf(feet.y,floor_y)
+	if forced_low(feet):crouch=maxf(crouch,CROUCH)
+	if not grounded or feet.y>floor_y+.001:
 		vy-=19.*dt
 		var next=feet.y+vy*dt
-		var limit=feet.y+gap-HEIGHT+crouch
-		if next>limit:
-			vy=0.
-			next=limit
+		if vy>0.:
+			var limit=ceiling(feet)-(HEIGHT-crouch)
+			if next>=limit:
+				vy=0.
+				next=maxf(feet.y,limit)
 		feet.y=maxf(floor_y,next)
 		if feet.y<=floor_y+.0001:
 			feet.y=floor_y
@@ -475,5 +525,4 @@ func advance(base_pos,jump_y,vy,crouch,goal,dt):
 			landed=true
 	base_pos=Vector3(feet.x,floor_y,feet.z)
 	jump_y=maxf(0.,feet.y-base_pos.y)
-
 	return [base_pos,jump_y,vy,crouch,landed]
