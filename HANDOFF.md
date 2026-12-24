@@ -1,3 +1,52 @@
+# AimForge · Map v2 · Chặng 1 · Địa hình lưới độ cao
+
+Nhánh `aimforge-heightfield` tách từ `aimforge-helmet-cam` tại `f30923e` (PR #18). Mở **Map tùy chỉnh → Đồi thử → Chọn cho Duel**. Mẫu gốc ở `examples/hill_test.json`. Mẫu mới vẫn mở Cảng Lam. Chặng này giữ quy tắc chọn map Online hiện có.
+
+## Dữ liệu JSON
+
+Map `version: 2` có thể thêm trường sau. Các thao tác chạy theo thứ tự. Bỏ hẳn trường này để dùng mặt sân phẳng như cũ.
+
+```json
+{
+  "terrain": {
+    "cell": 2, "base": 0,
+    "ops": [
+      {"op":"plateau","rect":[-16,-8,6,15],"y":2.8,"blend":4},
+      {"op":"slope","rect":[-16,7,6,6],"y0":0,"y1":2.8,"toward":"n","blend":2},
+      {"op":"hill","at":[0,0],"r":9,"h":3.6},
+      {"op":"ditch","path":[[12,-10],[12,10]],"width":3,"depth":2,"blend":4}
+    ]
+  }
+}
+```
+
+- `bounds` là [x0,z0,x1,z1]. `rect` là [x nhỏ nhất,z nhỏ nhất,rộng,sâu]. Hướng dốc n/s/e/w tương ứng −Z/+Z/+X/−X. Đơn vị mét. Plateau và slope đặt cao độ, hill cộng, ditch trừ. Cell 0,5–8 m, ít nhất 2×2 đỉnh, tối đa 40.000 đỉnh, 128 thao tác và 6 triệu phép lấy mẫu có tính số đoạn rãnh.
+- Player, cửa, ngưỡng và tâm đáy obstacles bám mặt đất. Với terrain, loa [x,z] hoặc [x,0,z] tự đặt tâm cao 4,6 m theo cột loa. [x,y,z] với y khác 0 dùng tọa độ tuyệt đối, kể cả âm nếu ở trên mặt đất. Đặt cửa trên khoảng đất tương đối phẳng, chừa khoảng trống trước cửa. Đặt vật cản lớn trên nền phẳng.
+- `surfaces` nhận [x,z,rộng,sâu,tên]. Dirt và mud dùng âm grass. Concrete, asphalt, metal và wood dùng stone. Ghi tên chữ thường trong JSON.
+
+### Công trình hiện có trong terrain.gd
+
+X và Z là **tâm** hình chữ nhật. W, D là rộng và sâu. Y là cao độ tuyệt đối của **mặt trên**, H là bề dày tính xuống dưới. Trường color tùy chọn dùng #RRGGBB cho platforms và props.
+
+```json
+{
+  "platforms": [{"x":0,"z":0,"w":16,"d":8,"y":3.6,"h":0.36}],
+  "ramps": [{"x":-5,"z":8.5,"w":3.6,"d":9,"y_low":0,"y_high":3.6,"dir":"-z"}],
+  "props": [{"kind":"pillar","x":-11,"z":0,"w":0.85,"d":0.85,"y":6.64,"h":6.64,"color":"#d28b37"}]
+}
+```
+
+Ramps dùng hướng lên +x, −x, +z, −z (dấu trừ ASCII), độ dốc tối đa 0,75 và bề ngang tối thiểu 1,2 m. Props nhận pillar, roof, wall, crate. Giữ giới hạn cũ 0 ≤ y_low < y_high ≤ 40 và 0,08 ≤ h ≤ y ≤ 40. Chưa nhận stairs hoặc khối xoay.
+
+## Điểm nối và kiểm thử
+
+- `heightfield.gd` dùng parse, ground_y, ray, build_mesh. `map_data.gd` kiểm tra schema, tính ground_point, cửa và loa. `map_library.gd` thêm nút mẫu. `terrain.gd` kết hợp đất, bệ và dốc qua ground_y, clear_body, move_feet, build_graph, linked và surface_hit.
+- `main.gd::build()` dùng mesh 16×16 ô thay PlaneMesh, giữ lại Sky khi chuyển sân. `duel.gd` đặt cao độ cửa, kiểm tra blocked, impact và vệt bắn. `combat.gd::ray()` đã gọi blocked nên dùng chung kết quả. `coop.gd::stop_distance()` bỏ giới hạn sàn 0 khi có lưới. `stealth.gd` cập nhật Entry và Casings.
+- Từ cửa chính, chạy thẳng lên đồi giữa, rẽ trái lên cao nguyên hoặc xuống rãnh bên phải. Thử bắn ngang chân đồi, bắn qua đỉnh và bắn xuống đáy rãnh cạnh loa. Thử lại Harbor và Garage, kể cả dưới gầm và trên dốc.
+- Chạy `engine\Godot.exe --headless --script res://heightfield_test.gd -- --test` bằng bản debug để thử schema, cửa/loa, di chuyển, bot, giao điểm tia, vỏ đạn và lưới ghép với bệ/dốc. Chạy thêm terrain_test.gd và online_test.gd cùng tham số. Kiểm tra cả SCRIPT ERROR và các mốc _OK.
+
+---
+
 # AimForge · Chạy từ tư thế ngồi và camera đồng đội
 
 Nhánh `aimforge-helmet-cam` tách từ `aimforge-coop` tại `ba1b700` (PR #17). Giao thức 14, UDP 27711. Cập nhật cả Host lẫn Client để dùng cùng luật di chuyển. Không gửi thêm hình ảnh hoặc âm thanh qua mạng.

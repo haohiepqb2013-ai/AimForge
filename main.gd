@@ -442,7 +442,7 @@ func home():
 		cam.look_at(Vector3(1.0,1.0,-19.5))
 		if custom:
 			var mid=custom.bounds.get_center()
-			var target=Vector3(mid.x,0,mid.y)
+			var target=custom.ground_point(mid)
 			cam.position=target+Vector3(.28,.63,.56)*maxf(custom.bounds.size.x,custom.bounds.size.y)
 			cam.look_at(target)
 	for j in (0 if mode==4 else 3):
@@ -945,6 +945,8 @@ uniform int sector;
 uniform bool cover;
 uniform bool divider;
 uniform bool depot;
+uniform bool hills=false;
+varying vec3 relief;
 uniform sampler2D occlusion : filter_linear, repeat_disable;
 uniform bool polish;
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
@@ -955,6 +957,7 @@ float stripe(float x,float width){
 }
 void vertex(){
 	p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
+	relief=NORMAL;
 }
 void fragment(){
 	vec2 u=p+vec2(0.,5.);
@@ -965,6 +968,7 @@ void fragment(){
 	vec2 edge=1.0-smoothstep(vec2(0.006),aa+0.006,g);
 	vec2 gap=limits.zw-abs(p-limits.xy);
 	float border=min(gap.x,gap.y);
+	if(hills && border<0.) discard;
 	float shade=0.72+0.065*variation+0.15*smoothstep(0.,3.,border);
 	shade-=max(edge.x,edge.y)*0.14;
 	shade-=0.21*(1.0-smoothstep(0.0,0.85,border));
@@ -1020,7 +1024,15 @@ void fragment(){
 			c+=wet*erosion*2.2*mix(vec3(.21,.56,.64),vec3(.65,.16,.52),smoothstep(-7.,7.,s));
 		}
 	}
-	c=mix(c,ink,0.57*clamp(mark,0.,1.));
+	if(hills){
+		vec3 n=normalize(relief);
+		float slope=smoothstep(.015,.18,1.-n.y);
+		c=mix(c,vec3(.49,.38,.27),slope*.42);
+		c*=.48+.78*max(0.,dot(n,normalize(vec3(-.52,.78,.4))));
+		c=mix(c,ink,.65*stripe(border-.55,.036));
+	}else{
+		c=mix(c,ink,0.57*clamp(mark,0.,1.));
+	}
 	ALBEDO=c;
 }
 """)
@@ -1119,7 +1131,7 @@ func build():
 	arena.visible=true
 	setup_view()
 	current_map=custom.theme if custom else (room.scene if online() else int(opt("Scene")))
-	var sky=Sky.new()
+	var sky=cam.environment.sky if cam.environment.sky else Sky.new()
 	var top=Color(SKY_TOP[current_map])
 	var edge=Color(HORIZON[current_map])
 	var field=material_for(sky_program)
@@ -1162,15 +1174,9 @@ func build():
 		var landscape=art(arena,"map"+str(current_map),mapmat)
 		landscape.scale=Vector3(1.5,1.24,1.9)
 		landscape.position=Vector3(0,-.055,-7.5)
-	var floor_obj=MeshInstance3D.new()
-	floor_obj.mesh=PlaneMesh.new()
-	floor_obj.mesh.size=Vector2(290,290) if ultra.active else Vector2(46,59)
-	floor_obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	floor_obj.position=Vector3(0,0,-17)
-	if custom:
-		floor_obj.mesh.size=custom.bounds.size
-		floor_obj.position=custom.floor_box().get_center()+Vector3.UP*.2
-	floor_mat=ultra.terrain if ultra.active else material_for(floor_shader)
+	var hills=terrain!=null and terrain.heightfield!=null
+	floor_mat=ultra.terrain if ultra.active and not hills else material_for(floor_shader)
+	if hills:floor_mat.set_shader_parameter("hills",true)
 	var c=Color(custom.doc.get("ground","#687781")) if custom else Color(CONCRETE[current_map])
 	floor_mat.set_shader_parameter("tint",Vector3(c.r,c.g,c.b))
 	floor_mat.set_shader_parameter("grain",grain_map)
@@ -1180,7 +1186,7 @@ func build():
 	floor_mat.set_shader_parameter("cover",mode==2 and not free_zone())
 	floor_mat.set_shader_parameter("polish",opt("Quality")!=0)
 	floor_mat.set_shader_parameter("depot",mode==4 and not custom)
-	if custom and not ultra.active:
+	if custom and (not ultra.active or hills):
 		var mid=custom.bounds.get_center()
 		floor_mat.set_shader_parameter("limits",Vector4(mid.x,mid.y,custom.bounds.size.x*.5,custom.bounds.size.y*.5))
 	if mode==4 and not custom:
@@ -1189,8 +1195,19 @@ func build():
 			shade_cache[current_map]=ImageTexture.create_from_image(Image.create_from_data(768,768,false,Image.FORMAT_R8,pixels))
 		floor_mat.set_shader_parameter("occlusion",shade_cache[current_map])
 		if not ultra.active:art(arena,"depot%d"%current_map,mapmat)
-	floor_obj.material_override=floor_mat
-	arena.add_child(floor_obj)
+	if hills:
+		terrain.build_ground(arena,floor_mat)
+	else:
+		var floor_obj=MeshInstance3D.new()
+		floor_obj.mesh=PlaneMesh.new()
+		floor_obj.mesh.size=Vector2(290,290) if ultra.active else Vector2(46,59)
+		floor_obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		floor_obj.position=Vector3(0,0,-17)
+		if custom:
+			floor_obj.mesh.size=custom.bounds.size
+			floor_obj.position=custom.floor_box().get_center()+Vector3.UP*.2
+		floor_obj.material_override=floor_mat
+		arena.add_child(floor_obj)
 	if not free_zone():
 		if ultra.active:art(arena,"lowwall")
 		else:art(arena,"divider").scale.x=1.5

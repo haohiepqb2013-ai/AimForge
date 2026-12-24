@@ -4,6 +4,7 @@ const AXES={"+x":Vector2.RIGHT,"-x":Vector2.LEFT,"+z":Vector2.DOWN,"-z":Vector2.
 const COLORS={"pillar":"#455666","roof":"#334555","wall":"#85909a","crate":"#b67b46","platform":"#667785"}
 const STEP=.095
 const HEIGHT=1.86
+var heightfield
 var boxes=[]
 var ramps=[]
 var graph=AStar3D.new()
@@ -48,6 +49,15 @@ func number(v):
 	return (v is int or v is float) and is_finite(v) and absf(v)<=10000.
 
 func parse(d,map):
+	if d.has("terrain"):
+		heightfield=preload("res://heightfield.gd").new()
+		var error=heightfield.parse(d.terrain,map.bounds)
+		if error!="":return error
+		# Legacy obstacles sit on the soil. Decks and props keep absolute Y.
+		for i in map.solids.size():
+			var box=map.solids[i]
+			box.position.y=soil(box.get_center())
+			map.solids[i]=box
 	var count=map.solids.size()
 	for group in ["platforms","ramps","props"]:
 		var rows=d.get(group,[])
@@ -95,8 +105,11 @@ func slope_at(p):
 		if inside(r.box,p) and absf(r.top(q)-p.y)<.105:return r
 	return null
 
+func soil(p):
+	return heightfield.ground_y(p.x,p.z) if heightfield else 0.
+
 func ground_y(p,step=0.):
-	var y=0.
+	var y=soil(p)
 	for b in boxes:
 		if b.end.y>y and b.end.y<=p.y+step+.0001 and inside(b,p):y=b.end.y
 	for r in ramps:
@@ -112,6 +125,7 @@ func ceiling(p,pad=.38):
 	return limit
 
 func clear_body(p,height=HEIGHT,pad=.38):
+	if heightfield and p.y<soil(p)-.001:return false
 	for b in boxes:
 		if p.y+height<=b.position.y+.0001 or p.y>=b.end.y-.001 or not inside(b,p,pad):continue
 		# A foot approaching the lip along the incline may lead its centre.
@@ -138,11 +152,24 @@ func move_feet(start,goal,height,grounded,allow_fall=true):
 			q[axis]+=delta[axis]/steps
 			var floor_y=ground_y(q,STEP if grounded else 0.)
 			if grounded and absf(p.y-floor_y)<=STEP:q.y=floor_y
+			elif heightfield and not grounded and floor_y>q.y and floor_y-q.y<=STEP:
+				q.y=floor_y
 			elif not allow_fall:continue
 			if clear_body(q,height):
 				p=q
 				if floor_y<q.y-.001:grounded=false
 	return p
+
+# Shared nearest surface for hits, visibility and tracers.
+func surface_hit(a,b):
+	var hit=ramp_hit(a,b)
+	if heightfield:
+		var t=heightfield.ray(a,b)
+		if t>=0.:
+			var point=a.lerp(b,t)
+			if hit.is_empty() or a.distance_squared_to(point)<a.distance_squared_to(hit[0]):
+				return [point,heightfield.normal(point.x,point.z)]
+	return hit
 
 func ramp_hit(a,b):
 	var nearest=[]
@@ -157,7 +184,7 @@ func build_graph(region,spawn):
 		for x in range(region.position.x,region.end.x):
 			var cell=Vector2i(x,z)
 			var p=Vector3(x*.5,0,z*.5)
-			var heights=[0.]
+			var heights=[soil(p)]
 			for b in boxes:
 				if inside(b,p) and b.end.y not in heights:heights.append(b.end.y)
 			for r in ramps:
@@ -207,7 +234,12 @@ func linked(p,q,cell,back):
 				if absf(graph.get_point_position(id).y-p.y)<.001:ok=true
 			if not ok:return false
 	if absf(p.y-q.y)>.001:
-		if not slope_at(p) and not slope_at(q):return false
+		if not slope_at(p) and not slope_at(q):
+			# Keep the same grid and reject jumps between different layers.
+			if not heightfield or absf(p.y-soil(p))>.001 or absf(q.y-soil(q))>.001:return false
+			var mid=p.lerp(q,.5)
+			mid.y=soil(mid)
+			return absf(mid.y-p.y)<=.19 and absf(mid.y-q.y)<=.19 and clear_body(mid,HEIGHT,.43)
 		var end=move_feet(p,q,HEIGHT,true,false)
 		if end.distance_squared_to(q)>.0001:return false
 		if move_feet(q,p,HEIGHT,true,false).distance_squared_to(p)>.0001:return false
@@ -230,6 +262,15 @@ func path(start,target):
 	var to=nearest(target)
 	if from<0 or to<0:return PackedVector3Array()
 	return graph.get_point_path(from,to)
+
+func build_ground(arena,material):
+	for cj in range(0,heightfield.rows-1,16):
+		for ci in range(0,heightfield.cols-1,16):
+			var node=MeshInstance3D.new()
+			node.name="Soil_%d_%d"%[ci,cj]
+			node.mesh=heightfield.build_mesh(ci,cj,16)
+			node.material_override=material
+			arena.add_child(node)
 
 func build(g):
 	for r in ramps:
@@ -303,12 +344,12 @@ func markings(g,map,batches):
 			var bays=maxi(1,mini(12,floori(p.d/3.4)))
 			for i in bays+1:
 				var z=p.z+p.d*(float(i)/bays-.5)
-				map.append_box(batches,Vector3(p.x,.008,z),Vector3(p.w-.3,.012,.095),paint)
+				if not heightfield:map.append_box(batches,Vector3(p.x,.008,z),Vector3(p.w-.3,.012,.095),paint)
 				map.append_box(batches,Vector3(p.x,p.y-p.h+.1,z),Vector3(p.w+.04,.2,.18),ink)
 				if i==bays:continue
 				var line=z+p.d/(2.*bays)
 				map.append_box(batches,Vector3(p.x,p.y-p.h-.012,line),Vector3(p.w*.47,.034,.13),Color("c8fcff"))
-				map.append_box(batches,Vector3(p.x-p.w*.32,.009,line),Vector3(.11,.012,p.d/bays*.75),paint)
+				if not heightfield:map.append_box(batches,Vector3(p.x-p.w*.32,.009,line),Vector3(.11,.012,p.d/bays*.75),paint)
 			map.append_box(batches,Vector3(p.x,p.y-.09,p.z),Vector3(p.w+.04,.08,p.d+.04),amber)
 	for deck in map.doc.get("platforms",[]):
 		if deck.w<4 or deck.d<3:continue
