@@ -1,15 +1,35 @@
 AIM FORGE 0.11   •   LAB V2   •   Windows x64   •   Godot 4.8   •   Ngoại tuyến + Phòng Online
 
-CÁCH CÀI
-Chọn một gói duy nhất. Thoát game trước khi giải nén.
-• Đang dùng 0.11 — Giải nén AimForge-Lab-v2-Patch.zip bên cạnh AimForge.exe, chép đè
-  lab.gd, main.gd, README.txt và HANDOFF.md. Giữ nguyên profile.cfg, maps và kho nhạc.
-• Cài mới — Giải nén AimForge-Lab-v2-Win64.zip vào thư mục có quyền ghi rồi mở AimForge.exe.
-Mở Tìm độ nhạy & góc nhìn. Bản Lab v2 có 3 bước, nút Ưu tiên và nút khóa FOV. Không chạy trực tiếp trong trình xem ZIP.
-Khi chia sẻ, gửi gói Win64 gốc để tránh kèm hồ sơ cá nhân. Người nhận không cần cài Godot hay Blender.
+BẢN THỬ DAO VÀ TRƯỢT • GIAO THỨC 12
+Dùng toàn bộ mã nguồn nhánh aimforge-stealth-melee, mở project.godot bằng Godot 4.8.
+Các gói ZIP Lab v2 cũ chưa có cập nhật này. Giữ riêng profile.cfg, maps/ và music/.
+
+THỬ NHANH 7 THAY ĐỔI
+1. Kho nhạc • Nhập tệp của bạn có tên theo ID video, rồi dán link tương ứng.
+   Bật Loa 3D, vào sân và xoay người. F7 phát hoặc tạm dừng, F8 chuyển bài.
+   Shift + F7 / F8 giảm hoặc tăng 5 điểm phần trăm. Thanh Nhạc chỉnh độc lập với Hiệu ứng.
+   Không có tệp khớp thì game báo tên cần thêm. Game không mở tab hay tải âm thanh từ YouTube.
+2. Vật liệu • Vào Nhà kính hoặc Hẻm đá đỏ. Từ trục giữa đi ngang quá 4 m
+   để so tiếng nền cứng với đất/cỏ. Nghe lại khi bot đi qua hai vùng.
+3. Tiếng động • Đứng yên, đi, giữ Shift chạy rồi dừng. Đứng yên không có bước chân.
+   Đi 2,10 m/s, chạy 5,05 m/s, đi ngồi 1,05 m/s khi khỏe. Tầm nghe lần lượt 3 / 32 / 0,85 m.
+4. Tiếp đất • Nhảy Space bình thường, nhảy khi giữ C rồi thả C, cuối cùng nhảy đứng rồi giữ C
+   tới lúc chạm đất. Chỉ lượt đầu phát tiếng tiếp đất. Thử C + WASD tiếp cận từ sau.
+5. Dao trong Duel và Online • Phím 3 rút hoặc cất dao, chuột trái chém, F chém nhanh một nhát.
+   Khi cầm súng, F tự trả lại súng. Trong bảng súng, số 3 vẫn chọn ARC. Có thể đổi phím ở Điều khiển.
+   Tầm 1,85 m. Đầu, thân từ sau hoặc thân trong 1,25 m hạ ngay. Thân còn lại mất 55 HP.
+   Tay hoặc chân mất 36 HP và chịu chấn thương. Thử lại sau tường và kiểm tra số đạn không đổi.
+6. Trượt • Chạy Shift + W lấy đà rồi nhấn C. Thả W để kiểm tra quán tính và thử trước vật chắn.
+   Góc nhìn hạ, nghiêng rồi hồi lại. Trượt kéo dài 0,58 giây, mỗi lần cách nhau ít nhất 1,25 giây.
+7. Khuỵu chân • Bật nhận sát thương. So cú bắn chân vào bot với khi người chơi trúng chân.
+   Cả hai khuỵu khoảng 1,05 giây. Sau đó vẫn có thể khập khiễng tới khi băng bó bằng H.
+   Tắt nhận sát thương và thử lại để xác nhận người chơi được miễn.
+
+Âm thanh mới trong sound/ gồm stone.wav (đá), grass.wav (đất/cỏ), land.wav (tiếp đất),
+skid.wav (trượt), swing.wav (vung dao) và slash.wav (trúng dao).
 
 PHÒNG ONLINE   /   2–5 NGƯỜI CHƠI + TỐI ĐA 5 KHÁN GIẢ
-1. Cả nhóm dùng bản 0.11 và cùng mạng LAN hoặc cùng một mạng ảo như Radmin VPN hay ZeroTier.
+1. Cả nhóm dùng cùng bản Dao và Trượt và cùng mạng LAN hoặc cùng một mạng ảo như Radmin VPN hay ZeroTier.
    Nếu dùng map riêng, chủ phòng vào Chơi → Tạo & quản lý map, nhập JSON, kiểm tra và lưu trước.
    Đặt số giây mỗi trận tại Cài đặt → Bài tập trước khi tạo phòng.
 2. Chủ phòng vào Chơi → Chơi Online / Phòng. Điền tên, ID, mật khẩu tùy chọn và cổng UDP
@@ -40,10 +60,6 @@ KẾT NỐI VÀ GIỚI HẠN
 • Dành cho nhóm bạn tin cậy. Mật khẩu không được lưu vào hồ sơ. Lưu lượng trận đấu không mã hóa.
   Chưa có máy chủ trung gian, chuyển chủ, kết nối lại giữ mạng sống, chia đội hay bù trễ.
   Ping cao có thể khiến bước đi và kết quả bắn hiển thị chậm. Chế độ tập cũ vẫn chơi ngoại tuyến.
-
-TỆP CẬP NHẬT PHÒNG ONLINE 0.11
-main.gd, duel.gd, gear.gd, combat.gd, room.gd, net_match.gd, net_pawn.gd, online_test.gd,
-HANDOFF.md và README.txt. Xem HANDOFF.md để kiểm tra từng phần.
 
 HƯỚNG DẪN NGOẠI TUYẾN TỪ 0.10
 • Cài đặt → Hiển thị → Đồ họa kẻ địch. Thấp dùng mẫu cũ. Vừa dùng Sentinel gọn nhẹ.
@@ -77,7 +93,7 @@ CÁC BÀI TẬP
 DUEL VÀ MÁU
 • Cài đặt → Duel → Người chơi nhận sát thương. Mặc định bật, cũng đổi được trên màn Chơi.
   Tắt để tập miễn sát thương, bot vẫn có máu và hồi phục. Phát trúng của bot sẽ báo Bạn quá chậm.
-• Hai bên bắt đầu với 100 HP, 3 ống. Đi 2,75 m/s hoặc chạy tối đa 5,6 m/s.
+• Hai bên bắt đầu với 100 HP, 3 ống. Đi 2,10 m/s hoặc chạy tối đa 5,05 m/s.
   Súng cùng loại dùng chung thông số băng, tốc độ bắn và thời gian nạp. Mỗi bot chọn súng độc lập.
 • Trúng đầu hạ ngay. Mỗi phát trúng thân của P9, V12, ARC, L40 và S7 lần lượt gây 32, 22, 34, 48 và 72 HP.
   Tay nhận khoảng 57% sát thương thân, chân khoảng 68%. Mục Chỉ tính đầu dành cho các bài ngoài Duel.
@@ -93,9 +109,9 @@ KHO NHẠC
 • Mở Chơi → Kho nhạc hoặc Cài đặt → Âm thanh. Chọn Afterlight để nghe ngay, hoặc thêm nhạc của bạn.
 • Dùng + Tệp trên máy hoặc dán URL HTTPS trực tiếp tới MP3, WAV hay Ogg Vorbis, tối đa 256 MB mỗi bài.
   Chỉ dùng tệp bạn có quyền sử dụng. Tệp trực tiếp được tải xong trước khi giải mã.
-• Dán link HTTPS YouTube hoặc youtu.be. Trình duyệt mở trình phát YouTube, giữ tab mở và bấm Phát nếu cần.
-  Phát tối đa 120 phút đầu, stereo qua trình duyệt. Link YouTube chỉ lưu ID. Loa 3D và giảm nhạc khi bắn dành cho tệp.
-  Nếu video chặn nhúng hoặc yêu cầu đăng nhập, chọn video khác hoặc đăng nhập trong trình duyệt.
+• Với bản ghi bạn có quyền sử dụng, nhập tệp theo mẫu Test_Aim123.ogg hoặc Tên bài [Test_Aim123].wav.
+  Dán https://youtu.be/Test_Aim123 để phát bản đã nhập. Thay Test_Aim123 bằng ID 11 ký tự của bạn.
+  Link YouTube chỉ dùng để tìm tệp trong kho. Các mục YouTube cũ vẫn tra được theo cùng cách.
 • Tệp nhạc đã thêm được sao chép vào thư mục music. Danh sách lưu trong profile.cfg. Nút Gỡ chỉ gỡ khỏi danh sách.
   Để chuyển sang máy khác, chép cả profile.cfg và music. Không chia sẻ chúng cùng bản phát hành công khai.
 • Có nút lặp, chuyển bài, tua, chọn Stereo hoặc Loa 3D. Trong sân, âm thanh loa có hướng và đổi theo khoảng cách.

@@ -1,10 +1,10 @@
-# AimForge 0.10 · Prompt tạo map Duel 360°
+# AimForge Lab v2 • Dao và Trượt · Prompt tạo map Duel 360°
 
 Sao chép toàn bộ phần từ **Yêu cầu cho AI** đến cuối tài liệu. Thay dòng ý tưởng bằng bối cảnh mong muốn. Trong game chọn **Chơi → Tạo & quản lý map**. Dán JSON vào khung bên phải bằng Ctrl+A, Ctrl+V hoặc chọn **Nhập JSON**. Bấm **Kiểm tra**, sau đó **Chọn cho Duel**. Nếu có lỗi, gửi nguyên thông báo cùng JSON cho AI để sửa.
 
 ## Yêu cầu cho AI
 
-Hãy thiết kế một bản đồ nguyên bản cho AimForge 0.10, chế độ Duel 360°, theo định dạng JSON phiên bản 1 dưới đây.
+Hãy thiết kế một bản đồ nguyên bản cho AimForge Lab v2 • Dao và Trượt, chế độ Duel 360°, theo định dạng JSON phiên bản 1 dưới đây.
 
 **Ý tưởng của tôi** — Một sân ga lúc hoàng hôn với hai cánh đi vòng, hành lang giữa có vật chắn thấp và một lối đổi cánh giữa sân. Tạo 5 cửa cho 1–5 bot. Ưu tiên tầm nhìn rõ và hiệu năng tốt.
 
@@ -47,6 +47,7 @@ Chỉ trả về một đối tượng JSON UTF-8 hoàn chỉnh. Bắt đầu b�
 | `ground` | Màu sàn, mặc định "#687781". |
 | `backdrop` | Boolean, mặc định true. Vẽ các tòa nhà trang trí ngoài sân. |
 | `cover` | Mảng `[[x,z],...]` gồm điểm trống để bot tìm chỗ nấp hoặc tuần tra. Ưu tiên điểm sau một hộp cao ít nhất 1,8 m, cách mặt hộp 1–1,5 m. Điểm nấp không tự tạo tường. |
+| `surfaces` | Tùy chọn cho bản Dao và Trượt. Tối đa 64 vùng âm thanh dạng `[xMin,zMin,rộngX,sâuZ,"grass"]` hoặc `"stone"`. Kích thước dương. Vùng đầu tiên chứa vị trí được ưu tiên. Bỏ khóa này khi chia sẻ với bản cũ. |
 | `meta` | Ghi chú tùy ý, game bỏ qua. |
 
 ### Tự kiểm tra trước khi xuất
