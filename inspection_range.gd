@@ -210,6 +210,9 @@ func update(dt: float) -> void:
 		animation.speed_scale = clampf(local_speed / reference, .3, 1.5) if walking else 1.0
 		animation.advance(dt)
 		ground_player(dt)
+		if player.has_meta("original_skin_pose"):
+			var is_low_walk := next.begins_with("low")
+			player.get_meta("original_skin_pose").update_crouch(dt,next=="crouch" or is_low_walk,is_low_walk)
 		player.visible = view != 2
 		pose_gun(aim, flat_forward, right)
 	camera.fov = game.hip_fov()

@@ -231,6 +231,8 @@ func drive(c):
 	elif walking:
 		if full and b.injury:key="limp_left" if b.injury==1 else "limp_right"
 		else:key="run" if c.sprinting else "walk"
+	if model.has_meta("original_skin_pose"):
+		model.get_meta("original_skin_pose").update_crouch(dt,key=="crouch" or key=="low",key=="low")
 	if skinned:
 		var step=c.actor.position-previous_feet
 		previous_feet=c.actor.position

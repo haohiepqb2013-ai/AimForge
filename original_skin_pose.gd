@@ -5,6 +5,8 @@ const LIMB_DIRECTIONS = {
 	"UpperArm":"LowerArm", "LowerArm":"Hand", "Hand":"HandMiddle2",
 	"UpperLeg":"LowerLeg", "LowerLeg":"Foot", "Foot":"ToeBase",
 }
+const SIDES = ["Left", "Right"]
+const NativeGrip = preload("res://native_grip.gd")
 var target: Skeleton3D
 var target_bones := {}
 var bindings: Array[Dictionary] = []
@@ -15,6 +17,15 @@ var feet: Array[String] = []
 var gun: Node3D
 var support_hand := true
 var primary_left := false
+var crouch_relaxation := 0.0
+var crouch_plant := 0.0
+const CROUCH_RELAXATION := .30
+
+func update_crouch(delta: float, crouching: bool, walking: bool) -> void:
+	var relaxed := (.20 if walking else CROUCH_RELAXATION) if crouching else 0.0
+	var planted := 1.0 if crouching and not walking else 0.0
+	crouch_relaxation = move_toward(crouch_relaxation, relaxed, delta * 3.5)
+	crouch_plant = move_toward(crouch_plant, planted, delta * 7.0)
 
 func _process_modification() -> void:
 	copy_pose()
@@ -78,6 +89,11 @@ func copy_pose() -> void:
 		var bone: int = binding.target
 		var native_pose := driver.get_bone_global_pose(binding.native).basis.orthonormalized()
 		var desired: Basis = skin_space * native_pose * binding.rest_inverse * native_space * binding.rest_basis
+		var label: String = driver.get_bone_name(binding.native)
+		if label.ends_with("UpperLeg") or label.ends_with("LowerLeg"):
+			desired = desired.slerp(binding.rest_basis, crouch_relaxation)
+		elif label.ends_with("Foot") or label.ends_with("ToeBase"):
+			desired = desired.slerp(target.get_bone_global_rest(bone).basis.orthonormalized(), crouch_plant)
 		var parent := target.get_bone_parent(bone)
 		if parent >= 0:
 			desired = target.get_bone_global_pose(parent).basis.orthonormalized().inverse() * desired
@@ -88,9 +104,11 @@ func copy_pose() -> void:
 		var toe := driver.find_bone(side+"ToeBase")
 		driver_rest=minf(driver_rest,driver.get_bone_global_rest(toe).origin.y)
 		driver_feet=minf(driver_feet,driver.get_bone_global_pose(toe).origin.y)
-	var next_offset := clampf(driver_feet-driver_rest+floor_at_rest-foot_height(), -.35, .35)
+	var next_offset := clampf(driver_feet-driver_rest+floor_at_rest-foot_height(), -.35, .6)
 	shell.position.y += next_offset - floor_offset
 	floor_offset = next_offset
+	if crouch_plant > .001:
+		plant_crouch_feet()
 	if is_instance_valid(gun) and gun.visible:
 		var primary := "Left" if primary_left else "Right"
 		var support := "Right" if primary_left else "Left"
@@ -101,14 +119,35 @@ func solve_hand(side: String, primary: bool) -> void:
 	var upper: int = target_bones[side+"UpperArm"]
 	var lower: int = target_bones[side+"LowerArm"]
 	var hand: int = target_bones[side+"Hand"]
-	var shoulder := target.get_bone_global_pose(upper).origin
-	var elbow := target.get_bone_global_pose(lower).origin
-	var wrist := target.get_bone_global_pose(hand).origin
 	var frame := target.global_transform.affine_inverse()*gun.global_transform
 	var id: int = gun.get("gun")
 	var grip: Vector3 = NativeGrip.PRIMARY[mini(id,2)] if primary else NativeGrip.SUPPORT[id]
 	if primary_left:grip.x*=-1
-	var reach := frame*grip-shoulder
+	var down := target.global_basis.inverse()*Vector3.DOWN
+	solve_chain(upper,lower,hand,frame*grip,down)
+
+func plant_crouch_feet() -> void:
+	var lowest := minf(bone_point(feet[0]).y,bone_point(feet[1]).y)
+	var carrier := shell.get_parent() as Node3D
+	var forward := target.global_basis.inverse()*carrier.global_basis.z.normalized()
+	for i in SIDES.size():
+		var side: String = SIDES[i]
+		var upper: int = target_bones[side+"UpperLeg"]
+		var lower: int = target_bones[side+"LowerLeg"]
+		var ankle: int = target_bones[side+"Foot"]
+		var ankle_pose := target.get_bone_global_pose(ankle)
+		var point := bone_point(feet[i])
+		var drop := (point.y-lowest)*crouch_plant
+		if drop<.001:continue
+		var goal := target.to_local(target.to_global(ankle_pose.origin)-Vector3.UP*drop)
+		solve_chain(upper,lower,ankle,goal,forward)
+		set_global_orientation(ankle,ankle_pose.basis)
+
+func solve_chain(upper: int, lower: int, end: int, goal: Vector3, pole: Vector3) -> void:
+	var shoulder := target.get_bone_global_pose(upper).origin
+	var elbow := target.get_bone_global_pose(lower).origin
+	var wrist := target.get_bone_global_pose(end).origin
+	var reach := goal-shoulder
 	var upper_length := shoulder.distance_to(elbow)
 	var lower_length := elbow.distance_to(wrist)
 	if minf(upper_length,lower_length)<.001 or reach.length_squared()<.000001:return
@@ -118,21 +157,20 @@ func solve_hand(side: String, primary: bool) -> void:
 	var sideways := elbow-shoulder
 	sideways -= direction*sideways.dot(direction)
 	if sideways.length_squared()<.000001:
-		var down := target.global_basis.inverse()*Vector3.DOWN
-		sideways=down-direction*down.dot(direction)
+		sideways=pole-direction*pole.dot(direction)
 	if sideways.length_squared()<.000001:return
 	var wanted_elbow := shoulder+direction*along+sideways.normalized()*sqrt(maxf(0.,upper_length*upper_length-along*along))
 	rotate_bone(upper,elbow-shoulder,wanted_elbow-shoulder)
 	var moved_elbow := target.get_bone_global_pose(lower).origin
-	var moved_wrist := target.get_bone_global_pose(hand).origin
+	var moved_wrist := target.get_bone_global_pose(end).origin
 	rotate_bone(lower,moved_wrist-moved_elbow,shoulder+direction*distance-moved_elbow)
-
-const NativeGrip = preload("res://native_grip.gd")
 
 func rotate_bone(bone: int, previous: Vector3, desired: Vector3) -> void:
 	if minf(previous.length_squared(),desired.length_squared())<.000001:return
 	var pose := target.get_bone_global_pose(bone)
-	var basis := Basis(Quaternion(previous.normalized(),desired.normalized()))*pose.basis
+	set_global_orientation(bone,Basis(Quaternion(previous.normalized(),desired.normalized()))*pose.basis)
+
+func set_global_orientation(bone: int, basis: Basis) -> void:
 	var parent := target.get_bone_parent(bone)
 	if parent>=0:basis=target.get_bone_global_pose(parent).basis.inverse()*basis
 	target.set_bone_pose_rotation(bone,basis.orthonormalized().get_rotation_quaternion())
