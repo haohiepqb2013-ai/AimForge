@@ -1,3 +1,51 @@
+# AimForge · Duel Elite · 24/12/2026
+
+Nhánh `aimforge-duel-elite-ai` dựa trên `aimforge-mvp1-sound-combat` tại `64527647bc0e8a1c2f191067324ec94e405e6c7d` (PR #11). Chưa merge. Gói Elite Patch chỉ dành cho bản MVP 1 này. Nếu đang ở main #10, dùng Win64 đầy đủ trong thư mục mới. Giữ riêng profile.cfg, maps/ và music/. Giao thức LAN 13 giữ nguyên. Các phần MVP 1 trở xuống là lịch sử của từng bản.
+
+## Thử nhanh
+
+Cài đặt → Duel → Ác mộng, 1 bot, bật sát thương, tắt tăng dần. Bài tập → Bot ms 200. Dùng cùng sân, ARC và chế độ 360° trong 8 hiệp. Ghi số hiệp, tổng HP nhận và thời gian bị bắn lần đầu. Thử lộ lưng, nạp đạn, nhảy đáp đứng và đáp ngồi. Đổi hướng trong im lặng sau tường. Bắn sượt cạnh vai sát thùng, nhìn mép đối diện. So SG8 ở 6 m với súng trường ở 12–20 m.
+
+## Nguyên nhân và thay đổi
+
+- `duel.gd` · `adjusted_ms`, `reaction_ms`, `engage`, `sample_aim`, `moving_fire`, `observe`, `tick`, `animate`. Bản cũ đợi nâng súng rồi mới đếm phản xạ ở AIM. Lv 5 chọn chân bất cứ khi nào tìm được chân hợp lệ, phát đầu cũng chịu nhiễu của cả loạt. Nay Lv 3–5 vừa nâng súng vừa đếm khi có đường bắn. Tách sai số loạt khỏi phát đầu. Lv 5 ưu tiên ngực trên, thử nhắm đầu 35% số loạt ngoài SG8 nếu thấy đầu. Đổi hướng ngang giữ nhịp ngắm. Mất tầm nhìn hủy khóa. `clear_fire`, kiểm tra đồng đội, tốc độ súng, đạn và tia vật lý vẫn bắt buộc.
+- `duel.gd` · `tactics`, `switch_for`, `follow` và `fieldcraft.gd` · `duel_step`, `posture`. Đảo trái phải lệch nhịp, ngồi ngắn 140–220 ms khi có đường nhìn thấp. ARC giữ quanh 13 m, súng xa 17–21 m, SG8 áp sát. Tránh đổi súng giữa loạt. Hệ số thời gian đổi súng Lv 3–5 là 0,95 / 0,80 / 0,70, vẫn tôn trọng thời gian chờ phát trước.
+- `fieldcraft.gd` · `threat`, `handle`, `repeek` và `combat.gd` · `strike`, `retreat`, `tick`. Trước đây threat thoát ngay khi thấy đối thủ. Nay khi bị trúng hoặc có đạn sượt, ưu tiên chỗ khuất gần trong 5,5 m, thử ló mép đối diện, thiếu chỗ thì đảo hướng. Khi đủ đà mới trượt, vẫn chờ 1,25 s giữa hai cú. Lv 4–5 ló thử, thu người rồi mới ló hết nếu còn khuất. Nếu bị thương nặng, bot có thể băng bó khi an toàn.
+- `tactics.gd` · `hear` vẫn xét tầm nghe, loa, vật liệu và tường. Nghe nạp hoặc đáp đứng, nghe súng trong 10 m, thấy lưng hay vừa bắn trúng chân tạo cơ hội đẩy. Tiếng súng gần chỉ là dấu hiệu, bot không đọc thống kê trượt hoặc HP của người chơi. Chỉ dùng vị trí ước lượng khi nghe qua tường. Âm thanh đơn độc không mở khóa bắn.
+- `squad.gd` · `cancel_taunt`. Gáy vốn chỉ là âm thanh hẹn giờ. Hủy lượt đang chờ khi phát hiện lại địch hoặc bị đe dọa. HOLD_SILENT đã có hạn chờ, nay thoát ngay khi có nguy hiểm. Khi dò mép vật chắn và không có ký ức mục tiêu, giới hạn chờ Lv 4 / 5 còn 0,72 / 0,48 s. Giữ nghi binh ở gần. `main.gd` cập nhật mô tả và kiểm tra HUD. `mvp_test.gd` kiểm tra mốc 250 ms ở Lv 5 với gốc 500.
+- `ai_test.gd` · `check_contact`, `check_cover`, `check_spacing` kiểm tra ngắt chờ, mất tầm nhìn giữa loạt, trượt, ló mép đối diện, đổi súng, lộ lưng và nghe tiếng. `ai_bench.gd` · `prepare`, `run` dùng cùng bài đo cho hai bản.
+
+## Số liệu trước → sau
+
+Godot 4.8 Win64 headless, 50 nhịp/s, Bot ms gốc 200, âm lượng 0. Mốc là thời gian phản xạ cơ bản. Cột đo gồm thời gian nâng súng, làm tròn theo nhịp và các điều kiện khai hỏa. Hệ số σ nhân độ lệch chuẩn ngắm trước phạt chấn thương tay, không phải xác suất trúng. Mốc cơ hội Lv 3–5 nhân thêm 0,92 / 0,78 / 0,68, sàn 80 ms.
+
+| Lv | Mốc ms | Lấy mẫu ms | Hệ số xoay | Hệ số σ | Đo phát đầu ms | Trúng đầu loạt /24 | HP 0,5 s | HP 1,2 s |
+|---|---|---|---|---|---|---|---|---|
+| 2 | 200 | 157 | 15 | 1 | 320 | 15 | 38,54 | 74,04 |
+| 3 | 180 → 160 | 110 → 85 | 15 → 18 | 1 → 0,95 | 300 → 160 | 16 → 15 | 41,08 → 56,08 | 74,46 → 96,46 |
+| 4 | 160 → 128 | 82 → 50 | 15 → 23 | 1 → 0,84 | 280 → 140 | 17 → 21 | 40,54 → 68,46 | 77,63 → 100 |
+| 5 | 144 → 100 | 68 → 30 | 15 → 29 | 1 → 0,68 | 280 → 120 | 16 → 21 | 20,13 → 88,63 | 77,67 → 100 |
+
+Sân trống, 24 lượt mỗi cấp, mục tiêu 100 HP chạy ngang hình sin ở 6 / 12 / 20 m, ARC lúc bắt đầu. HP là trung bình sát thương thực, tối đa 100. Trúng đầu loạt nghĩa là phát đầu trúng bất kỳ vùng nào. Lv 3 giảm một phát đầu trúng trong mẫu nhỏ.
+
+| Lv | Đảo hướng / 24 s | Trượt / 24 s | Nhịp di chuyển / 1.200 |
+|---|---|---|---|
+| 2 | 0 | 0 | 811 |
+| 3 | 2 → 29 | 5 → 16 | 696 → 1.200 |
+| 4 | 3 → 36 | 3 → 16 | 708 → 1.200 |
+| 5 | 12 → 45 | 5 → 16 | 971 → 1.200 |
+
+Di chuyển đo riêng 8 × 3 s với bia nhiều HP, ba đường đạn sượt mỗi lượt. Đếm đảo hướng sau 32 cm ngược chiều từ cực trị X, đếm lúc bắt đầu trượt. Thử thêm 8 lượt Lv 5 từ cổng, 4 sân có vật chắn, tối đa 12 s/lượt. Bia đứng yên phát tiếng súng mỗi 1,5 s, không gây sát thương trả lại. Bot phát hiện 7 → 8 lượt, hạ bia 3 → 6 lượt, gây 342 → 600 HP (42,75 → 75 HP/lượt). Hai lượt mới thấy mục tiêu nhưng chưa bắn được trong 12 s. Không đối chiếu trực tiếp với 93 HP trong trận người chơi thật.
+
+Chép riêng ai_bench.gd sang bản nền 6452764 để đo lại. Dùng thư mục thử riêng, kiểm tra cả stderr vì assertion trong hàm con có thể không chặn dòng OK cuối.
+
+```powershell
+.\engine\Godot.exe --headless --verbose --script res://ai_bench.gd -- --test
+.\engine\Godot.exe --headless --verbose --script res://ai_test.gd -- --test
+```
+
+---
+
 # AimForge · MVP 1 + Mở rộng chiến đấu · 24/12/2026
 
 Nhánh `aimforge-mvp1-sound-combat` từ `main` tại `98d3a1566c69623ee89e5bcd1fe52842bfffc49c` (Duel Fix, PR #10). Bản thử cho Windows x64, Godot 4.8. Giữ Lab v2, lịch sử và schema map. Không dùng bản vá này trên nền trước PR #10. Giữ riêng profile.cfg, maps/ và music/. Các mục dưới đường phân cách là ghi chép lịch sử.

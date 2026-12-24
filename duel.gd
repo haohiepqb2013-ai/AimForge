@@ -78,6 +78,10 @@ var last_hit=false
 var seen_at=-1
 var sampled=false
 var aim_set=false
+var aim_high=false
+const SAMPLE_US=[245000,157000,85000,50000,30000]
+const TURN_GAIN=[15.,15.,18.,23.,29.]
+const PRECISION=[1.,1.,.95,.84,.68]
 
 func reset_brain():
 	tracking=false
@@ -136,6 +140,7 @@ func observe(dt):
 		var facing=-g.cam.global_basis.z.dot((actor.position-g.cam.position).normalized())>.965
 		holding=holding+dt if facing and steady else 0.
 		if holding>.27:keep_angle=2.1
+		if not tracking and skill>=2:g.squad.cancel_taunt(self)
 		field.seen(self,dt)
 		known=sight_point
 		since_seen=0
@@ -144,6 +149,11 @@ func observe(dt):
 		search_age=0.
 	else:
 		holding=0
+		if tracking and skill>=2:
+			locked_at=-1
+			aim_set=false
+			fight.burst_count=0
+			field.strafe_time=0.
 		tracking=false
 		memory=maxf(0.,memory-dt)
 		search_age+=dt
@@ -155,16 +165,20 @@ func observe(dt):
 func sample_aim(now):
 	# Track the last visible point at a finite rate. More lateral movement can dodge a shot.
 	if now<next_sample:return
-	next_sample=now+[245000,157000,110000,82000,68000][skill]
+	next_sample=now+SAMPLE_US[skill]
 	var point=sight_point
-	var mid=torso()+Vector3.UP*.028
-	if not blocked(actor.position,mid) and not blocked(aim_from(),mid):point=mid
-	var leg=field.leg_point(self)
-	field.aim_leg=leg!=null
-	if field.aim_leg:point=leg
+	var mid=torso()+Vector3.UP*(.075 if skill==4 else .028)
+	var chest_clear=not blocked(actor.position,mid) and not blocked(aim_from(),mid)
+	if chest_clear and not (aim_high and point==g.cam.position):point=mid
+	field.aim_leg=false
+	if not chest_clear and point!=g.cam.position:
+		var leg=field.leg_point(self)
+		if leg!=null:
+			point=leg
+			field.aim_leg=true
 	solution=point+error
-	if fight and fight.burst_count>0:
-		solution+=Vector3(randfn(0.,.048),randfn(.013,.055),randfn(0.,.048))
+	if fight and fight.burst_count>0 and (skill<2 or field.follow_up):
+		solution+=Vector3(randfn(0.,.048),randfn(.013,.055),randfn(0.,.048))*PRECISION[skill]
 	aim_set=true
 func engage(now):
 	locked_at=now
@@ -173,11 +187,14 @@ func engage(now):
 	var sigma=([.225,.137,.101,.078,.059][skill]+distance*[.018,.010,.008,.006,.004][skill])/sqrt(zoom)
 	sigma*= [1.17,1.12,1.,.94,.87,1.15][fight.active_id]
 	if walking:sigma+=(.024 if g.fair() else .054+.021*momentum)
+	sigma*=PRECISION[skill]
+	aim_high=skill==4 and fight.active_id!=5 and randf()<.35
+	field.follow_up=false
 	if fight.enemy.backup:sigma+=.047
 	error=Vector3(randfn(0.,sigma),randfn(0.,sigma*.91),randfn(0.,sigma))
 	if fight:
 		fight.burst_count=randi_range(2,4) if fight.active_id in [1,2] else 1
-		error.y-=.033
+		error.y-=.033*PRECISION[skill]
 	next_sample=0
 	sample_aim(now)
 func discharge():
@@ -224,6 +241,7 @@ func discharge():
 		fight.bot_ammo[fight.active_id]-=1
 		fight.bot_lockout=g.INTERVAL[fight.active_id]
 		fight.burst_count-=1
+		field.follow_up=true
 	enemy_shots+=1
 	if fight.active_id==5:
 		entry=fight.volley(self,true,origin,dir)
@@ -618,7 +636,7 @@ func enter():
 	dodge=0.
 	dodge_delay=0.
 	pursuing=false
-	decision=1.65+slot*.13
+	decision=[1.65,1.65,1.2,.82,.62][skill]+slot*.13
 	if door>=0:
 		doors[door].position.y=0
 	door=g.squad.gate(self)
@@ -784,30 +802,37 @@ func tactics(dt):
 	dodge=maxf(0.,dodge-dt)
 	dodge_delay=maxf(0.,dodge_delay-dt)
 	decision-=dt
+	if skill>=2 and tracking:
+		# Finish the current burst. Don't spend a clear opening swapping guns.
+		if decision>0 or fight.enemy.busy() or fight.recovering or fight.enemy.backup:return
+		if fight.bot_reload>0 or fight.burst_count>0 or locked_at>=0:return
+		var meters=anchor().distance_to(pos2(known))
+		var gun=fight.active_id
+		if meters<=2.35 or (field.punish>0 and fight.bot_ammo[gun]>0 and not (gun==5 and meters>=12.)):return
+		if (gun==5 and meters<12.) or (gun==2 and meters>5. and meters<21.) or (gun>=3 and gun<=4 and meters>=12.):return
+		decision=1.35
+		switch_for(meters)
+		return
 	if field.stalk or field.finish>0 or field.urgent>0 or decision>0 or phase in [Phase.OPEN,Phase.DOWN,Phase.HOLD_SILENT,Phase.SOUND_FAKE] or fight.enemy.busy() or fight.recovering:return
 	decision=randf_range(1.5,2.25)-skill*.31
 	if not tracking:return
 	var dist=anchor().distance_to(pos2(known))
 	var me=fight.enemy
-	pursuing=skill>=2 and me.hp>42 and dist>8. and holding<.3
-	if skill>=2 and fight.active_id in [3,4] and dist>=16. and clear_fire():
-		pursuing=false
-		if not corner and phase in [Phase.RUN,Phase.CLOSE]:aim()
-	elif skill>=2 and fight.active_id==5 and dist>3.5 and dist<12.:
-		pursuing=true
-		if phase!=Phase.CLOSE:close_in()
+	pursuing=false
 	if skill>0 and me.hp<=48 and fight.backoff<=0:
 		fight.retreat(self)
 		return
-	if pursuing and dist>5. and phase!=Phase.CLOSE:close_in()
-	elif holding>.33:evade()
+	if holding>.33:evade()
 	if me.backup or fight.bot_reload>0 or fight.bot_lockout>0 or fight.burst_count>0:return
+	switch_for(dist)
+
+func switch_for(dist):
 	var desired=weapon_for_range(dist)
 	if desired==fight.primary or randf()>[.0,.37,.58,.81,1.][skill]:return
 	if fight.bot_ammo[desired]==0:return
 	fight.primary=desired
 	fight.mirror_weapon(self)
-	fight.bot_lockout=g.gear.CHANGE[desired]
+	fight.bot_lockout=maxf(fight.bot_lockout,g.gear.CHANGE[desired]*[1.,1.,.95,.8,.7][skill])
 	g.radio.play("switch",.62,actor.position)
 	locked_at=-1
 	aim_set=false
@@ -818,13 +843,18 @@ func moving_fire(now):
 		aim_set=false
 		fight.burst_count=0
 		return
-	if not fight.ready_to_fire():return
+	if skill<2 and not fight.ready_to_fire():return
+	if fight.bot_ammo[fight.active_id]<=0 and not knife_range():return
 	if locked_at<0:engage(now)
 	sample_aim(now)
-	if (sprinting or load_pose>=.81) and now-locked_at>=range_ms*1000:discharge()
+	if (sprinting or load_pose>=.81) and now-locked_at>=reaction_ms()*1000:discharge()
+
+func reaction_ms():
+	if skill<2 or field.punish<=0:return range_ms
+	return maxi(80,roundi(range_ms*[1.,1.,.92,.78,.68][skill]))
 
 func follow(dt):
-	if not route.is_empty() and try_vault(route[-1]):
+	if not (tracking and skill>=2) and not route.is_empty() and try_vault(route[-1]):
 		vault_step(dt)
 		return
 	var p=anchor()
@@ -839,7 +869,10 @@ func follow(dt):
 	var budget=dt*momentum
 	if glide.remaining>0:
 		var start=eye(p)
-		p=pos2(slide(start,start+glide.velocity()*dt,.55))
+		var end=pos2(slide(start,start+glide.velocity()*dt,.55))
+		if skill<2 or (valid(Vector2i((end*2.).round())) and (g.free_zone() or end.y<=-1.35)):
+			p=end
+		else:glide.remaining=0.
 		budget=0.
 	while not route.is_empty() and budget>0:
 		var dest=route[0]
@@ -942,7 +975,7 @@ func tick(dt,simulated_usec=-1):
 	muzzle.visible=actor_flash>0 and g.opt("Flash")
 	aim_dot.visible=phase==Phase.AIM and locked_at>=0
 	if aim_dot.visible:
-		aim_dot.scale=Vector3.ONE*(.058+.057*clampf((now-locked_at)/(range_ms*1000.0),0,1))
+		aim_dot.scale=Vector3.ONE*(.058+.057*clampf((now-locked_at)/(reaction_ms()*1000.0),0,1))
 	if treating:
 		pass
 	elif phase==Phase.OPEN:
@@ -957,9 +990,12 @@ func tick(dt,simulated_usec=-1):
 		if pos2(doors[door].position).distance_to(anchor())>2.2:
 			doors[door].position.y=move_toward(doors[door].position.y,0,dt*4.0)
 			marker.visible=false
+		if skill>=2 and tracking:
+			field.duel_step(self,dt)
 		match phase:
 			Phase.HOLD_SILENT:
-				if age>=limit:field.resume(self)
+				var scouting=skill>=3 and corner and memory<=0 and age>=(.48 if skill==4 else .72)
+				if age>=limit or scouting:field.resume(self)
 			Phase.SOUND_FAKE:
 				field.fake_tick(self,dt)
 			Phase.RUN:
@@ -986,7 +1022,9 @@ func tick(dt,simulated_usec=-1):
 				repath-=dt
 				var distance=anchor().distance_to(pos2(known))
 				var stop_distance=1.45 if field.finish>0 or field.stalk else (3.2 if fight.active_id==5 else 6.3)
-				if route.is_empty() and field.reverse and phase==Phase.STRAFE:
+				if skill>=2 and tracking:
+					pass # Continue firing even if a wall cuts this stride short.
+				elif route.is_empty() and field.reverse and phase==Phase.STRAFE:
 					field.round_corner(self)
 				elif route.is_empty() or (phase==Phase.CLOSE and distance<stop_distance and age>.23 and clear_fire()):
 					aim()
@@ -994,7 +1032,9 @@ func tick(dt,simulated_usec=-1):
 					close_in()
 			Phase.AIM:
 				lock_step(now)
-	if walking and vault_left<=0 and phase in [Phase.RUN,Phase.STRAFE,Phase.CLOSE,Phase.SWING] and not field.stalk and not (skill==4 and fight.recovering):
+	if skill>=2 and tracking and phase not in [Phase.OPEN,Phase.DOWN] and vault_left<=0 and not fight.enemy.busy():
+		moving_fire(now)
+	elif skill<2 and walking and vault_left<=0 and phase in [Phase.RUN,Phase.STRAFE,Phase.CLOSE,Phase.SWING] and not field.stalk:
 		moving_fire(now)
 	if not walking:
 		if glide.remaining>0 and not route.is_empty():plan(route[-1])
@@ -1009,13 +1049,13 @@ func tick(dt,simulated_usec=-1):
 	if phase==Phase.AIM and limit<=0:
 		if locked_at<0 and held_angle:state="Kê góc"
 		elif corner and shift.length()>.48:state="Nghiêng trái" if lean_out.dot(pos2(actor.basis.x))>0 else "Nghiêng phải"
-	var line="%d ms   /   %.1f m   /   %s   /   Bạn %d  •  Bot %d"%[range_ms,dist,state,g.hits,g.late]
+	var line="%d ms   /   %.1f m   /   %s   /   Bạn %d  •  Bot %d"%[reaction_ms(),dist,state,g.hits,g.late]
 	if fight:
 		if fight.enemy.heal>0:state="Băng bó"
 		elif fight.enemy.drop>0:state="Đổi tay"
 		elif fight.recovering:state="Tìm chỗ nấp"
 		elif fight.bot_reload>0:state="Nạp đạn"
-		line="%d ms   /   %.1f m   /   %s   /   Bạn %d  •  Bot %d"%[range_ms,dist,state,fight.rounds[0],fight.rounds[1]]
+		line="%d ms   /   %.1f m   /   %s   /   Bạn %d  •  Bot %d"%[reaction_ms(),dist,state,fight.rounds[0],fight.rounds[1]]
 		fight.render(self)
 	if g.fair() and not visible_to_player():
 		line="Khuất tầm nhìn     /     Bạn %d  •  Bot %d"%[fight.rounds[0],fight.rounds[1]]
@@ -1024,7 +1064,7 @@ func tick(dt,simulated_usec=-1):
 		g.timer_strip.size.x=0
 		return
 	if g.info.text!=line:g.info.text=line
-	g.timer_strip.size.x=504*clampf(1.0-(now-locked_at)/(range_ms*1000.0),0,1) if locked_at>=0 else 0.0
+	g.timer_strip.size.x=504*clampf(1.0-(now-locked_at)/(reaction_ms()*1000.0),0,1) if locked_at>=0 else 0.0
 	g.info.modulate=Color("ffbc78") if locked_at>=0 else Color.WHITE
 
 func limb(node,a,b):
@@ -1120,6 +1160,9 @@ func animate(dt):
 	var root=actor
 	var feet=anchor()
 	var want=lean_out*LEAN if phase==Phase.AIM and corner and limit<=0 else Vector2.ZERO
+	if corner and phase==Phase.AIM and skill>=3 and not tracking and age<.23:
+		# Brief shoulder check, tuck back, then commit to the full lean.
+		want*=.83 if age<.115 else 0.
 	if dodge>0 and not duck and not corner and phase!=Phase.DOWN:
 		want=pos2(root.basis.x)*tilt*.285
 	var lean_to=shift.move_toward(want,dt*4.25)
@@ -1134,7 +1177,7 @@ func animate(dt):
 	if running and since_seen>.2 and not fight.recovering:
 		turn=lerp_angle(turn,atan2(last_step.x,last_step.y),.6 if phase!=Phase.SWING else .18)
 	turn=field.look(self,turn,running)
-	root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*15,0,1))
+	root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*TURN_GAIN[skill],0,1))
 	var low=field.low or visual_jump>0 or phase==Phase.HIDE or (phase==Phase.HOLD_SILENT and corner) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
 	crouched=move_toward(crouched,maxf(fight.enemy.fold(),1. if low or glide.remaining>0 else 0.),dt*7.)
 	if sprinting:load_pose=minf(.54,move_toward(load_pose,.54,dt*8.))
@@ -1204,7 +1247,7 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 	g.floor_mat.set_shader_parameter("height_scale",clampf(root.position.y/LOCK_HEIGHT,.04,1.03))
 
 static func adjusted_ms(base_ms,tier):
-	return maxi(80,roundi([1.35,1.,.9,.8,.72][clampi(int(tier),0,4)]*int(base_ms)))
+	return maxi(80,roundi([1.35,1.,.8,.64,.50][clampi(int(tier),0,4)]*int(base_ms)))
 
 func knife_range():
 	return skill>=3 and actor.position.distance_to(sight_point)<=Blade.REACH and clear_fire()

@@ -222,17 +222,16 @@ func start_heal(target):
 		c.locked_at=-1
 		c.aim_set=false
 	return true
-func retreat(c,reference=null):
+func retreat(c,reference=null,quick=false):
 	var source=c.known if reference==null else reference
-	c.locked_at=-1
-	c.aim_set=false
-	burst_count=0
-	c.corner=false
+	var chosen=-1
+	var normal=Vector2.ZERO
 	var home=c.anchor()
 	var best=INF
 	var dest=home
 	# Look for a nearby occluded spot using the last observed opponent location.
-	for block in c.solids:
+	for index in c.solids.size():
+		var block=c.solids[index]
 		if block.size.y<1.75:continue
 		var mid=c.pos2(block.get_center())
 		var dir=mid-c.pos2(source)
@@ -245,13 +244,29 @@ func retreat(c,reference=null):
 			if block.intersects_segment(source,c.eye(point))==null:continue
 			best=cost
 			dest=point
-	if g.custom:
+			normal=-axis
+			chosen=index
+	if g.custom and not quick:
 		for spot in g.custom.cover:
 			var cost=home.distance_to(spot)*.74
 			if cost<best and (reference==null or home.distance_to(spot)<13.7) and c.blocked(source,c.eye(spot)):
 				best=cost
 				dest=spot
+	if quick and (chosen<0 or best>5.5):return false
 	c.plan(dest)
+	if quick and (c.route.is_empty() or c.route.size()>16):return false
+	if not quick:
+		c.locked_at=-1
+		c.aim_set=false
+		burst_count=0
+	c.corner=false
+	c.field.quick_cover=quick
+	c.field.cover_id=chosen
+	if quick:
+		c.field.cover_normal=normal
+		var side=normal.orthogonal()
+		var lateral=home-c.pos2(c.solids[chosen].get_center())
+		c.field.cover_side=-side if lateral.dot(side)>0 else side
 	if reference!=null and c.route.is_empty():
 		var side=(home-c.pos2(source)).normalized().orthogonal()
 		for sign_dir in [c.side_turn,-c.side_turn]:
@@ -261,7 +276,11 @@ func retreat(c,reference=null):
 			if not c.route.is_empty():break
 	recovering=true
 	recover_time=0.
-	c.set_phase(c.Phase.RUN)
+	if quick:
+		c.phase=c.Phase.RUN
+		c.age=0.
+	else:c.set_phase(c.Phase.RUN)
+	return true
 func strike(c,human,zone,melee=0):
 	var victim=player if human else enemy
 	if victim.hp<=0:return ""
@@ -301,7 +320,7 @@ func strike(c,human,zone,melee=0):
 			g.zoomed=false
 		else:bot_reload=0.
 	if not human:c.field.threat(c)
-	if not human and not recovering and (enemy.drop>0 or (c.skill>0 and enemy.hp<=58 and backoff<=0)):
+	if not human and not recovering and (enemy.drop>0 or (c.skill>0 and enemy.hp<=58 and backoff<=0 and not c.field.incoming)):
 		retreat(c)
 	return ("Bạn  •  " if human else "Bot  •  ")+LABELS[zone]+"  −%d HP"%amount
 func reload_enemy(c):
@@ -351,8 +370,18 @@ func tick(c,dt):
 		return true
 	c.walking=false
 	if c.shift.length()>.05:return true
-	if not c.route.is_empty() and recover_time<(14. if c.skill==4 else 5.):
+	if not c.route.is_empty() and recover_time<(1.15 if c.field.quick_cover else (14. if c.skill==4 else 5.)):
 		c.follow(dt)
+		return true
+	if c.field.quick_cover and not c.tracking and enemy.hp<=40 and enemy.can_heal() and c.blocked(c.known,c.actor.position):
+		c.field.quick_cover=false
+	if c.field.quick_cover:
+		recovering=false
+		backoff=1.1
+		if not c.tracking and c.field.repeek(c):return true
+		c.field.quick_cover=false
+		if c.tracking:return false
+		c.flank()
 		return true
 	if enemy.drop>0 or bot_reload>0:return true
 	if (enemy.hp<=67 or enemy.backup) and enemy.can_heal() and backoff<=0. and c.blocked(c.known,c.actor.position):

@@ -1,9 +1,16 @@
-AIM FORGE  •  MVP 1 + MỞ RỘNG CHIẾN ĐẤU  •  Windows x64  •  Giao thức LAN 13
+AIM FORGE  •  DUEL ELITE • MVP 1 + MỞ RỘNG CHIẾN ĐẤU  •  Windows x64  •  Giao thức LAN 13
 
-Bản thử từ Duel Fix #10 trên nền 0.11 Lab v2. Đã thử với Godot 4.8.
+Bản thử trên nền MVP 1 (PR #11, 6452764). Đã thử với Godot 4.8.
 Cài mới bằng cách giải nén gói Win64 vào thư mục có quyền ghi. Mở AimForge.exe.
-Nếu đã có Duel Fix #10, đóng game và chép gói Patch bên cạnh EXE. Giữ profile.cfg, maps/ và music/.
+Nếu đã có MVP 1 (6452764), đóng game và giải nén gói Elite Patch bên cạnh EXE. Giữ profile.cfg, maps/ và music/.
 Tất cả người trong phòng cần dùng cùng bản MVP 1. Bản giao thức 12 không vào được.
+
+THỬ DUEL ELITE
+• Cài đặt → Duel → Lv 5 Ác mộng, 1 bot, bật sát thương, tắt tăng dần. Bài tập → Bot ms 200.
+• Thử từng lượt ở 6, 12 và 20 m. Đứng lộ lưng hoặc nạp đạn trong tầm nghe rồi đổi vị trí.
+• Bắn sát vai bot cạnh thùng. Nếu đủ đà bot trượt tìm chỗ nấp. Quan sát mép đối diện.
+• Thử lại sau tường kín. Bot có thể tìm khu vực phát tiếng. Nó cần thấy bạn và có đường bắn thông.
+• So 8 hiệp cùng sân, vũ khí và Bot ms. Ghi cả số hiệp thua lẫn tổng HP mất.
 
 ÂM THANH VÀ CHIẾN ĐẤU
 • Khi cửa mở, đợi hết đếm ngược mới điều khiển. Lab v2 giữ nguyên trình tự đo riêng.
@@ -97,9 +104,9 @@ DUEL
   Lv 1 • Tân binh — đuổi tiếng động, không đi ngồi, trượt hay dùng dao.
   Lv 2 • Cân bằng — nấp, đi bộ gần địch, đổi góc.
   Lv 3 • Chiến thuật — dừng nghe 0,95 giây, đi ngồi và trượt qua chỗ trống.
-  Lv 4 • Tinh nhuệ — nghe 1,55 giây, chọn nền mềm, nhảy ngồi, đẩy khi nghe nạp đạn và dùng dao.
-  Lv 5 • Ác mộng — nghe 2,15 giây, nghi binh, chia cánh, bắn chân rồi áp sát và rút lui kín.
-  Bot ms nhân lần lượt 1,35 / 1 / 0,9 / 0,8 / 0,72, tối thiểu 80 ms. HUD và CSV ghi thời gian thực tế.
+  Lv 4 • Tinh nhuệ — nghe tối đa 1,55 giây, chọn nền mềm, nhảy ngồi, đẩy khi nghe nạp đạn và dùng dao.
+  Lv 5 • Ác mộng — nghe tối đa 2,15 giây, nghi binh, chia cánh, ưu tiên ngực trên và đầu, trượt né, đổi mép.
+  Bot ms nhân lần lượt 1,35 / 1 / 0,8 / 0,64 / 0,5, tối thiểu 80 ms. HUD trong trận phản ánh cơ hội bắn nhanh.
 • Bot vừa di chuyển vừa bắn, đổi súng theo khoảng cách và có thể nghiêng, cúi hoặc rút lui.
 • Hạ cụm chắn kính V12 1,45×. Ultra có mũ, kính, túi đạn, áo giáp mới và dáng khập khiễng theo bên chân đau.
 
@@ -196,7 +203,7 @@ Chơi → Duel. Chọn Trường bắn để giữ vạch chắn hoặc Đấu s
 Mỗi sân Duel có sẵn có 20 chỗ nấp và 5 cửa mỗi đầu. Bot chọn đường theo A*, ghi nhớ vị trí cuối cùng đã thấy,
 nghiêng trái hoặc phải, chờ ở góc và thay đổi cự ly. AI theo luật chạy ngay trên máy, không cần dịch vụ mạng.
 Năm cấp AI thay đổi chiến thuật, độ lệch và nhịp cập nhật điểm ngắm.
-Bot ms gốc từ 100 đến 2000 kết hợp hệ số cấp AI quyết định thời gian phản ứng sau khi bot kê súng và có đường ngắm.
+Bot ms gốc từ 100 đến 2000 kết hợp hệ số cấp AI quyết định mốc phản ứng. Lv 3–5 có thể vừa đưa súng lên vừa ngắm khi thấy bạn.
 Bạn có thể đổi hướng để tránh đạn hoặc nấp kín để ngắt ngắm. Bot vẫn quan sát khi bạn quay lưng.
 Mỗi phát được kiểm tra theo đường đạn và vật chắn. Thời gian Bot ms tính tới phát đầu của loạt bắn.
 Thời gian phản xạ tính từ khi nhìn thấy mục tiêu đến phát trúng. Trượt vẫn tính vào số phát để đo độ chính xác.
