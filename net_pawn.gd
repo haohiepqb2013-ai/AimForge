@@ -1,0 +1,225 @@
+extends RefCounted
+# One proxy per participant. Only the host runs simulate / command.
+var g
+var id
+var c
+var body
+var base=Vector3.ZERO
+var dest=Vector3.ZERO
+var yaw=0.
+var pitch=0.
+var lean=Vector2.ZERO
+var crouch=0.
+var jump=0.
+var vy=0.
+var fast=false
+var ads=false
+var gun=2
+var scope=1
+var clip
+var reload_time=0.
+var swap_time=0.
+var target=2
+var cooldown=0.
+var keys=0
+var stale=0.
+var stride=0.
+var steps=0.
+var kills=0
+var last_pos
+var synced=false
+var trigger=false
+var auto_load=true
+var seq=-1
+
+func _init(owner,number,pos):
+	g=owner
+	id=number
+	c=g.DuelCourse.new(g,g.course,g.make_actor())
+	c.phase=c.Phase.AIM
+	body=c.fight.enemy
+	clip=g.gear.CAP.duplicate()
+	base=pos
+	last_pos=pos
+	dest=pos
+	var mid=g.custom.bounds.get_center() if g.custom else Vector2(0,-15)
+	var d=Vector3(mid.x,0,mid.y)-pos
+	yaw=g.cam.rotation.y if id==1 else atan2(-d.x,-d.z)
+	c.actor.visible=false
+
+func eye():
+	var shift=Vector3(lean.x*.67,1.65+jump-crouch+.43*lean.y,0).rotated(Vector3.UP,yaw)
+	return c.slide(base,base+shift,.20)
+
+func view():
+	return Vector3(pitch,yaw,-lean.x*.19)
+
+func busy():
+	return body.busy() or swap_time>0. or reload_time>0.
+
+func down(i):
+	return (keys & (1<<i))!=0
+
+func command(cmd,arg):
+	if body.hp<=0:return
+	if cmd=="fire":trigger=true
+	if cmd=="jump" and jump<=0 and not body.busy() and not body.limp():vy=5.6
+	if busy():return
+	if cmd=="heal" and body.can_heal():
+		body.heal=c.fight.DRESS
+		g.room.game.emit_sound(id,"wrap")
+	if cmd=="gun" and not body.backup and arg>=0 and arg<5 and gun!=arg:
+		target=arg
+		swap_time=g.gear.CHANGE[arg]
+		g.room.game.emit_sound(id,"switch")
+	if cmd=="reload" and clip[gun]<g.gear.CAP[gun]:
+		reload_time=g.gear.SECS[gun]
+		g.room.game.emit_sound(id,"out")
+
+func simulate(dt):
+	if body.hp<=0:return
+	stale+=dt
+	if stale>.38:keys=0
+	if body.drop>0:
+		reload_time=0.
+		swap_time=0.
+		if body.saved<0:body.saved=gun
+	if body.step(dt):
+		if body.saved>=0:
+			gun=body.saved
+			body.saved=-1
+		g.room.game.emit_sound(id,"heal")
+	if body.backup:gun=0
+	cooldown=maxf(0.,cooldown-dt)
+	if swap_time>0:
+		swap_time=maxf(0.,swap_time-dt)
+		if swap_time<=0:gun=target
+	if reload_time>0:
+		var prev=reload_time
+		reload_time=maxf(0.,reload_time-dt)
+		for t in [.32,.15]:
+			var mark=t*g.gear.SECS[gun]
+			if prev>mark and reload_time<=mark:g.room.game.emit_sound(id,"seat" if t>.2 else "rack")
+		if reload_time<=0:clip[gun]=g.gear.CAP[gun]
+	if clip[gun]==0 and auto_load and cooldown<=0:command("reload",0)
+	var axes=Vector2(int(down(3))-int(down(2)),int(down(0))-int(down(1))).normalized()
+	var tilt=axes if down(8) else Vector2(int(down(7))-int(down(6)),0)
+	if down(8):axes=Vector2.ZERO
+	lean=lean.move_toward(tilt,dt*6.)
+	crouch=move_toward(crouch,.62 if down(5) else 0.,dt*4.)
+	vy-=19.*dt
+	jump=maxf(0.,jump+vy*dt)
+	if jump==0:vy=0.
+	fast=down(14) and axes!=Vector2.ZERO and not down(5) and not body.busy()
+	ads=down(10) and not down(14) and not busy()
+	var speed=c.fight.walk_speed(body,fast)*(.57 if down(5) else 1.)
+	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
+	var bounds=g.custom.bounds.grow(-.46) if g.custom else Rect2(-19.4,-36.4,38.8,42.1)
+	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
+	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
+	var before=base
+	base=c.slide(base,goal,.40)
+	stride=fmod(stride+before.distance_to(base)*2.48,TAU)
+
+func shoot(others):
+	var request=trigger or (down(9) and gun in [1,2])
+	trigger=false
+	if not request or busy() or cooldown>0 or clip[gun]<=0:return
+	clip[gun]-=1
+	cooldown=g.INTERVAL[gun]
+	var o=eye()
+	var angles=view()
+	if fast:
+		var err=c.fight.run_error(stride)
+		angles+=Vector3(-err.y,-err.x,0)
+	var dir=-Basis.from_euler(angles).z
+	var best=INF
+	var victim=null
+	var zone=-1
+	for unit in others:
+		if unit==self or unit.body.hp<=0:continue
+		var hit=unit.c.fight.ray(unit.c,false,o,dir)
+		if hit[1]<best:
+			best=hit[1]
+			victim=unit
+			zone=hit[0]
+	if victim:
+		victim.body.hurt(zone,gun)
+		if victim.body.hp==0:kills+=1
+	g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
+
+func pose(dt):
+	if body.hp<=0:
+		c.actor.visible=false
+		return
+	if not g.room.host:base=base.lerp(dest,1.-exp(-dt*38.))
+	var motion=base-last_pos
+	last_pos=base
+	if motion.length()>.00001:
+		c.last_step=Vector2(motion.x,motion.z).normalized()
+		c.gait+=motion.length()*4.3
+		if jump<.02 and id!=g.room.uid:
+			steps+=motion.length()
+			if steps>=(1.27 if fast else .92):
+				steps=0.
+				g.radio.foley(c.actor,"sprint" if fast else "step",.72 if fast else (.5 if crouch<.3 else .24))
+	c.moving_weight=move_toward(c.moving_weight,minf(1.,motion.length()/maxf(.0001,dt)*.32),dt*9.)
+	c.fight.primary=gun
+	c.fight.mirror_weapon(c,scope)
+	c.fight.bot_reload=reload_time
+	c.actor_flash=maxf(0.,c.actor_flash-dt)
+	c.muzzle.visible=c.actor_flash>.024 and g.opt("Flash")
+	c.actor.position=eye()
+	c.actor.rotation=Vector3(0,yaw+PI,lean.x*.24)
+	c.sprinting=fast
+	c.stride_phase=stride
+	c.crouched=crouch/.62
+	c.visual_jump=jump
+	c.load_pose=move_toward(c.load_pose,0. if swap_time>0 else (1. if ads else (.32 if fast else .78)),dt*8.)
+	var r=c.actor.rotation.y
+	c.articulate(c.actor,Vector2(base.x,base.z),Vector2(cos(r),-sin(r)),absf(lean.x),0.,-1.,-Basis.from_euler(view()).z*25.)
+
+# Snapshot layout is versioned with the room. No client sends these to the host.
+func snapshot():
+	# Keep a full five-player frame below 1200 bytes, including all five magazines.
+	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3
+	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
+		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
+		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip)
+
+func apply(s):
+	dest=Vector3(s[1],s[2],s[3])
+	if not synced:
+		base=dest
+		last_pos=base
+		synced=true
+	yaw=s[4]
+	pitch=s[5]
+	lean=Vector2(s[6],s[7])
+	crouch=s[8]
+	jump=s[9]
+	var flags=int(s[10])
+	fast=bool(flags&1)
+	ads=bool(flags&2)
+	body.backup=bool(flags&4)
+	body.left=body.backup
+	body.brace=bool(flags&8)
+	stride=s[11]
+	gun=int(s[12])
+	scope=int(s[13])
+	reload_time=s[14]
+	swap_time=s[15]
+	target=int(s[16])
+	kills=int(s[17])
+	body.hp=int(s[18])
+	body.meds=int(s[19])
+	body.last=int(s[20])
+	body.heal=s[21]
+	body.drop=s[22]
+	body.clutch=s[23]
+	body.flinch=s[24]
+	body.wrapped=int(s[25])
+	body.wound=s[26]
+	body.slow=s[27]
+	for i in 6:body.damage[i]=int(s[28+i])
+	for i in 5:clip[i]=int(s[34+i])

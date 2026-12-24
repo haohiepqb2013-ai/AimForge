@@ -1,0 +1,340 @@
+extends RefCounted
+const Pawn=preload("res://net_pawn.gd")
+var g
+var units={}
+var loaded={1:true}
+var me
+var waiting=true
+var elapsed=-3.
+var waiting_time=0.
+var ended=""
+var delay=0.
+var next_send=0.
+var seq=0
+var follow=0
+var fly=false
+var watching=false
+var menu=false
+var keys={}
+var host_tick=0
+var last_tick=-1
+var status
+var exit_panel=[]
+var received=false
+
+func _init(owner):
+	g=owner
+
+func spawns(n):
+	var points=[g.base_pos]
+	var area=g.course.nav.region
+	var step=maxi(1,int(sqrt(area.get_area()/1400.)))
+	var candidates=[]
+	for x in range(area.position.x,area.end.x,step):
+		for z in range(area.position.y,area.end.y,step):
+			var cell=Vector2i(x,z)
+			var pos=Vector3(x*.5,0,z*.5)
+			if g.course.valid(cell) and (not g.custom or g.custom.bounds.grow(-.5).has_point(Vector2(pos.x,pos.z))):
+				candidates.append(pos)
+	var origin=Vector2i(roundi(g.base_pos.x*2),roundi(g.base_pos.z*2))
+	# Flood the spawn component once. A distant point on another island is unusable.
+	var queue=[origin]
+	var connected={origin:true}
+	while not queue.is_empty():
+		var at=queue.pop_back()
+		for offset in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+			var cell=at+offset
+			if not connected.has(cell) and g.course.valid(cell):
+				queue.append(cell)
+				connected[cell]=true
+	for j in range(points.size(),n):
+		var best=1.5
+		var pick=null
+		for v in candidates:
+			if not connected.has(Vector2i(v.x*2,v.z*2)):continue
+			var d=INF
+			for p in points:d=minf(d,v.distance_squared_to(p))
+			if d>best:
+				pick=v
+				best=d
+		if pick==null:break
+		points.append(pick)
+	return points
+
+func mount():
+	g.bot.visible=false
+	var r=g.room
+	var count=r.count_role(false)
+	var spots=spawns(count) if r.host else [g.base_pos]
+	if r.host and spots.size()<count:
+		ended="Map không đủ chỗ xuất phát. Đổi map."
+		return
+	for id in r.members:
+		if r.members[id].watch:continue
+		var p=Pawn.new(g,id,spots[units.size()] if r.host else g.base_pos)
+		units[id]=p
+		if id==r.uid:
+			me=p
+			g.course.fight.player=p.body
+	watching=me==null
+	g.cue.position=Vector2(120,140)
+	g.cue.size=Vector2(1040,60)
+	g.cue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	g.cue.add_theme_constant_override("outline_size",5)
+	g.cue.add_theme_color_override("font_outline_color",g.BG)
+	g.panel(536,641,726,61,Color(.025,.05,.08,.91)).z_index=2
+	status=g.label("",554,659,16,g.accent)
+	status.z_index=3
+	exit_panel=[g.panel(393,241,494,218,g.PANEL),g.label("Trận đấu vẫn tiếp tục",428,264,23),g.btn("Tiếp tục",429,315,422,resume,true),g.btn("Đóng phòng" if r.host else "Rời trận",429,379,422,g.home)]
+	for item in exit_panel:
+		item.z_index=14
+		item.visible=false
+	g.weapon.visible=false
+	g.reticle.visible=false
+	if r.host:received=true
+
+func depart(id):
+	if not units.has(id):return
+	units[id].c.actor.visible=false
+	units.erase(id)
+
+func blur():
+	keys.clear()
+	g.actions.clear()
+	g.locked.clear()
+	if g.gear.menu:g.gear.show_menu(false)
+	menu=true
+	for item in exit_panel:item.visible=true
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
+func resume():
+	menu=false
+	for item in exit_panel:item.visible=false
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+
+func living():
+	var ids=[]
+	for id in units:
+		if units[id].body.hp>0:ids.append(id)
+	return ids
+
+func cycle(offset):
+	var ids=living()
+	if ids.is_empty():
+		fly=true
+		return
+	fly=false
+	follow=ids[posmod(ids.find(follow)+offset,ids.size())] if follow in ids else ids[0]
+
+func input(e,code):
+	if menu:
+		if code==KEY_ESCAPE and e.pressed:resume()
+		return
+	if not watching and g.gear.handle(e,code):return
+	if code==KEY_ESCAPE and e.pressed:
+		blur()
+		return
+	if code in [KEY_F7,KEY_F8] and e.pressed:
+		if code==KEY_F7:g.radio.toggle()
+		else:g.radio.skip()
+		return
+	if e is InputEventMouseMotion and (not watching or fly):
+		var delta=e.screen_relative*deg_to_rad(g.rate(g.opt("Game"),g.sens))/lerpf(1.,g.magnification(),g.ads)
+		g.cam.rotation.y=wrapf(g.cam.rotation.y-delta.x,-PI,PI)
+		g.cam.rotation.x=clampf(g.cam.rotation.x+delta.y*(1 if g.opt("Invert Y") else -1),-1.4,1.4)
+	if not code:return
+	if watching:
+		keys[code]=e.pressed
+		if e.pressed:
+			if code==KEY_V:fly=not fly
+			if code in [KEY_Q,KEY_E]:cycle(1 if code==KEY_E else -1)
+		return
+	for i in g.KEYS.size():
+		if code!=g.key(i):continue
+		g.actions[i]=e.pressed
+		if e.pressed:
+			if g.latch(i):
+				g.locked[i]=not g.held(i)
+				if i in [6,7] and g.held(i):g.locked[13-i]=false
+			if i==14 or (i==10 and g.held(14)):g.lower_scope()
+			if i==4:action("jump")
+			if i==9:action("fire")
+			if i==13:action("heal")
+		break
+
+func action(cmd,arg=0):
+	if not watching and not menu and not waiting and elapsed>=0 and ended=="":controls(cmd,arg)
+
+func controls(cmd="",arg=0):
+	var mask=0
+	if not menu and not g.gear.menu:
+		for i in g.KEYS.size():
+			if g.held(i):mask|=1<<i
+	seq+=1
+	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),g.optic(me.gun),me.gun]
+	if g.room.host:receive_input(1,p)
+	else:g.room.send(g.room.upstream,p,cmd=="")
+
+func receive_input(id,p):
+	if not units.has(id) or ended!="":return
+	if p[0]=="loaded":
+		loaded[id]=true
+		return
+	if p[0]!="control" or p.size()!=11 or waiting or elapsed<0:return
+	if not p[2] is int or not p[3] is int or p[3]<0 or p[3]>32767:return
+	if not p[4] is float or not p[5] is float or not is_finite(p[4]) or not is_finite(p[5]):return
+	if not p[6] is String or not p[7] is int or not p[8] is bool:return
+	if not p[9] is int or p[9]<0 or p[9]>=g.ZOOMS.size() or not p[10] is int:return
+	var pawn=units[id]
+	if p[2]>pawn.seq:
+		pawn.seq=p[2]
+		if p[10]==pawn.gun:pawn.scope=p[9]
+		pawn.keys=p[3]
+		pawn.yaw=wrapf(p[4],-PI,PI)
+		pawn.pitch=clampf(p[5],-1.4,1.4)
+		pawn.auto_load=p[8]
+		pawn.stale=0.
+	if p[6]!="":pawn.command(p[6],p[7])
+
+func emit_sound(id,sound,gun=0,target=0,zone=-1):
+	var p=["fx",g.room.epoch,id,sound,gun,target,zone]
+	g.room.broadcast(p)
+	receive_state(p)
+
+func receive_state(p):
+	if p[0]=="state":
+		if p[6]<=last_tick:return
+		last_tick=p[6]
+		waiting=p[2]
+		elapsed=p[3]
+		ended=p[4]
+		for row in p[5]:
+			if not row is PackedFloat32Array or row.size()!=39 or not units.has(int(row[0])):continue
+			var u=units[int(row[0])]
+			u.apply(row)
+			if not received and u==me:g.cam.rotation=me.view()
+		received=true
+		return
+	if not units.has(p[2]):return
+	var pawn=units[p[2]]
+	if p[3]!="shot":
+		g.radio.foley(g.cam if me==pawn else pawn.c.actor,p[3],.89)
+		return
+	pawn.c.actor_flash=.065
+	if me==pawn:
+		g.shoot_fx()
+		if p[5]:
+			g.radio.play("head" if p[6]==0 else "hit")
+			g.hit_mark=.14
+			g.reticle.queue_redraw()
+	else:g.radio.shot(p[4],pawn.eye())
+	if p[5]==g.room.uid:g.radio.play("hurt")
+
+func frame():
+	var state=[]
+	for u in units.values():state.append(u.snapshot())
+	host_tick+=1
+	return ["state",g.room.epoch,waiting,elapsed,ended,state,host_tick]
+
+func server(dt):
+	if ended!="":
+		delay-=dt
+		if delay<=0:g.room.finish(ended)
+		return
+	if waiting:
+		waiting_time+=dt
+		waiting=false
+		for id in units:
+			if not loaded.has(id):waiting=true
+		if waiting_time>25.:ended="Có người chưa tải xong. Thử lại."
+		if waiting:return
+	elapsed+=dt
+	if elapsed<0:return
+	for u in units.values():u.simulate(dt)
+	for u in units.values():u.pose(dt)
+	for u in units.values():u.shoot(units.values())
+	var ids=living()
+	if ids.size()<=1 or elapsed>=g.room.duration:
+		ended="Hòa • Hết giờ" if ids.size()!=1 else g.room.members[ids[0]].name+" thắng"
+		delay=4.
+		g.room.broadcast(frame())
+
+func fly_axis(positive,negative):
+	return int(keys.get(positive,false))-int(keys.get(negative,false))
+
+func spectator(dt):
+	if not watching:
+		watching=true
+		g.actions.clear()
+		g.locked.clear()
+		if g.gear.menu:g.gear.show_menu(false)
+		g.lower_scope()
+	if follow not in living() and not fly:cycle(1)
+	g.weapon.visible=false
+	g.reticle.visible=false
+	g.gear.tipline.text="Q / E   Đổi người     •     V   Chuyển góc nhìn"
+	g.gear.bar.size.x=0
+	if fly:
+		g.cam.rotation.z=0
+		g.cam.fov=g.hip_fov()
+		var dir=g.cam.basis*Vector3(fly_axis(KEY_D,KEY_A),0,fly_axis(KEY_S,KEY_W))
+		dir.y+=fly_axis(KEY_SPACE,KEY_C)
+		g.cam.position+=dir.normalized()*dt*(17. if keys.get(KEY_SHIFT,false) else 6.)
+		g.gear.title.text="QUAN SÁT    /    Bay tự do"
+		status.text="WASD   Bay     •     Space / C   Lên / xuống     •     Shift   Tăng tốc"
+	else:
+		var u=units[follow]
+		u.c.actor.visible=false
+		g.cam.position=u.eye()
+		g.cam.rotation=u.view()
+		g.cam.fov=rad_to_deg(2.*atan(tan(deg_to_rad(g.hip_fov())*.5)/g.ZOOMS[u.scope])) if u.ads else g.hip_fov()
+		g.gear.title.text="THEO DÕI    /    "+g.room.members[follow].name
+		status.text="%d HP    •    %s    •    %d viên    •    %d hạ gục"%[u.body.hp,g.GUNS[u.gun],u.clip[u.gun],u.kills]
+
+func first_person(dt):
+	g.cam.position=me.eye()
+	g.cam.rotation.z=me.view().z
+	g.base_pos=me.base
+	g.jump_y=me.jump
+	g.crouch=me.crouch
+	g.lean=me.lean
+	g.sprinting=me.fast
+	g.run_phase=me.stride
+	var gear=g.gear
+	if g.active_weapon!=me.gun:gear.equip(me.gun)
+	gear.ammo=me.clip
+	gear.loading=me.reload_time
+	gear.changing=me.swap_time
+	gear.target=me.target if me.swap_time>0 else -1
+	gear.duration=gear.CHANGE[me.target]
+	gear.refresh()
+	g.zoomed=g.held(10) and not me.busy() and not g.held(14) and not me.fast
+	if g.held(14):g.lower_scope()
+	g.pose_weapon(dt)
+	g.reticle.visible=true
+	var offset=me.c.fight.run_sway(me.stride) if me.fast else Vector2.ZERO
+	g.reticle.position=Vector2(640,360)+offset*(640./tan(deg_to_rad(g.cam.fov)*.5))
+	var b=me.body
+	var note="Đang băng bó  %.1f s"%b.heal if b.heal>0 else ("Chỉ dùng P9" if b.backup else ("Chấn thương chân" if b.limp() else ""))
+	status.text="%d HP    •    %d ống [%s]    •    %d hạ gục     %s"%[b.hp,b.meds,g.key_label(g.key(13)),me.kills,note]
+
+func tick(dt):
+	dt=minf(dt,.1)
+	next_send-=dt
+	if me and not watching and not waiting and elapsed>=0 and ended=="" and (g.room.host or next_send<=0):controls()
+	if g.room.host:
+		server(dt)
+		if not g.room.game:return
+		if next_send<=0:g.room.broadcast(frame(),true)
+	if next_send<=0:next_send=1./30.
+	g.elapsed=elapsed
+	g.clock=maxf(0.,g.room.duration-maxf(0.,elapsed))
+	g.cue.text=ended if ended!="" else ("Đang tải sân…" if waiting or not received else (str(ceili(-elapsed)) if elapsed<0 else ""))
+	if not received:return
+	for door in g.course.doors:door.position.y=smoothstep(-2.,0.,elapsed)*3.
+	for u in units.values():
+		if not g.room.host or elapsed<0:u.pose(dt)
+		u.c.actor.visible=u!=me and u.body.hp>0
+	if not me or me.body.hp<=0:spectator(dt)
+	else:first_person(dt)
+	g.hud.text="ONLINE     /     %02d s      •      %d còn sống      •      Esc   Tùy chọn"%[ceili(g.clock),living().size()]

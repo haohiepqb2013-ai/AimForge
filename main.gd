@@ -14,6 +14,10 @@ const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái"
 const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT]
 const INTERVAL=[.23,.075,.105,.35,.82]
 var radio
+var room
+func online():
+	return room!=null and room.game!=null
+
 var maps
 var custom
 var sprinting=false
@@ -21,7 +25,7 @@ var run_phase=0.
 var reticle_offset=Vector2.ZERO
 var fire_dir=Vector3.FORWARD
 func fair():
-	return mode==4 and opt("Damage")
+	return mode==4 and (online() or opt("Damage"))
 
 func enemy_tier():
 	var v=int(opt("Enemy quality"))
@@ -250,6 +254,7 @@ func _ready():
 	add_child(radio)
 	radio.setup(self)
 	maps=preload("res://map_library.gd").new(self)
+	room=preload("res://room.gd").new(self)
 	materials()
 	home()
 	if testing:
@@ -300,6 +305,7 @@ func btn(t,x,y,w,fn,active=false,h=44):
 		tip(b,"Lần lượt thử năm mức độ nhạy. Bắn nhanh và chính xác, giữ nguyên DPI giữa các lượt.")
 	return b
 func shell(page,title):
+	if page!=7 and room and room.active():room.close()
 	commit_numbers()
 	playing=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -322,7 +328,7 @@ func shell(page,title):
 		var stripe=panel(39+i*10,34-i*4,6,15+i*4,accent)
 		stripe.rotation=-0.28
 	label("AIM FORGE",84,21,24)
-	var selected=4 if page in [1,5] else (0 if page==6 else page)
+	var selected=4 if page in [1,5] else (0 if page in [6,7] else page)
 	for i in 3:
 		var x=387+i*161
 		var id=[0,2,4][i]
@@ -332,9 +338,9 @@ func shell(page,title):
 			n.add_theme_color_override("font_color",accent)
 			panel(x+24,73,102,3,accent)
 		tip(n,["Chọn khu tập, bối cảnh và bài tập.","Xem kết quả các lượt gần nhất và xuất tệp CSV.","Chỉnh độ nhạy, phím, hình ảnh và vũ khí."][i])
-	label("V0.10   /   PREVIEW",976,28,14,DIM)
+	label("V0.11   /   PREVIEW",976,28,14,DIM)
 	tip(btn("Thoát",1139,18,104,get_tree().quit,false,40),"Đóng AIM FORGE. Các cài đặt đã được lưu tự động.")
-	if page not in [0,5,6]:
+	if page not in [0,5,6,7]:
 		panel(0,77,218,643,Color("101923"))
 		label("AIM   /   FORGE",26,115,15,accent)
 		label("Thống kê" if page==2 else "Chuột",26,158,24)
@@ -362,6 +368,7 @@ func choose(k,v):
 	put(k,v)
 	home()
 func free_zone():
+	if online():return true
 	return (opt("Zone")==1 or (mode==4 and maps and maps.current!=null)) and mode!=3
 func home():
 	shell(0,"")
@@ -436,6 +443,7 @@ func home():
 		label(("Bot %d ms   •   100 HP   •   3 ống hồi"%opt("Bot ms")) if opt("Damage") else "Bot %d ms   •   Bạn miễn sát thương"%opt("Bot ms"),910,402,15,accent)
 	tip(btn("BẮT ĐẦU     →",907,432,307,start.bind(mode),true,60),tips[steps.find(mode)])
 	label("BỐI CẢNH",44,551,14,DIM)
+	tip(btn("Chơi Online   /   Phòng",762,539,228,room.open,true,38),"Đấu tự do với bạn bè qua LAN hoặc mạng ảo. Tối đa 5 người chơi và 5 khán giả.")
 	tip(btn("Tạo & quản lý map    ↗",1005,539,228,maps.open,custom!=null,38),"Tạo, nhập, lưu và chọn bản đồ JSON cho Duel 360°.")
 	for i in 5:
 		var x=44+i*240
@@ -566,7 +574,7 @@ func settings():
 		return
 	var groups=[
 		{"Game":GAMES,"Sensitivity":[0 if opt("Game")==4 else 0.001,200 if opt("Game")==4 else 100,0.001],"DPI":[100,32000,50],"Custom yaw":[0.0001,1,0.0001],"Invert Y":[]},
-		{"Seconds":[10,300,5],"Speed":[0.3,3,0.1],"Size":[0.5,2,0.1],"Bot ms":[100,2000,10],"Target":["Bia cầu","Robot","Lính"],"Head only":[],"Adaptive":[],"WASD":[],"Bot level":["Dễ","Cân bằng","Khó","Ác mộng"],"Damage":[]},
+		{"Seconds":[10,300,5],"Speed":[0.3,3,0.1],"Size":[0.5,2,0.1],"Bot ms":[100,2000,10],"Target":["Bia cầu","Robot","Lính"],"Head only":[],"Adaptive":[],"WASD":[]},
 		{"Color":["Mint","Violet","Crimson","Sky","Lime","Amber"],"FOV":[60,130,1],"Crosshair":[2,25,1],"FPS":[0,1000,10],"Fullscreen":[],"Quality":["Tốc độ","Cân bằng","Đẹp","Ultra  •  Chân thực"],"Atmosphere":[],"Enemy quality":["Thấp","Vừa   •   Sentinel","Cao","Ultra","Theo môi trường"]},
 		{},
 		{"Weapon":GUNS,"Scope":LENSES,"Gun":[],"Recoil":[],"Volume":[0,1,0.05],"Motion":[],"Flash":[],"Auto reload":[],"Laser scope":LENSES},{},
@@ -581,6 +589,7 @@ func settings():
 		tip(btn("So sánh giữa các game",683,398,515,conversion_menu,false,64),"Đổi độ nhạy giữa các game khi cùng DPI và quãng xoay 360°.")
 		label("Minecraft Java   /   0–200%" if opt("Game")==4 else "Quy đổi theo góc xoay ngang, không dùng ADS.",685,497,16,DIM)
 	if active_tab==1:
+		label("Độ khó AI và nhận sát thương nằm trong mục Duel.",84,554,16,DIM)
 		label("Bot ms",334,623,16,DIM)
 		for mi in 4:
 			var ms=[200,350,500,600][mi]
@@ -1013,7 +1022,7 @@ func make_actor():
 	return [model,joints]
 
 func build():
-	custom=maps.current if mode==4 else null
+	custom=room.layout if online() else (maps.current if mode==4 else null)
 	cam.far=4000.
 	var keyset=[int(opt("Scene")),int(opt("Quality")),int(opt("Color")),opt("Gun")]
 	if mode==3 and prepared_lab==keyset and is_instance_valid(bot) and bot.is_inside_tree():
@@ -1033,7 +1042,7 @@ func build():
 	wipe(weapon)
 	arena.visible=true
 	setup_view()
-	current_map=custom.theme if custom else int(opt("Scene"))
+	current_map=custom.theme if custom else (room.scene if online() else int(opt("Scene")))
 	var sky=Sky.new()
 	var top=Color(SKY_TOP[current_map])
 	var edge=Color(HORIZON[current_map])
@@ -1193,7 +1202,7 @@ func start(m):
 	panel(320,16,640,48,Color(0.03,0.06,0.1,0.88)).z_index=2
 	hud=label("",342,26,19)
 	cue=label("",568,226,30)
-	if m==4:
+	if m==4 and not online():
 		panel(19,78,504,44,Color(0.025,0.05,0.09,0.89)).z_index=2
 		info=label("Duel   •   Bot %d ms"%opt("Bot ms"),31,88,17)
 		timer_strip=panel(19,121,0,3,Color("ffab66"))
@@ -1206,7 +1215,7 @@ func start(m):
 	gear.hud()
 	if m==3:lab.hud()
 	else:radio.fixture()
-	if combat():course.fight.hud()
+	if combat() and not online():course.fight.hud()
 	bearing=label("",487,92,22,INK)
 	reticle=Control.new()
 	reticle.z_index=-1
@@ -1214,7 +1223,7 @@ func start(m):
 	hud.z_index=3
 	cue.z_index=3
 	bearing.z_index=3
-	if mode==4:
+	if mode==4 and not online():
 		info.z_index=3
 	if m in [1,3]:
 		cue.position=Vector2(440,189)
@@ -1224,6 +1233,9 @@ func start(m):
 		cue.add_theme_color_override("font_outline_color",BG)
 	reticle.position=Vector2(640,360)
 	reticle.draw.connect(draw_cross)
+	if online():
+		room.game.mount()
+		return
 	spawn()
 	previous_bot=bot.position
 	pose_bot(0.0)
@@ -1517,6 +1529,9 @@ func _input(e):
 			else:
 				assign(code)
 		return
+	if online():
+		room.game.input(e,code)
+		return
 	if not playing:
 		return
 	if e is InputEventKey and e.pressed and code in [KEY_F7,KEY_F8]:
@@ -1561,11 +1576,20 @@ func magnification():
 	return ZOOMS[last_scope]
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not testing:
+		if online():
+			room.game.blur()
+			return
 		if mode==3:lab.pause()
 		else:home()
 func accuracy():
 	return 100.0*tracked/max(0.001,elapsed) if mode==1 else 100.0*hits/max(1,shots)
+func _exit_tree():
+	if room:room.close()
+
 func _process(dt):
+	if room and room.active():
+		room.tick(dt)
+		return
 	if not playing:
 		return
 	var prefix=MODES[mode]
@@ -1962,6 +1986,7 @@ func smoke():
 	verify_movement()
 	verify_preview()
 	verify_ten()
+	verify_room_menu()
 	home()
 	print("AIMFORGE_TEST_OK")
 	get_tree().quit()
@@ -2471,3 +2496,19 @@ func verify_ten():
 	start(1)
 	assert(custom==null)
 	print("TEN_ADS_MOVEMENT_MAP_IO_ROLES_OK")
+
+func verify_room_menu():
+	put("Bot level",3)
+	for id in [1,6]:
+		tab(id)
+		var count=0
+		for item in ui.get_children():
+			if item is Label and item.text=="AI đối thủ":count+=1
+		assert(count==int(id==6))
+		if id==1:restore_tab({"Seconds":[],"Speed":[],"Size":[],"Bot ms":[],"Target":[],"Head only":[],"Adaptive":[],"WASD":[]})
+	assert(opt("Bot level")==3)
+	start(4)
+	assert(course.skill==3)
+	room.open()
+	assert(not room.active())
+	print("ROOM_SETTINGS_011_OK")

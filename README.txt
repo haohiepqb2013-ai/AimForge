@@ -1,16 +1,53 @@
-AIM FORGE 0.10   •   Windows x64   •   Godot 4.8   •   Chơi ngoại tuyến
+AIM FORGE 0.11   •   Windows x64   •   Godot 4.8   •   Ngoại tuyến + Phòng Online
 
 CÁCH CÀI
 Chọn một gói duy nhất. Thoát game trước khi giải nén.
-• Đang dùng 0.9 — Giải nén AimForge-0.10-Patch.zip ngay cạnh AimForge.exe.
-  Gộp thư mục art, thêm examples và chép đè tệp trùng tên. Giữ nguyên engine, sound và profile.cfg.
-  Kiểm tra tactics.gd, map_data.gd và map_library.gd nằm cạnh main.gd.
-• Cài mới — Giải nén toàn bộ AimForge-0.10-Win64.zip vào thư mục có quyền ghi.
+• Đang dùng 0.10 — Giải nén AimForge-0.11-Patch.zip ngay cạnh AimForge.exe.
+  Chép đè các tệp trùng tên. Giữ nguyên engine, sound và profile.cfg.
+  Kiểm tra room.gd, net_match.gd và net_pawn.gd nằm cạnh main.gd.
+• Cài mới — Giải nén toàn bộ AimForge-0.11-Win64.zip vào thư mục có quyền ghi.
   Mở AimForge.exe. Muốn chuyển hồ sơ cũ, đóng cả hai bản, chép profile.cfg sang thư mục mới.
-Bản đúng hiện V0.10 ở đầu màn Chơi. Không chạy trực tiếp trong trình xem ZIP.
+Bản đúng hiện V0.11 ở đầu màn Chơi. Không chạy trực tiếp trong trình xem ZIP.
 Khi chia sẻ, gửi gói Win64 gốc để tránh kèm hồ sơ cá nhân. Người nhận không cần cài Godot hay Blender.
 
-MỚI TRONG 0.10
+PHÒNG ONLINE   /   2–5 NGƯỜI CHƠI + TỐI ĐA 5 KHÁN GIẢ
+1. Cả nhóm dùng bản 0.11 và cùng mạng LAN hoặc cùng một mạng ảo như Radmin VPN hay ZeroTier.
+   Nếu dùng map riêng, chủ phòng vào Chơi → Tạo & quản lý map, nhập JSON, kiểm tra và lưu trước.
+   Đặt số giây mỗi trận tại Cài đặt → Bài tập trước khi tạo phòng.
+2. Chủ phòng vào Chơi → Chơi Online / Phòng. Điền tên, ID, mật khẩu tùy chọn và cổng UDP
+   (mặc định 27711). Chọn có cho khán giả vào hay không, rồi bấm Tạo phòng.
+3. Gửi riêng cho bạn bè IPv4 của máy chủ trên mạng chung, cổng, ID và mật khẩu. Nếu sảnh hiện
+   nhiều IP, chọn IP của LAN hoặc mạng ảo mà cả nhóm đang dùng. 127.0.0.1 chỉ dành cho cùng máy.
+4. Bạn bè vào cùng mục, nhập tên riêng, ID, mật khẩu, cổng và IPv4 của chủ phòng. Muốn xem thì
+   tích vai trò khán giả. Bấm Vào phòng. Mỗi người chơi ngoài chủ phòng bấm Sẵn sàng.
+5. Chủ phòng chọn trong 5 sân, mẫu JSON Cảng Lam hoặc map đã lưu. Đổi map cần sẵn sàng lại.
+   Khi có ít nhất 2 người chơi, tất cả đã sẵn sàng, chủ phòng bấm Bắt đầu. Khán giả không cần
+   sẵn sàng và có thể vào giữa trận. Máy khách tự nhận và kiểm tra JSON, chỉ dùng tạm cho phòng.
+
+LUẬT VÀ QUAN SÁT
+• Đấu tự do, tối đa 5 người tính cả chủ phòng. Tất cả bắt đầu với ARC, 100 HP, 3 ống hồi.
+  Người cuối cùng còn sống thắng. Hết giờ mà còn nhiều người thì hòa. Sau 4 giây trở lại sảnh.
+  Online luôn bật sát thương. R nạp, H băng bó theo phím mặc định. Đợi nạp xong để đổi súng.
+• Người bị hạ tự chuyển sang xem đến hết trận. Q / E lần lượt theo dõi người sống trước / sau
+  từ vị trí mắt. V chuyển giữa theo dõi và bay tự do xuyên vật cản. Khi bay, dùng chuột xoay,
+  WASD di chuyển, Space lên, C xuống, giữ Shift tăng tốc. Khán giả không thể gây sát thương.
+• Esc mở menu tiếp tục hoặc rời trận. Thời gian vẫn chạy. Chủ phòng thoát sẽ đóng phòng.
+  Ở sảnh, chuyển sang trang khác sẽ ngắt kết nối. Người chơi mới cần chờ trận kế tiếp.
+• AI đối thủ chỉ có ở Cài đặt → Duel. Bot ms tại Bài tập vẫn chỉnh riêng thời gian phản ứng.
+
+KẾT NỐI VÀ GIỚI HẠN
+• Kết nối trực tiếp tới IPv4 của chủ phòng qua UDP. ID không tự tìm IP. Nếu không vào được,
+  kiểm tra phiên bản, IP, cổng và quyền UDP đến của Godot trên mạng riêng ở máy chủ.
+  Không cần mở cổng router khi các máy đã liên lạc trực tiếp được qua LAN hoặc VPN.
+• Dành cho nhóm bạn tin cậy. Mật khẩu không được lưu vào hồ sơ. Lưu lượng trận đấu không mã hóa.
+  Chưa có máy chủ trung gian, chuyển chủ, kết nối lại giữ mạng sống, chia đội hay bù trễ.
+  Ping cao có thể khiến bước đi và kết quả bắn hiển thị chậm. Chế độ tập cũ vẫn chơi ngoại tuyến.
+
+TỆP CẬP NHẬT
+main.gd, duel.gd, gear.gd, combat.gd, room.gd, net_match.gd, net_pawn.gd, online_test.gd,
+HANDOFF.md và README.txt. Xem HANDOFF.md để kiểm tra từng phần.
+
+HƯỚNG DẪN NGOẠI TUYẾN TỪ 0.10
 • Cài đặt → Hiển thị → Đồ họa kẻ địch. Thấp dùng mẫu cũ. Vừa dùng Sentinel gọn nhẹ.
   Cao thêm vật liệu cho Sentinel. Ultra dùng giáp chi tiết. Theo môi trường tự khớp mức đồ họa chung.
 • Trong Duel bật Nhận sát thương, giữ Shift sẽ thoát ngắm ngay. Thả Shift để ngắm lại.
@@ -20,7 +57,7 @@ MỚI TRONG 0.10
   Chiến thuật 1v1 và chia cánh khi nhiều bot vẫn hoạt động khi tắt nhận sát thương.
 • Chơi → Tạo & quản lý map. Dùng Mẫu mới, Nhập JSON hoặc dán trực tiếp. Kiểm tra rồi Chọn cho Duel.
   Lưu bản mới tạo một bản riêng. Gỡ khỏi danh sách giữ nguyên tệp. Xuất JSON để gửi cho bạn bè.
-  Map tùy chỉnh dành cho Duel 360°. Bấm một bối cảnh có sẵn để trở về map gốc.
+  Ngoại tuyến, map tùy chỉnh dành cho Duel 360°. Bấm một bối cảnh có sẵn để trở về map gốc.
   Xem MAP_PROMPT.md và examples/harbor.json. Sao lưu cả profile.cfg, maps và music khi chuyển máy.
 
 DUEL
@@ -40,7 +77,7 @@ CÁC BÀI TẬP
 • Trong Duel, tay chân chuyển động theo bước chạy, quán tính và mức thương tật.
 
 DUEL VÀ MÁU
-• Cài đặt → Bài tập → Duel • Người chơi nhận sát thương. Mặc định bật, cũng đổi được trên màn Chơi.
+• Cài đặt → Duel → Người chơi nhận sát thương. Mặc định bật, cũng đổi được trên màn Chơi.
   Tắt để tập miễn sát thương, bot vẫn có máu và hồi phục. Phát trúng của bot sẽ báo Bạn quá chậm.
 • Hai bên bắt đầu với 100 HP, 3 ống. Đi 2,75 m/s hoặc chạy tối đa 5,6 m/s.
   Súng cùng loại dùng chung thông số băng, tốc độ bắn và thời gian nạp. Mỗi bot chọn súng độc lập.
@@ -118,14 +155,14 @@ Quy đổi cm/360° tại cùng DPI áp dụng cho thao tác xoay ngang khi chư
 Chơi → Duel. Chọn Trường bắn để giữ vạch chắn hoặc Đấu súng 360° để di chuyển khắp sân.
 Mỗi sân Duel có sẵn có 20 chỗ nấp và 5 cửa mỗi đầu. Bot chọn đường theo A*, ghi nhớ vị trí cuối cùng đã thấy,
 nghiêng trái hoặc phải, chờ ở góc và thay đổi cự ly. AI theo luật chạy ngay trên máy, không cần dịch vụ mạng.
-Cài đặt → Bài tập → AI đối thủ thay đổi độ lệch và nhịp cập nhật điểm ngắm. Dễ, Cân bằng, Khó hoặc Ác mộng.
+Cài đặt → Duel → AI đối thủ thay đổi độ lệch và nhịp cập nhật điểm ngắm. Dễ, Cân bằng, Khó hoặc Ác mộng.
 Bot ms từ 100 đến 2000 quyết định thời gian phản ứng sau khi bot kê súng và có đường ngắm.
 Bạn có thể đổi hướng để tránh đạn hoặc nấp kín để ngắt ngắm. Bot vẫn quan sát khi bạn quay lưng.
 Mỗi phát được kiểm tra theo đường đạn và vật chắn. Thời gian Bot ms tính tới phát đầu của loạt bắn.
 Thời gian phản xạ tính từ khi nhìn thấy mục tiêu đến phát trúng. Trượt vẫn tính vào số phát để đo độ chính xác.
 Lịch sử cũ giữ nguyên. Xuất CSV để xem bot_shots, late (số phát bot bắn trúng), reaction_samples, best_lock_seconds,
 horizontal_fov, game, dpi, bot_ms và reaction_rule. Các lượt Duel cũ mang nhãn legacy hoặc hit_only.
-Phiên 0.10 dùng health hoặc invulnerable. Có thêm player_rounds, bot_rounds, dealt và received.
+Phiên Duel ngoại tuyến từ 0.10 dùng health hoặc invulnerable. Có thêm player_rounds, bot_rounds, dealt và received.
 
 LASER VÀ VŨ KHÍ
 Tracking tự trang bị laser. Giữ nút bắn và bám đầu bot hoặc bia cầu. Tia xanh và LOCK báo bám đúng.

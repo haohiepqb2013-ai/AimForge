@@ -179,6 +179,9 @@ func show_menu(open):
 			items[j].modulate=g.accent if j==g.active_weapon else Color.WHITE
 func choose(id):
 	if menu:show_menu(false)
+	if g.online():
+		g.room.game.action("gun",id)
+		return
 	if g.combat() and g.course.fight.player.backup:
 		g.course.fight.say("Chỉ dùng P9 đến khi băng bó")
 		return
@@ -193,6 +196,9 @@ func choose(id):
 	swapped=false
 	target=id
 func reload_mag():
+	if g.online():
+		g.room.game.action("reload")
+		return
 	if not enabled() or g.unavailable() or busy() or ammo[g.active_weapon]>=CAP[g.active_weapon] or g.elapsed<0:return
 	loading=SECS[g.active_weapon]
 	g.radio.foley(g.cam,"out",.91)

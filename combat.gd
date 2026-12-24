@@ -103,6 +103,7 @@ var notify_time=0.
 var controller
 var primary=-1
 var active_id=-1
+var active_scope=-1
 var gun_holder
 var player_kit
 var bot_kit
@@ -138,9 +139,11 @@ func med_kit(parent):
 		g.mesh(kit,Vector3(0,row[0],0),Vector3(row[2],row[1],row[2]),Color(row[3]))
 	kit.visible=false
 	return kit
-func mirror_weapon(c):
+func mirror_weapon(c,scope=-1):
 	var requested=0 if enemy.backup else primary
-	if active_id==requested:return
+	if scope<0:scope=g.optic(requested)
+	if active_id==requested and active_scope==scope:return
+	active_scope=scope
 	active_id=requested
 	bot_reload=0.
 	burst_count=0
@@ -154,7 +157,7 @@ func mirror_weapon(c):
 	var prefix="u" if g.enemy_tier()==3 else ""
 	for part in ["body","cycle","mag"]:
 		g.art(gun_holder,prefix+part+str(active_id))
-	g.art(gun_holder,"lens"+str(g.optic(active_id)))
+	g.art(gun_holder,"lens"+str(active_scope))
 	c.muzzle.position.z=g.MUZZLES[active_id]*.9+.04
 	c.aim_dot.position.z=.12
 func reset_player():
