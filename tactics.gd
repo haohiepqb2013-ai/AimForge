@@ -1,7 +1,7 @@
 extends RefCounted
 # The director receives IDs, not opponent transforms. A future roster can supply
 # human IDs here. Only a unit's own sight/hearing updates its local contact.
-const RADIUS={"sprint":22.,"step":6.,"shot":52.,"out":12.,"seat":10.,"rack":13.}
+const RADIUS={"sprint":32.,"step":3.,"sneak":.85,"land":19.,"skid":22.,"swing":6.,"slash":9.,"shot":52.,"out":12.,"seat":10.,"rack":13.}
 var opponents=[0]
 var orders={}
 var roster=[]
@@ -37,25 +37,30 @@ func cost(c,point):
 
 func hear(c,kind,source):
 	if c.phase==c.Phase.DOWN or not RADIUS.has(kind):return false
-	var range_m=RADIUS[kind]
+	var range_m=audible(c.g,kind,source)
 	if c.actor.position.distance_to(source)>range_m:return false
 	if c.blocked(c.actor.position,source):range_m*=.55
 	var distance=c.actor.position.distance_to(source)
 	if distance>range_m:return false
+	if not c.field.hear(kind,distance):return true
 	if not c.can_see():
 		# Do not advance the sight timer or acquire a shot from a noise.
 		var radius=.85+distance*.075
 		var approx=c.pos2(source)+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(.55*radius,radius)
+		c.field.sound(c,kind,approx)
 		c.known=c.eye(approx)
 		c.memory=3.2 if kind=="shot" else 2.1
 		c.tracking=false
 		c.search_age=0.
 		c.aim_set=false
 		c.locked_at=-1
-		if c.phase==c.Phase.HIDE:c.limit=minf(c.limit,c.age+.18)
-		if c.phase in [c.Phase.CLOSE,c.Phase.STRAFE] and not c.fight.recovering and c.repath<=0.:
-			c.close_in()
 	return true
+
+static func audible(game,kind,source):
+	var radius=RADIUS.get(kind,16.)
+	if kind in ["step","sneak","sprint"] and preload("res://stealth.gd").ground(game,source)=="grass":
+		radius*=.72
+	return radius
 
 func patrol(c):
 	var points=[]

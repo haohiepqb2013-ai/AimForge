@@ -114,6 +114,10 @@ func commit():
 func play():
 	var data=check()
 	if not data:return
+	if data.opposing_gates().is_empty():
+		report="Duel cần cửa ở biên đối diện, cách 6–12 m trở lên theo hướng nhìn. Kiểm tra player và gates."
+		update_report(false)
+		return
 	var key=entries[row].file if row>=0 and edit.text==read_entry(row) else ""
 	if key=="":
 		if not save_copy(edit.text):

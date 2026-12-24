@@ -12,6 +12,9 @@ var lean=Vector2.ZERO
 var crouch=0.
 var jump=0.
 var vy=0.
+var travel=preload("res://stealth.gd").new()
+var velocity=Vector3.ZERO
+var quick=false
 var fast=false
 var ads=false
 var gun=2
@@ -52,7 +55,7 @@ func eye():
 	return c.slide(base,base+shift,.20)
 
 func view():
-	return Vector3(pitch,yaw,-lean.x*.19)
+	return Vector3(pitch,yaw,-lean.x*.19-.12*travel.remaining/travel.SLIDE-.16*body.fold())
 
 func busy():
 	return body.busy() or swap_time>0. or reload_time>0.
@@ -63,7 +66,18 @@ func down(i):
 func command(cmd,arg):
 	if body.hp<=0:return
 	if cmd=="fire":trigger=true
-	if cmd=="jump" and jump<=0 and not body.busy() and not body.limp():vy=5.6
+	if cmd=="jump" and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
+		travel.quiet_jump=down(5)
+		vy=5.6
+	if cmd in ["knife","quick"] and not body.busy() and c.blade.time<=0:
+		if cmd=="quick" and cooldown>0:return
+		reload_time=0.
+		swap_time=0.
+		if cmd=="knife":c.blade.drawn=not c.blade.drawn
+		else:quick=true
+		return
+	if cmd=="gun" and arg>=0 and arg<5:c.blade.drawn=false
+	if c.blade.active() and cmd=="reload":return
 	if busy():return
 	if cmd=="heal" and body.can_heal():
 		body.heal=c.fight.DRESS
@@ -78,9 +92,11 @@ func command(cmd,arg):
 
 func simulate(dt):
 	if body.hp<=0:return
+	c.blade.step(dt)
 	stale+=dt
 	if stale>.38:keys=0
 	if body.drop>0:
+		c.blade.drawn=false
 		reload_time=0.
 		swap_time=0.
 		if body.saved<0:body.saved=gun
@@ -106,30 +122,46 @@ func simulate(dt):
 	var tilt=axes if down(8) else Vector2(int(down(7))-int(down(6)),0)
 	if down(8):axes=Vector2.ZERO
 	lean=lean.move_toward(tilt,dt*6.)
-	crouch=move_toward(crouch,.62 if down(5) else 0.,dt*4.)
+	if travel.step(dt,down(5),velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
+		g.room.game.emit_sound(id,"skid")
+	var sliding=travel.remaining>0
+	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if down(5) else 0.)),dt*7.)
+	var airborne=jump>0 or vy>0
 	vy-=19.*dt
 	jump=maxf(0.,jump+vy*dt)
-	if jump==0:vy=0.
-	fast=down(14) and axes!=Vector2.ZERO and not down(5) and not body.busy()
-	ads=down(10) and not down(14) and not busy()
-	var speed=c.fight.walk_speed(body,fast)*(.57 if down(5) else 1.)
+	if jump==0:
+		if airborne and travel.landed(down(5)):g.room.game.emit_sound(id,"land")
+		vy=0.
+	fast=not sliding and down(14) and axes!=Vector2.ZERO and not down(5) and not body.busy()
+	ads=not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
+	var speed=c.fight.walk_speed(body,fast)*(.5 if down(5) else 1.)
 	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
+	if sliding:goal=base+travel.velocity()*dt
 	var bounds=g.custom.bounds.grow(-.46) if g.custom else Rect2(-19.4,-36.4,38.8,42.1)
 	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
 	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
 	var before=base
 	base=c.slide(base,goal,.40)
+	velocity=(base-before)/maxf(.0001,dt)
 	stride=fmod(stride+before.distance_to(base)*2.48,TAU)
 
 func shoot(others):
-	var request=trigger or (down(9) and gun in [1,2])
+	var melee=quick or c.blade.drawn
+	var request=quick or trigger or (not melee and down(9) and gun in [1,2])
 	trigger=false
-	if not request or busy() or cooldown>0 or clip[gun]<=0:return
-	clip[gun]-=1
-	cooldown=g.INTERVAL[gun]
+	quick=false
+	if not request or busy() or cooldown>0:return
+	if melee:
+		c.blade.attack()
+		cooldown=.63
+		g.room.game.emit_sound(id,"swing")
+	else:
+		if clip[gun]<=0:return
+		clip[gun]-=1
+		cooldown=g.INTERVAL[gun]
 	var o=eye()
 	var angles=view()
-	if fast:
+	if fast and not melee:
 		var err=c.fight.run_error(stride)
 		angles+=Vector3(-err.y,-err.x,0)
 	var dir=-Basis.from_euler(angles).z
@@ -144,9 +176,12 @@ func shoot(others):
 			victim=unit
 			zone=hit[0]
 	if victim:
-		victim.body.hurt(zone,gun)
+		if melee and best>c.blade.REACH:return
+		var back=dir.dot(victim.c.actor.global_basis.z)>.45
+		victim.body.hurt(zone,gun,c.blade.power(zone,best,back) if melee else 0)
+		if melee:g.room.game.emit_sound(victim.id,"slash")
 		if victim.body.hp==0:kills+=1
-	g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
+	if not melee:g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
 
 func pose(dt):
 	if body.hp<=0:
@@ -158,11 +193,11 @@ func pose(dt):
 	if motion.length()>.00001:
 		c.last_step=Vector2(motion.x,motion.z).normalized()
 		c.gait+=motion.length()*4.3
-		if jump<.02 and id!=g.room.uid:
+		if jump<=0 and travel.remaining<=0 and id!=g.room.uid:
 			steps+=motion.length()
 			if steps>=(1.27 if fast else .92):
 				steps=0.
-				g.radio.foley(c.actor,"sprint" if fast else "step",.72 if fast else (.5 if crouch<.3 else .24))
+				g.radio.foley(c.actor,"sprint" if fast else ("sneak" if crouch>.25 else "step"),1.)
 	c.moving_weight=move_toward(c.moving_weight,minf(1.,motion.length()/maxf(.0001,dt)*.32),dt*9.)
 	c.fight.primary=gun
 	c.fight.mirror_weapon(c,scope)
@@ -170,7 +205,7 @@ func pose(dt):
 	c.actor_flash=maxf(0.,c.actor_flash-dt)
 	c.muzzle.visible=c.actor_flash>.024 and g.opt("Flash")
 	c.actor.position=eye()
-	c.actor.rotation=Vector3(0,yaw+PI,lean.x*.24)
+	c.actor.rotation=Vector3(.38*body.fold(),yaw+PI,-view().z)
 	c.sprinting=fast
 	c.stride_phase=stride
 	c.crouched=crouch/.62
@@ -182,10 +217,10 @@ func pose(dt):
 # Snapshot layout is versioned with the room. No client sends these to the host.
 func snapshot():
 	# Keep a full five-player frame below 1200 bytes, including all five magazines.
-	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3
+	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3 | int(c.blade.drawn)<<4
 	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
-		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip)
+		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time])
 
 func apply(s):
 	dest=Vector3(s[1],s[2],s[3])
@@ -204,6 +239,10 @@ func apply(s):
 	body.backup=bool(flags&4)
 	body.left=body.backup
 	body.brace=bool(flags&8)
+	c.blade.drawn=bool(flags&16)
+	body.buckle=s[39]
+	travel.remaining=s[40]
+	c.blade.time=s[41]
 	stride=s[11]
 	gun=int(s[12])
 	scope=int(s[13])

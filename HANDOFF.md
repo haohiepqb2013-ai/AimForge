@@ -1,3 +1,131 @@
+# AimForge · Sửa Duel 360° sau AI 5 cấp · 24/12/2026
+
+Nhánh `aimforge-duel-spawn-awareness` nối tiếp `aimforge-ai-five-levels` tại `b7342ca`. Patch này dành cho bản đã cài AI 5 cấp. Thoát game, giải nén đè vào thư mục có AimForge.exe. Không đổi phím, hồ sơ hay giao thức Online.
+
+## Cửa vào và hồi sinh
+
+- `duel.gd` → `enter()` bỏ đổi cụm theo wave và slot. `squad.gd` → `_init()`, `gate()` chỉ chọn trong cụm đối diện, loại cửa đã có chủ và tránh lặp cửa nếu còn lựa chọn. Sân mặc định giữ điểm đứng của người chơi ở Z=2 nhìn về −Z. Bot chỉ mở cửa ở Z=−38, kể cả khi tăng quân. Bot có thể đi vòng sau khi vào sân.
+- `map_data.gd` → `opposing_gates()` dùng spawn và yaw ban đầu. Chọn một biên hướng vào nửa sân của người chơi, ưu tiên hướng đối diện nhất (tích vô hướng ≥ 0,7 với hướng nhìn ra biên). Điểm vào sâu 1,5 m phải ở trước người chơi ít nhất 30% chiều sâu sân, ngưỡng kẹp trong 6–12 m. Không theo dõi camera hiện tại để đổi cửa.
+- `main.gd` → `start()`, `map_library.gd` → `play()` báo lỗi trước khi mở Duel nếu không có cửa hợp lệ. Số bot tối đa bằng số cửa dùng được, không quá 5. `examples/harbor.json` và `MAP_PROMPT.md` dời hai cửa bên sang cuối sân. Bản Cảng Lam lưu riêng trước đây còn 3 cửa hợp lệ. Chọn mẫu mới để chơi 5 bot.
+
+## Ngã khi trượt
+
+- `combat.gd` → `strike()` đưa bot hết máu vào DOWN và gọi ngay `duel.gd` → `begin_fall()`. Hủy quán tính, trượt, nhảy, né, tư thế thấp và đường đi. Ẩn vũ khí, lưu tư thế đầu, không áp dụng cho bot thắng khi người chơi chết.
+- `animate()` tách nhánh `pose_fall()` khỏi tư thế sống. `footwork()` giữ mắt cá trên sàn. `mesh_bottom()` tính đáy hộp bao thế giới của từng mesh đang hiện, chỉnh gốc để đáy cách Y=0 khoảng 4 mm và cố định sau 0,42 s. Rig dùng hitbox toán học, không có rigid body tự rơi. `combat.gd` → `ray()` đã bỏ qua DOWN. `enter()` hiện lại súng khi hồi sinh.
+
+## Quan sát và sinh tồn
+
+- `duel.gd` → `animate()`, `take_cover()` và `fieldcraft.gd` → `look()`, `resume()` xoay hướng nhìn thật khi dừng nghe hoặc giữ góc. Lv 3–5 kiểm tra mép ló, góc gần rồi hướng xa trong HIDE trước SWING. `observe()` kiểm tra lại tầm nhìn ở nhịp kế tiếp. `tactics.gd` → `hear()` vẫn dùng bán kính, vật liệu, giảm âm qua tường và ưu tiên tín hiệu. `sound()` chỉ nhận điểm ước lượng.
+- `duel.gd` → `trigger()`, `impact()` lấy điểm dừng cả khi tắt tia lửa. `squad.gd` → `trigger()`, `check_pass()` kiểm tra đạn sượt trong 1,1 m hoặc va chạm bề mặt trong 1,4 m, giới hạn bởi vật chắn và mục tiêu đầu tiên. Chỉ truyền hướng cục bộ. Không cấp tọa độ người bắn hay quyền bắn xuyên tường.
+- `combat.gd` → `strike()`, `retreat()` và `fieldcraft.gd` → `threat()`, `handle()`, `escape()` cho Lv 3–5 đổi đường ở nhịp kế tiếp nếu chưa thấy địch. Ưu tiên chỗ che gần, né ngang nếu thiếu chỗ nấp. Trượt khi đủ đà cùng hướng, nhảy ngồi nếu có thể, tôn trọng thương tật và hồi chiêu. Trong lúc rút bot quét quanh hướng nguy hiểm.
+- `fieldcraft.gd` → `seen()`, `sound()`, `predicted()` dùng các lần nhìn liên tiếp hoặc hai tiếng bước gần nhau. `duel.gd` → `flank()`, `approach()`, `close_in()` dùng dự đoán tối đa 2,7 m khi còn trí nhớ và đường dự đoán thông. Giữ phân cánh và phạt trùng chỗ của squad. Không ghi dự đoán vào known, không chia sẻ tọa độ. `can_see()` và `clear_fire()` vẫn kiểm tra hướng nhìn và blocked().
+
+## Kiểm tra nhanh
+
+1. Chọn Duel 360°, 5 bot, hạ nhiều đợt rồi thử Cảng Lam. Cửa sau lưng luôn đóng. Thử JSON chỉ có cửa sau để xem thông báo.
+2. Bật Lv 3–5, đứng yên sau vật chắn và quan sát hướng bot. Thay đạn ở gần, bắn sượt, bắn xuống nền sát chân rồi lặp lại sau tường. Bot có thể nghe súng qua tường trong bán kính cho phép, nhưng không né theo đường đạn đã bị chặn và không khóa bắn khi bị che.
+3. Hạ bot giữa cú trượt. Kiểm tra chân và thân khi ngã, chờ hồi sinh và kiểm tra súng. Chạy ngang rồi khuất góc, đổi hướng trong im lặng để kiểm tra bot chỉ đón đường theo dấu cũ.
+
+Chạy Godot debug từ thư mục game với `godot --headless --path . --script res://awareness_test.gd -- --test`. Chạy tương tự với `ai_test.gd`, `online_test.gd` và bỏ phần `--script res://…` để chạy bộ kiểm thử chính.
+
+---
+
+# AimForge · AI Duel năm cấp · 24/12/2026
+
+Nhánh `aimforge-ai-five-levels` dựa trên `cf956be` của PR #6 (Lab v2, Dao và Trượt). Commit gameplay `21a6317`. Patch chép đè vào thư mục chứa AimForge.exe của bản Stealth & Melee khi đã thoát game. Giữ nguyên hồ sơ, lịch sử, map và kho nhạc. Không thay đổi giao thức Online 12.
+
+## Cài đặt → Duel → AI đối thủ
+
+| Cấp | Bot ms × | Dừng nghe | Cách nhận biết |
+|---|---:|---:|---|
+| Lv 1 · Tân binh | 1,35 | Không | Đi thẳng theo đường đi được đến vùng âm thanh, phản xạ chậm. Không đi ngồi, trượt hoặc rút dao. |
+| Lv 2 · Cân bằng | 1,00 | Không | Tìm vật chắn, ló ra rồi đổi góc. Đi bộ trong phạm vi 8 m tính từ vị trí đã biết. |
+| Lv 3 · Chiến thuật | 0,90 | 0,95 s | Nghe khi mất dấu, đi ngồi gần góc khuất. Có đà thì trượt qua khoảng hở hoặc vào chỗ nấp. Phản ứng nhanh với tiếng tiếp đất và chạy gần. |
+| Lv 4 · Tinh nhuệ | 0,80 | 1,55 s | Ưu tiên đường đất/cỏ, nhảy ngồi qua đoạn hở khi phù hợp, đẩy khi nghe thay đạn, đi kín sau lưng và dùng dao ở gần. |
+| Lv 5 · Ác mộng | 0,72 | 2,15 s | Nghi binh bằng bước chạy thật, phân công ghìm và đi vòng. Nhắm chân lộ, áp sát khi trúng, đi ngồi rút về vật chắn khi bị thương. |
+
+Tối thiểu 80 ms. Ví dụ đặt 500 ms cho ra 675, 500, 450, 400 và 360 ms. HUD và CSV dùng thời gian sau điều chỉnh. Giữ khóa `options/Bot level` theo chỉ số 0–4. Hồ sơ cũ lưu Ác mộng ở 3 được chuyển một lần sang 4 qua cờ `AI tiers`. Mặc định vẫn là Cân bằng.
+
+## Quy tắc quyết định
+
+- `duel.gd` kiểm tra hướng nhìn, đầu hoặc thân lộ và đường bắn. Đã bỏ suy ra vị trí từ camera khi sinh, đi khuất hoặc bắn trượt trong chế độ miễn sát thương. Bot tuần tra nếu không còn manh mối. Đạn và dao dùng vùng trúng thật và kiểm tra vật chắn.
+- `tactics.gd` chỉ nhận sự kiện trong tầm nghe. Ưu tiên ba nhịp nạp, kế đến tiếp đất đứng hoặc chạy trong 10 m, sau đó bắn, trượt, chạy xa và bước nhẹ. Tầm nghe nền cứng khi đi ngồi / đi / chạy là 0,85 / 3 / 32 m. Đất cỏ nhân 0,72 cho bước chân, vật cản nhân 0,55. Tiếng động chỉ cho vùng lệch ngẫu nhiên, không bật khóa bắn. Tiếp đất ngồi không phát sự kiện.
+- `fieldcraft.gd` giữ trạng thái theo mạng sống. HOLD_SILENT dừng di chuyển và dừng tính bước, thoát sớm khi thấy mục tiêu hoặc cần điều tra tiếng động. Không rút ngắn Bot ms vì âm thanh. SOUND_FAKE cần đường trống hai phía, chạy đến khi có tiếng bước, đảo chiều đi ngồi rồi vòng từ phía đối diện. Thời gian chờ giữa hai lần thử là 5,5 s.
+- `squad.gd` chỉ giao vai trò và hướng vòng. Khi có ít nhất hai bot Lv 5 đủ sức, một bot gây ồn và gây áp lực khi có đường bắn, các bot còn lại đi vòng kín. Đổi vai khi bot bị hạ hoặc rút lui. Không chia sẻ tọa độ người chơi. Lv 5 chỉ chọn chân khi bật sát thương, có tầm nhìn và chân lộ từ mắt lẫn nòng súng. Sau phát trúng chân có 2,4 s ưu tiên áp sát. Đi ngồi rút lui vẫn có tiếng rất gần.
+- Lưới A* phụ chỉ dựng một lần cho đội Lv 4–5 nếu sân có nền mềm. Chi phí nền cứng 1,55 và nền mềm 1. Đường vòng quá dài có thể thua lối cứng ngắn hơn. Dùng lưới thường khi cần đẩy gấp hoặc gây ồn. Kiểm tra khoảng hở cách nhau 0,16 s, hạn chế lập lại đường theo từng tiếng bước.
+
+## Kiểm thử Godot 4.8
+
+```powershell
+godot --headless --path . --quit-after 90 --script res://ai_test.gd -- --test
+godot --headless --path . --quit-after 85 -- --test
+godot --headless --path . --quit-after 90 --script res://online_test.gd -- --test
+```
+
+Đã đạt các mốc AI_5_TIERS_SOUND_LOS_KNIFE_OK, AI_REAL_FAKE_AND_REVERSE_OK, AI_ROLE_LEG_PUSH_RETREAT_OK, AI_SOFT_PATH_AND_CROUCH_JUMP_OK, AI_5_BOTS_3000_TICKS_OK, AIMFORGE_TEST_OK và ONLINE_LOOPBACK_OK. Kiểm tra cả lỗi assertion trong log. Bộ ngoại tuyến vẫn có cảnh báo ObjectDB lúc thoát.
+
+Phép đo Linux headless trên biến thể Cảng Lam có vùng cỏ, đồ họa Thấp, 5 bot, 600 bước mỗi cấp. Một lần chạy 3.000 bước đo toàn bộ lời gọi `_process(0.02)` có trung vị 0,831 ms, p95 2,011 ms và tối đa 5,058 ms. Chưa đo FPS Windows hoặc map cỡ tối đa.
+
+Thử tay trong Duel 360° với tai nghe và cùng Bot ms. Đứng khuất, so nhảy đứng với giữ C khi đáp. Nạp đạn gần góc, sau đó thử ngoài tầm nghe. Tại Lv 5 thử riêng 1v1 và 1v5, che chân sau thùng thấp, quan sát đổi vai khi hạ bot gây ồn. Cần chơi thực tế để tinh chỉnh thời gian nghe và mức độ khó.
+
+---
+
+# AimForge · Dao và Trượt trên nền 0.11 Lab v2
+
+Ngày 24/12/2026. Nhánh `aimforge-stealth-melee`, gốc `bda9f78` từ PR #5, commit gameplay `5c47a38`. Bản thử mã nguồn. Các ghi chú 0.11 phía dưới mô tả mốc cũ. Giữ thuật toán, nút và lịch sử Lab v2.
+
+## Cơ chế và phạm vi
+
+- `youtube.gd` chỉ phân tích ID và tra trong kho đã nhập. `radio.gd` dùng cùng bản giải mã cho stereo và loa 3D. Đã bỏ máy chủ localhost và trình duyệt. Chưa có phát luồng YouTube. Đặt tên tệp cá nhân theo ID hoặc kết thúc bằng [ID] trước khi nhập.
+- `stealth.gd` giữ hướng trượt, giới hạn kích hoạt lại, trạng thái nhảy và tra vật liệu. `map_data.gd` nhận mảng tùy chọn `"surfaces":[[-2,4,4,4,"grass"]]`. Tọa độ bắt đầu ở góc X/Z nhỏ nhất, sau đó là chiều rộng và chiều sâu. Xét từ đầu mảng. Đây là vùng âm thanh. Khi không có vùng khớp, nền hai bên ngoài 4 m tính từ trục X = 0 của chủ đề 1 và 4 dùng đất/cỏ, còn lại dùng đá.
+- `tactics.gd` và âm thanh 3D dùng chung tầm nghe. Vật cản giữ lại 55%. Tiếng động chỉ cho AI vùng tìm kiếm. Loại bỏ khả năng nhìn xuyên ra sau khi ở gần. Trượt nghe được trong 22 m, tiếp đất đứng 19 m.
+- `blade.gd` dựng dao, hoạt ảnh, tầm và sát thương. `combat.gd` dùng chung vùng trúng, kiểm tra chắn và trạng thái chấn thương. Mỗi đòn dao cách nhau 0,63 giây. Dao không cộng phát bắn vào độ chính xác. Bot rút dao khi thấy mục tiêu gần, có thể chém khi đủ thời gian phản ứng. Bot trượt theo hướng chạy trước khi vào tư thế thấp.
+- Mỗi lần trúng chân kích hoạt cùng đường cong khuỵu cho người và bot. Độ hạ tối đa 0,86 m, độ nghiêng 0,16 rad, tốc độ ở đáy còn 9% tốc độ đã tính chấn thương. Tách phục hồi tư thế khỏi băng bó.
+- Online dùng giao thức **12**. Chủ phòng xử lý lệnh dao, chuyển động, tiếp đất và sát thương. Cờ bit 4 biểu thị cầm dao, ba số cuối của bản ghi 42 số là thời gian khuỵu, trượt và chém còn lại. Phòng phiên bản cũ bị từ chối để tránh giải mã sai.
+
+## Thử thủ công
+
+THỬ NHANH 7 THAY ĐỔI
+1. Kho nhạc • Nhập tệp của bạn có tên theo ID video, rồi dán link tương ứng.
+   Bật Loa 3D, vào sân và xoay người. F7 phát hoặc tạm dừng, F8 chuyển bài.
+   Shift + F7 / F8 giảm hoặc tăng 5 điểm phần trăm. Thanh Nhạc chỉnh độc lập với Hiệu ứng.
+   Không có tệp khớp thì game báo tên cần thêm. Game không mở tab hay tải âm thanh từ YouTube.
+2. Vật liệu • Vào Nhà kính hoặc Hẻm đá đỏ. Từ trục giữa đi ngang quá 4 m
+   để so tiếng nền cứng với đất/cỏ. Nghe lại khi bot đi qua hai vùng.
+3. Tiếng động • Đứng yên, đi, giữ Shift chạy rồi dừng. Đứng yên không có bước chân.
+   Đi 2,10 m/s, chạy 5,05 m/s, đi ngồi 1,05 m/s khi khỏe. Tầm nghe lần lượt 3 / 32 / 0,85 m.
+4. Tiếp đất • Nhảy Space bình thường, nhảy khi giữ C rồi thả C, cuối cùng nhảy đứng rồi giữ C
+   tới lúc chạm đất. Chỉ lượt đầu phát tiếng tiếp đất. Thử C + WASD tiếp cận từ sau.
+5. Dao trong Duel và Online • Phím 3 rút hoặc cất dao, chuột trái chém, F chém nhanh một nhát.
+   Khi cầm súng, F tự trả lại súng. Trong bảng súng, số 3 vẫn chọn ARC. Có thể đổi phím ở Điều khiển.
+   Tầm 1,85 m. Đầu, thân từ sau hoặc thân trong 1,25 m hạ ngay. Thân còn lại mất 55 HP.
+   Tay hoặc chân mất 36 HP và chịu chấn thương. Thử lại sau tường và kiểm tra số đạn không đổi.
+6. Trượt • Chạy Shift + W lấy đà rồi nhấn C. Thả W để kiểm tra quán tính và thử trước vật chắn.
+   Góc nhìn hạ, nghiêng rồi hồi lại. Trượt kéo dài 0,58 giây, mỗi lần cách nhau ít nhất 1,25 giây.
+7. Khuỵu chân • Bật nhận sát thương. So cú bắn chân vào bot với khi người chơi trúng chân.
+   Cả hai khuỵu khoảng 1,05 giây. Sau đó vẫn có thể khập khiễng tới khi băng bó bằng H.
+   Tắt nhận sát thương và thử lại để xác nhận người chơi được miễn.
+
+Âm thanh mới trong sound/ gồm stone.wav (đá), grass.wav (đất/cỏ), land.wav (tiếp đất),
+skid.wav (trượt), swing.wav (vung dao) và slash.wav (trúng dao).
+
+## Kiểm chứng
+
+Chạy riêng hai lệnh từ thư mục dự án với Godot 4.8 debug.
+
+```powershell
+godot --headless --path . --quit-after 85 -- --test
+godot --headless --path . --quit-after 90 --script res://online_test.gd -- --test
+```
+
+Đã chạy trên Godot 4.8 stable Linux. Không thấy lỗi script hoặc assertion. Kiểm tra đủ các mốc, vì một assertion trong hàm con có thể không ngăn dòng cuối.
+
+- Ngoại tuyến đạt `LAB_V2_ABBA_BOOTSTRAP_HISTORY_UI_OK`, `LAB_V2_UNCERTAIN_GAIN_REJECTED_OK`, `PAIRED_LAB_OK`, `STEALTH_SURFACES_LANDING_SLIDE_FOLD_MELEE_OK`, `RADIO_LOCAL_ID_3D_OK` và `AIMFORGE_TEST_OK`. Bài radio dùng WAV hiệu ứng tạm.
+- ENet đạt `ONLINE_SLIDE_KNIFE_OK`, `ONLINE_MELEE_DAMAGE_OK`, `ONLINE_LOOPBACK_OK`. Khung 5 người đo được 956 byte.
+- Khi thoát kiểm thử ngoại tuyến có cảnh báo ObjectDB còn tham chiếu AudioStreamPlaybackWAV. Cần kiểm tra vòng đời âm thanh trong phiên chơi dài trên Windows. Chưa đánh giá bằng tai nghe, chuột thật, độ mượt camera, cân bằng AI hay kết nối hai máy.
+
+---
+
 # AimForge 0.11 · Lab v2
 
 Nhánh `aimforge-lab-v2` dựa trên `aimforge-0.11` tại `b396d65214595ee763c6133a801ad4d9478ed111`. Không thay đổi giao thức Online. Dùng bản đầy đủ hoặc chép Patch vào 0.11. Cách dùng và cách đọc điểm nằm trong `README.txt`.
@@ -76,7 +204,7 @@ Riêng phần thân Sentinel có 1.864 tam giác, so với 10.812 của operator
 
 Khi **Duel → Nhận sát thương** bật, Shift hủy ngắm ngay. Di chuyển nhanh tạo lắc và độ tản thực trên tia đạn. Bot chạy hạ súng, mất lợi thế zoom, vẫn có thể bắn từ hông. Khi tắt sát thương, game giữ hỗ trợ hướng và cách ngắm cũ. Các bài đo độ nhạy và Tracking không dùng luật chạy mới.
 
-Bot chỉ lấy vị trí chính xác khi nhìn thấy. Sau khi mất dấu, bot nhớ điểm cuối và chuyển sang tìm kiếm. Tầm nghe danh định theo mét là 6 khi đi, 22 khi chạy, 52 khi bắn, lần lượt 12, 10 và 13 cho ba nhịp nạp. Vật cản giảm tầm nghe còn 55%. Bot nhận một khu vực ước lượng và vẫn phải có tầm nhìn trước khi bắn. Tắt âm lượng máy không vô hiệu hóa thính giác AI. Khi bật sát thương, HUD ẩn hướng, khoảng cách, máu và băng đạn của địch khuất tầm nhìn.
+Bot chỉ lấy vị trí chính xác khi nhìn thấy. Sau khi mất dấu, bot nhớ điểm cuối và chuyển sang tìm kiếm. Tầm nghe danh định theo mét là 3 khi đi, 0,85 khi đi ngồi, 32 khi chạy, 52 khi bắn, lần lượt 12, 10 và 13 cho ba nhịp nạp. Vật cản giảm tầm nghe còn 55%. Bot nhận một khu vực ước lượng và vẫn phải có tầm nhìn trước khi bắn. Tắt âm lượng máy không vô hiệu hóa thính giác AI. Khi bật sát thương, HUD ẩn hướng, khoảng cách, máu và băng đạn của địch khuất tầm nhìn.
 
 Phân nhiệm luôn hoạt động. 1v1 tăng thời gian giữ góc và đổi vị trí. Khi có đồng đội, bot chia cánh, giảm ưu tiên chỗ nấp và đường kết thúc trùng nhau. `tactics.gd` nhận ID từ hai danh sách để có thể gắn bộ quản lý đội sau này. Online 0.11 dùng đấu tự do giữa người chơi thật, chưa chia đội NvN.
 
@@ -88,3 +216,4 @@ Phân nhiệm luôn hoạt động. 1v1 tăng thời gian giữ góc và đổi 
 4. Bản sao nằm trong `maps/`, danh sách và lựa chọn nằm trong `profile.cfg`. Sao lưu cả hai. Không đăng hồ sơ, map riêng hoặc nhạc cá nhân lên GitHub.
 
 Schema v1 dùng cho Online và Duel 360° trên sàn phẳng với hộp thẳng trục. Map chỉ chứa dữ liệu. Kích thước sân, số cửa và số vật cản thay đổi theo JSON. Một bot mỗi cửa, tối đa 5 bot cùng lúc. Trình nạp kiểm tra ngân sách hình học, kích thước 2 MiB và lưới 400.000 ô. Vật cản nên có khoảng trống đi lại ít nhất 2,5 m. Điểm nấp là gợi ý, cần bố trí vật chắn thật. Bóng và hạt phụ thuộc thiết lập hiển thị.
+

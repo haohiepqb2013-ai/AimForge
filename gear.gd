@@ -163,6 +163,9 @@ func refresh():
 			frac=1.-changing/duration
 		elif ammo[id]<=0:
 			info+="    Hết đạn"
+	if g.blade.active():
+		info="DAO    /    1,85 m"
+		note="Chuột trái chém   •   %s cất dao"%g.key_label(g.key(15))
 	if title.text!=info: title.text=info
 	if tipline.text!=note: tipline.text=note
 	title.modulate=g.accent if lock else Color.WHITE
@@ -178,6 +181,7 @@ func show_menu(open):
 			items[j].text="   %d     %-20s     %02d / %02d"%[j+1,g.GUNS[j],ammo[j],CAP[j]]
 			items[j].modulate=g.accent if j==g.active_weapon else Color.WHITE
 func choose(id):
+	if not g.online():g.blade.drawn=false
 	if menu:show_menu(false)
 	if g.online():
 		g.room.game.action("gun",id)
@@ -196,6 +200,7 @@ func choose(id):
 	swapped=false
 	target=id
 func reload_mag():
+	if g.blade.active():return
 	if g.online():
 		g.room.game.action("reload")
 		return

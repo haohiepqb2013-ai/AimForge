@@ -1,10 +1,10 @@
-# AimForge 0.10 · Prompt tạo map Duel 360°
+# AimForge Lab v2 • Dao và Trượt · Prompt tạo map Duel 360°
 
 Sao chép toàn bộ phần từ **Yêu cầu cho AI** đến cuối tài liệu. Thay dòng ý tưởng bằng bối cảnh mong muốn. Trong game chọn **Chơi → Tạo & quản lý map**. Dán JSON vào khung bên phải bằng Ctrl+A, Ctrl+V hoặc chọn **Nhập JSON**. Bấm **Kiểm tra**, sau đó **Chọn cho Duel**. Nếu có lỗi, gửi nguyên thông báo cùng JSON cho AI để sửa.
 
 ## Yêu cầu cho AI
 
-Hãy thiết kế một bản đồ nguyên bản cho AimForge 0.10, chế độ Duel 360°, theo định dạng JSON phiên bản 1 dưới đây.
+Hãy thiết kế một bản đồ nguyên bản cho AimForge Lab v2 • Dao và Trượt, chế độ Duel 360°, theo định dạng JSON phiên bản 1 dưới đây.
 
 **Ý tưởng của tôi** — Một sân ga lúc hoàng hôn với hai cánh đi vòng, hành lang giữa có vật chắn thấp và một lối đổi cánh giữa sân. Tạo 5 cửa cho 1–5 bot. Ưu tiên tầm nhìn rõ và hiệu năng tốt.
 
@@ -25,7 +25,7 @@ Chỉ trả về một đối tượng JSON UTF-8 hoàn chỉnh. Bắt đầu b�
 | `bounds` | `[xMin,zMin,xMax,zMax]`. Mỗi chiều ít nhất 6 m. Tự chọn hình chữ nhật, có thể lệch khỏi gốc. |
 | `player` | `[x,z,yaw]`. Góc tính bằng độ. 0 nhìn về −Z, 90 về −X, −90 về +X, 180 về +Z. Chọn điểm trống trong sân. |
 | `speaker` | `[x,y,z]` theo thứ tự 3D. Chọn vị trí trong sân, cao khoảng 3–5 m, tránh tường. |
-| `gates` | Mảng ít nhất một cửa. Mỗi cửa là `[x,z,yaw]`. Cửa dùng hướng +Z cục bộ, theo bảng bên dưới. Số bot cùng lúc tối đa bằng số cửa và không vượt quá 5. Có thể tạo thêm cửa để đa dạng nơi xuất hiện. |
+| `gates` | Mảng ít nhất một cửa. Mỗi cửa là `[x,z,yaw]`. Cửa dùng hướng +Z cục bộ, theo bảng bên dưới. Duel chỉ dùng một biên đối diện theo hướng nhìn player, tối đa 5 bot và mỗi bot một cửa. Đặt player ở nửa sân gần và các điểm vào (sâu 1,5 m) cách player theo hướng nhìn ít nhất 30% chiều sâu sân, ngưỡng giới hạn từ 6 đến 12 m. |
 | `obstacles` | Mảng các hộp `[x,z,rộngX,caoY,sâuZ]` hoặc `[x,z,rộngX,caoY,sâuZ,"#RRGGBB"]`. X, Z là **tâm** đáy. Mỗi kích thước ≥ 0,1 m. Toàn bộ đáy phải nằm trong bounds. Có thể để mảng rỗng. |
 
 | Biên đặt cửa | yaw | Hướng đi vào |
@@ -47,6 +47,7 @@ Chỉ trả về một đối tượng JSON UTF-8 hoàn chỉnh. Bắt đầu b�
 | `ground` | Màu sàn, mặc định "#687781". |
 | `backdrop` | Boolean, mặc định true. Vẽ các tòa nhà trang trí ngoài sân. |
 | `cover` | Mảng `[[x,z],...]` gồm điểm trống để bot tìm chỗ nấp hoặc tuần tra. Ưu tiên điểm sau một hộp cao ít nhất 1,8 m, cách mặt hộp 1–1,5 m. Điểm nấp không tự tạo tường. |
+| `surfaces` | Tùy chọn cho bản Dao và Trượt. Tối đa 64 vùng âm thanh dạng `[xMin,zMin,rộngX,sâuZ,"grass"]` hoặc `"stone"`. Kích thước dương. Vùng đầu tiên chứa vị trí được ưu tiên. Bỏ khóa này khi chia sẻ với bản cũ. |
 | `meta` | Ghi chú tùy ý, game bỏ qua. |
 
 ### Tự kiểm tra trước khi xuất
@@ -80,8 +81,8 @@ Chỉ trả về một đối tượng JSON UTF-8 hoàn chỉnh. Bắt đầu b�
     [-18, -44, 0],
     [0, -44, 0],
     [18, -44, 0],
-    [-26, -27, 90],
-    [26, -27, -90]
+    [-9, -44, 0],
+    [9, -44, 0]
   ],
   "cover": [
     [-15, -19],
