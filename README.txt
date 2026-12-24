@@ -1,3 +1,14 @@
+AIM FORGE · MAP V2 CHẶNG 2 · VƯỢT VẬT CẢN VÀ ĐỊA HÌNH
+Bản vá cho Chặng 2 (0263e57). Thoát game rồi giải nén đè cạnh AimForge.exe.
+Giữ profile.cfg, maps và music. Khi chơi Co-op, cập nhật tất cả máy.
+
+• Map tùy chỉnh → Cầu thang → Chọn cho Duel. Nhìn về vật chắn ở cách mặt trước tối đa 1,05 m.
+• Space vượt vật mỏng hoặc leo bệ cao 0,45–1,55 m khi đủ chỗ. Nếu không leo được, Space vẫn nhảy.
+• Khi đang leo sẽ hạ súng và khóa bắn. Bám phát tiếng Khẽ, đáp đứng phát tiếng Ồn. Giữ C trước khi đáp để đáp im.
+• Bot Lv 4–5 cũng có thể vượt vật cản. Shift giúp đứng dậy sau khi rời gầm, Shift khi đang chạy rồi nhấn C để trượt.
+• Map tùy chỉnh → Đồi thử. Kiểm tra cổng, viền sân và rãnh phía đông. Xem HANDOFF.md để biết chi tiết.
+
+Ghi chú các phiên bản trước
 AIM FORGE  •  DUEL ELITE • MVP 1 + MỞ RỘNG CHIẾN ĐẤU  •  Windows x64  •  Giao thức LAN 13
 
 Bản thử trên nền MVP 1 (PR #11, 6452764). Đã thử với Godot 4.8.

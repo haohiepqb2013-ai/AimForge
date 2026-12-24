@@ -1,3 +1,38 @@
+# Map v2 · Chặng 2 · Space, Vault/Mantle và nền đồi · 24/12/2026
+
+Nhánh `aimforge-map-v2-stage2`, PR #20 vào `aimforge-heightfield`. Bản nền `0263e57`, mã gameplay và test `7505a23`. Thoát game, giải nén AimForge-Stage2-Vault-Hills-Patch.zip vào gốc bản **đã cài Chặng 2** (cạnh AimForge.exe). Mọi máy Co-op nên dùng cùng bản. Giữ riêng profile.cfg, maps/ và music/. Không áp trực tiếp lên Chặng 1, bản Duel cũ hay bản chỉ có PCK.
+
+## Sửa nhảy sát vật cản
+
+- Trên Khu tập kết 02, khối jersey ở X=5,2 Z=6 xoay 34°. Trước sửa, 39/80 vị trí của probe có mắt thấp dưới 0,84 m. Ở một khung hình, chân Y=0 và jump_y=0,2025 m nhưng gờ bên cạnh bị coi là trần cách chân 0,2632 m. ground_y xét tâm, ceiling xét bán kính 0,38 m. Phép tăng crouch theo HEIGHT trừ khe hở kéo mắt còn 0,0066 m.
+- `props.gd / put` dùng một hộp WALK, giữ ba khối DRAW và SHOT riêng. `terrain.gd / forced_low, landing_y, advance, eye_position` xét tư thế theo mặt đỡ của tầng, chỉ nhận mặt chịu lực và nhả bệ khi tâm bước khỏi mép. Bản nháp từng giữ mép quá lâu gây lỗi Nhà xe tại terrain_test.gd dòng 183. Giữ nguyên assertion. Chỉ giới hạn vận tốc hướng lên khi đụng trần. Mắt tối thiểu 1,03 m trên nền hiện tại, kể cả khi nghiêng. Không kẹp nền âm về 0.
+- `main.gd / move_player`, `net_pawn.gd / eye, simulate` và `net_match.gd / first_person` dùng cùng quy tắc, xóa thông báo khi thoát gầm. Vẫn giữ ngưỡng gầm 1,30 m và 2,20 m.
+
+## Vượt khối và leo bệ
+
+- `vault.gd / try_vault, top_at, stable, clear_arc, Arc.point` dò hình học theo hướng tiến, bước 0,025 m. MIN_VAULT_H = 0,45 m, MAX_VAULT_H = 1,55 m, REACH = 1,05 m, THIN = 1 m. VAULT_TIME = 0,44 s qua vật mỏng, MANTLE_TIME = 0,49 s lên bệ rộng. Kiểm tra 81 vị trí dọc quỹ đạo, trần 2,2 m, biên lùi 0,46 m, độ ổn định và dốc đích tối đa 45°. Hình học không hợp lệ thì Space vẫn nhảy bình thường.
+- `main.gd / _input, start_climb, step_climb, stop_climb, pose_weapon, unavailable, fire` xử lý góc nhìn, hạ tay súng, khóa tấn công và dọn trạng thái. `squad.gd / trigger`, `duel.gd / trigger, discharge` chặn cả đường bắn trực tiếp. Tận dụng foley swing giảm âm lượng khi bám (Khẽ) và land khi đáp (Ồn), giữ C khi đáp để im với người chơi. Không thêm file âm thanh hoặc sửa radio.gd và youtube.gd.
+- `duel.gd / follow, try_climb, vault_step, plan, animate, articulate, footwork, enter, begin_fall` dùng cùng phép thử cho bot Lv 4–5 trên map v2. Chỉ vượt khi tiến gần mục tiêu đường đi, kiểm tra lại sau 0,15 s. Kết thúc tính lại đường. `Vault.drop_from` xử lý bước xuống bệ tách khỏi lưới đi bộ. Giữ cơ chế cũ trên sân phẳng. `combat.gd / tick, strike` tránh tiến hai lần khi rút lui và dọn leo lúc bị hạ.
+- `net_pawn.gd / command, simulate, busy, pose, snapshot, apply` để Host quyết định từ lệnh nhảy. `coop.gd / bot_frame, replicate` và `net_match.gd / first_person` đồng bộ động tác bằng bit trống trong flags. Không đổi độ dài gói, không mở thêm map Online.
+
+## Đồi 17, cổng và HUD
+
+Trước đây lưới dừng ở biên, shader bỏ phần ngoài sân, đáy skyline cố định Y=−1. Khung, sọc và cửa lấy cao độ khác nhau. Chữ chỉ hướng bắt đầu tại X=487 trong khung thông số.
+
+- `heightfield.gd / grade_gates` lấy bốn góc chân cổng, san phẳng đỉnh lưới dưới cửa và lối ra, hòa dần với nền. `terrain.gd / parse` làm bước này trước vật cản, mesh, graph và spawn. `map_data.gd / build` dùng cùng item.y với cửa cuốn. Trụ kéo sâu thêm 1 m.
+- `heightfield.gd / apron_mesh` và `terrain.gd / build_ground` nối kín vòng đỉnh ngoài cùng, kể cả ô cuối dư và bốn góc. Vành rộng 64 m chỉ để hiển thị. Shader sàn trong `main.gd` giữ phần ngoài, sơn viền trực tiếp trên tam giác cách biên 0,40 m. Không tạo sàn Y=0. `map_data.gd / build_skyline` hạ đáy tới dưới điểm thấp nhất 1 m. `heightfield.gd / footing`, `terrain.gd / parse, add_feature`, `map_geometry.gd / box` dùng giới hạn dưới của các ô phủ đáy sau xoay, chỉ kéo phần tiếp đất. Giữ gầm và khe mở. `main.gd / start` chuyển bearing sang X=554, căn giữa, thêm nét viền.
+- Tương thích 4.4.1 bằng phép nhân Basis.from_scale thay Basis.scaled_local trong duel.gd, coop.gd, gear.gd, ultra.gd, terrain.gd và map_geometry.gd.
+
+## Kiểm tra
+
+1. Map tùy chỉnh → Cầu thang → Chọn cho Duel. Bấm Space liên tục dưới chiếu nghỉ và bệ trái, giữ Shift đi ra. Kiểm tra mắt, đứng dậy, hết chữ Trần thấp. Hướng về jersey ở gần, nhấn Space và giữ bắn. Thử lại với bệ rộng, nhìn bot Lv 4–5 từ bên cạnh.
+2. Mở Đồi thử, nhìn bốn hướng và các chân cửa. Rãnh (12,0) vẫn ở −1,4 m. Mở lại Cảng Lam và Nhà xe. Bài heightfield_test.gd thêm cổng trên dốc với cell 0,75 m và jersey xoay.
+3. Chạy Godot debug với dữ liệu riêng. Dùng `godot --headless --path . --script res://vault_test.gd -- --test`, thay tên tương ứng cho các bộ khác. Bộ chính dùng `godot --headless --path . --quit-after 900 -- --test`. Đọc cả lỗi trong log.
+
+Godot 4.8 Linux đạt 101 mốc trong 11 bộ gồm main, ai, awareness, mvp, coach, mission, online, terrain, heightfield, stage2 và vault. Godot 4.4.1 đạt 34 mốc trong bốn bộ terrain, heightfield, stage2, vault. Cả hai kiểm tra cú pháp 41 script. Bài cũ ép nhảy thường 6.800 khung hình quanh jersey có mắt thấp nhất 1,65 m trên nền. Kiểm tra render OpenGL phần mềm ở bốn hướng, cổng dốc và bot vượt jersey theo khung hình. Còn cảnh báo ObjectDB khi thoát bộ chính. Chưa kiểm chứng Windows, FPS thực, hai máy vật lý hay mọi map do người chơi tạo.
+
+---
+
 # AimForge · Map v2 · Chặng 2 · Công trình và cầu thang
 
 Nhánh `aimforge-map-v2-stage2` bắt đầu tại [v0.1-map-v2-stage1](https://github.com/haohiepqb2013-ai/AimForge/releases/tag/v0.1-map-v2-stage1) (`c1d88fe`). Release đó giữ nguyên Chặng 1. Để thử Chặng 2, mở **Map tùy chỉnh → Cầu thang → Kiểm tra → Chọn cho Duel** rồi chơi **Khu tập kết 02**. Nguồn mẫu là `examples/stage2_test.json`. Luật chọn bản đồ phòng Online vẫn như trước.
