@@ -28,3 +28,10 @@
 - **6/6 khẩu** P9, V12, ARC, L40, S7 và SG8 dùng hình AFM, đổi được, vào ADS, bắn trừ đạn và nạp lại đầy. Bản sao chỉ giữ AFM và GLB đạo cụ sân cũng chạy qua cùng ma trận khi cấu hình thử bật lại các tùy chọn GLB cũ.
 - Bài kiểm tra tổng có `AIMFORGE_TEST_OK` và không báo lỗi. `mission_test.gd`, `terrain_test.gd`, `coach_test.gd` và `online_test.gd` đều trả mã thoát 0. Online đã thử kết nối loopback và co-op trong cùng máy. Chưa kiểm tra kết nối giữa hai máy.
 - Lần chạy đầu vướng quyền ghi `user://map_tests` khi lưu bản đồ thử. Chạy lại với `APPDATA` trỏ vào thư mục ghi được thì bước lưu, xuất và nhập đều qua. Không phát hiện lỗi gameplay cần sửa trong phạm vi kiểm tra này.
+
+## Kiểm tra co-op hai cửa sổ
+
+- Mở hai tiến trình Godot 4.8 trên cùng máy Windows, với hai cửa sổ OpenGL Compatibility và hai bộ dữ liệu thử riêng. Phiên khách vào phòng qua IPv4 của adapter Radmin VPN, cổng UDP mặc định `27711`.
+- Chủ phòng chọn **Nhà xe 07, Lv 1** sau khi khách vào. Máy khách nhận đúng bản đồ và cấp độ, báo sẵn sàng. Hai phiên vào cùng lượt với hai người chơi và bốn bot.
+- Với ARC, hai phiên đều ghi nhận từng người bắn một phát, đạn từ **30 xuống 29**, thấy trạng thái **đang nạp**, rồi về **30** khi nạp xong. Cả hai log có `COOP_TWO_PROCESSES_OK`.
+- Phiên khách từ môi trường chạy lệnh ban đầu không vào được qua địa chỉ Radmin. Hai tiến trình mở trực tiếp trên desktop kết nối được. Không cần sửa mã game. Khả năng kết nối Radmin hoặc LAN giữa hai máy vật lý vẫn chưa được kiểm tra.
