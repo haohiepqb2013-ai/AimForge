@@ -25,5 +25,14 @@
     "enemies": {"count": 5, "weapons": ["SG8", "ARC", "S7", "L40", "SG8"], "opposing_gates": [0, 1, 2, 3, 4]},
     "objective": {"type": "eliminate_all"},
     "par_time": 150
+  },
+  {
+    "id": "garage",
+    "name": "Phong tỏa nhà xe",
+    "description": "Kiểm soát hai dốc lên tầng lửng. Dùng cột trụ để vượt sân và kiểm tra gầm sàn trước khi tiến vào.",
+    "map": "garage",
+    "enemies": {"count": 4, "weapons": ["ARC", "SG8", "S7", "SG8"], "opposing_gates": [0, 1, 3, 4]},
+    "objective": {"type": "eliminate_all"},
+    "par_time": 135
   }
 ]

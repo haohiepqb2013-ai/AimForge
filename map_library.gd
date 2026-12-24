@@ -40,6 +40,12 @@ func parse(source):
 	report=data.validate(source)
 	return data if report=="" else null
 
+# Built-in missions use a fixed asset list, never a path supplied by JSON.
+const MISSION_MAPS={"garage":"res://examples/garage.json"}
+func mission_map(key):
+	if not MISSION_MAPS.has(key):return null
+	return parse(read(MISSION_MAPS[key]))
+
 func persist():
 	g.cfg.set_value("maps","list",entries)
 	g.cfg.set_value("maps","selected",selected)

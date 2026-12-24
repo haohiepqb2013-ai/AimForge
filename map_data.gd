@@ -14,6 +14,7 @@ var nav=AStarGrid2D.new()
 var weather=-1
 var theme=0
 var surfaces=[]
+var terrain
 
 static func number(v):
 	return (v is float or v is int) and is_finite(float(v))
@@ -35,8 +36,9 @@ func validate(source):
 	var reader=JSON.new()
 	if reader.parse(source)!=OK:return "Dòng %d • %s"%[reader.get_error_line()+1,reader.get_error_message()]
 	var d=reader.data
-	if not d is Dictionary or not number(d.get("version")) or d.version!=1:return "Cần đối tượng JSON có version = 1."
+	if not d is Dictionary or not number(d.get("version")) or d.version not in [1.,2.]:return "Cần đối tượng JSON có version = 1 hoặc 2."
 	for key in d:
+		if d.version==2 and key in ["platforms","ramps","props"]:continue
 		if not key in ["version","name","bounds","player","theme","weather","sun","ground","speaker","gates","cover","obstacles","backdrop","meta","surfaces"]:
 			return "Trường chưa hỗ trợ • "+str(key).left(35)
 	if not d.get("backdrop",true) is bool:return "backdrop phải là true hoặc false."
@@ -103,6 +105,12 @@ func validate(source):
 		if area.has_area():nav.fill_solid_region(area,true)
 		solids.append(box)
 		colors.append(Color(row[5] if row.size()==6 else "#657483"))
+	if d.version==2:
+		terrain=preload("res://terrain.gd").new()
+		var error=terrain.parse(d,self)
+		if error!="":return error
+		if (d.gates.size()+d.get("cover",[]).size())*region.get_area()>4000000:return "Quá nhiều lối cần kiểm tra."
+		if not terrain.build_graph(region,spawn):return "Quá nhiều lớp đường đi."
 	var origin=Vector2(spawn.x,spawn.z)
 	if not open_point(origin):return "Vị trí người chơi sát tường, ngoài sân hoặc nằm trong vật cản."
 	for i in d.gates.size():
@@ -118,6 +126,10 @@ func validate(source):
 			if p.distance_to(other.point)<3.6:return hint+"hai cửa quá gần nhau."
 		var entry=p+direction*1.5
 		if not open_point(entry) or not bounds.has_point(entry+direction.orthogonal()*1.6) or not bounds.has_point(entry-direction.orthogonal()*1.6):return hint+"cửa bị chắn hoặc quá sát góc."
+		if terrain:
+			for j in 16:
+				var q=p+direction*j*.1
+				if not terrain.clear_body(Vector3(q.x,0,q.y),2.,.55):return hint+"địa hình chắn lối vào."
 		for box in solids:
 			if box.grow(.56).intersects_segment(Vector3(p.x,.05,p.y),Vector3(entry.x,.05,entry.y))!=null:return hint+"có vật cản chắn lối vào."
 		if not reachable(origin,entry):return hint+"không có lối đến người chơi."
@@ -135,11 +147,16 @@ func cell(p):
 	return Vector2i((p*2.).round())
 func open_point(p):
 	if not bounds.grow(-.46).has_point(p):return false
+	if terrain:
+		var feet=Vector3(p.x,0,p.y)
+		var id=terrain.nearest(feet)
+		return id>=0 and terrain.clear_body(feet,2.,.45) and terrain.graph.get_point_position(id).distance_to(feet)<.65
 	for box in solids:
 		if box.grow(.45).has_point(Vector3(p.x,0,p.y)):return false
 	var at=cell(p)
 	return nav.region.has_point(at) and not nav.is_point_solid(at)
 func reachable(a,b):
+	if terrain:return not terrain.path(Vector3(a.x,0,a.y),Vector3(b.x,0,b.y)).is_empty()
 	return not nav.get_id_path(cell(a),cell(b)).is_empty()
 func floor_box():
 	return AABB(Vector3(bounds.position.x,-.4,bounds.position.y),Vector3(bounds.size.x,.4,bounds.size.y))
@@ -157,12 +174,13 @@ func build(g):
 	env.fog_enabled=env.fog_density>0
 	env.fog_light_color=Color(g.HORIZON[theme])
 	g.cam.far=maxf(200.,bounds.size.length()*1.5)
+	if terrain:terrain.build(g)
 	var batches={}
 	for i in solids.size():
 		var box=solids[i]
 		var c=colors[i]
 		append_box(batches,box.get_center(),box.size,c)
-		if box.size.y>1.5 and minf(box.size.x,box.size.z)>.45:
+		if (not terrain or box.position.y<.01) and box.size.y>1.5 and minf(box.size.x,box.size.z)>.45:
 			for x in [-1,1]:
 				for z in [-1,1]:
 					var edge=box.get_center()+Vector3(x*(box.size.x*.5-.048),0,z*(box.size.z*.5-.048))
@@ -171,6 +189,7 @@ func build(g):
 		if box.size.y>.7:
 			append_box(batches,box.get_center()+Vector3.UP*(box.size.y*.5-.15),Vector3(box.size.x+.008,.062,box.size.z+.008),c.lightened(.36))
 			append_box(batches,box.get_center()-Vector3.UP*(box.size.y*.5-.08),Vector3(box.size.x+.008,.156,box.size.z+.008),c.darkened(.45))
+	if terrain:terrain.markings(g,self,batches)
 	if doc.get("backdrop",true):build_skyline(batches)
 	var mid=bounds.get_center()
 	for sign_x in [-1,1]:

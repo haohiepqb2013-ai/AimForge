@@ -422,7 +422,8 @@ func volumes(c,human):
 	var parts=[]
 	var head=g.cam.position if human else c.actor.position
 	var spine=c.torso()+Vector3.UP*.036 if human else c.actor.to_global(Vector3(0,-.382,0))
-	var hips=g.base_pos+Vector3.UP*(.76+g.jump_y-g.crouch*.55) if human else c.actor.to_global(Vector3(0,-.78,0))
+	var feet=g.base_pos+Vector3.UP*g.jump_y
+	var hips=feet+Vector3.UP*(.76-g.crouch*.55) if human else c.actor.to_global(Vector3(0,-.78,0))
 	parts.append([0,head,head,.158])
 	parts.append([1,spine,hips,.194])
 	for j in 2:
@@ -440,7 +441,9 @@ func volumes(c,human):
 			elbow=shoulder-Vector3.UP*.19+forward*.191
 			palm=spine+right*.127+forward*.42
 			hip=hips+right*.135
-			ankle=g.base_pos+right*.175+Vector3.UP*(.074+g.jump_y)
+			ankle=feet+right*.175+Vector3.UP*.074
+			if g.terrain and g.jump_y<=0.:
+				ankle.y=g.ground_y(ankle+Vector3.UP*.08)+.074
 			knee=hip.lerp(ankle,.5)+forward*(.042+g.crouch*.31)
 		else:
 			var chain=c.joints[j]
@@ -603,9 +606,13 @@ func palm_pos(c,j,grip,shoulder):
 	if support and bot_reload>0:return c.rifle.transform*Vector3(0,-.21,.155)
 	return grip
 
-func shell(owner):
+func shell(owner,ground=null):
 	if owner==g.cam:g.radio.note_noise("shot")
-	if g.casings:g.casings.drop(owner.global_position)
+	if g.casings:
+		var p=owner.global_position
+		if ground!=null:p.y=ground
+		elif owner==g.cam and g.terrain:p=g.base_pos
+		g.casings.drop(p)
 
 # Collect hits first so a kill cannot let later pellets pass through the same body.
 static func record_hit(groups,unit,zone,amount):
