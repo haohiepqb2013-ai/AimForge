@@ -13,7 +13,8 @@ var lean=Vector2.ZERO
 var crouch=0.
 var jump=0.
 var vy=0.
-var travel=preload("res://stealth.gd").new()
+const Travel=preload("res://stealth.gd")
+var travel=Travel.new()
 var velocity=Vector3.ZERO
 var quick=false
 var fast=false
@@ -77,11 +78,14 @@ func busy():
 func down(i):
 	return (keys & (1<<i))!=0
 
+func wants_low():
+	return Travel.wants_low(down(5),down(14),g.terrain,base+Vector3.UP*jump)
+
 func command(cmd,arg):
 	if body.hp<=0:return
 	if cmd=="fire":trigger=true
 	if cmd=="jump" and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
-		travel.quiet_jump=down(5)
+		travel.quiet_jump=wants_low()
 		vy=5.6
 	if cmd in ["knife","quick"] and not body.busy() and c.blade.time<=0:
 		if cmd=="quick" and cooldown>0:return
@@ -135,23 +139,25 @@ func simulate(dt):
 		if reload_time<=0:clip[gun]=g.gear.CAP[gun]
 	if clip[gun]==0 and auto_load and cooldown<=0:command("reload",0)
 	var axes=Vector2(int(down(3))-int(down(2)),int(down(0))-int(down(1))).normalized()
-	var tilt=axes if down(8) else Vector2(int(down(7))-int(down(6)),0)
-	if down(8):axes=Vector2.ZERO
+	var low=wants_low()
+	var free_lean=down(8) and not down(14)
+	var tilt=axes if free_lean else Vector2(int(down(7))-int(down(6)),0)
+	if free_lean:axes=Vector2.ZERO
 	lean=lean.move_toward(tilt,dt*6.)
 	if travel.step(dt,down(5),velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
 		g.room.game.emit_sound(id,"skid")
 	var sliding=travel.remaining>0
-	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if down(5) else 0.)),dt*7.)
+	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if low else 0.)),dt*7.)
 	if not g.terrain:
 		var airborne=jump>0 or vy>0
 		vy-=19.*dt
 		jump=maxf(0.,jump+vy*dt)
 		if jump==0:
-			if airborne and travel.landed(down(5)):g.room.game.emit_sound(id,"land")
+			if airborne and travel.landed(low):g.room.game.emit_sound(id,"land")
 			vy=0.
-	fast=not sliding and down(14) and axes!=Vector2.ZERO and not down(5) and not body.busy()
+	fast=not sliding and down(14) and axes!=Vector2.ZERO and not low and not body.busy()
 	ads=not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
-	var speed=c.fight.walk_speed(body,fast)*(.5 if down(5) else 1.)
+	var speed=c.fight.walk_speed(body,fast)*(.5 if low else 1.)
 	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
 	if sliding:goal=base+travel.velocity()*dt
 	var bounds=g.custom.bounds.grow(-.46) if g.custom else Rect2(-19.4,-36.4,38.8,42.1)
@@ -164,13 +170,16 @@ func simulate(dt):
 		jump=state[1]
 		vy=state[2]
 		crouch=state[3]
-		if state[4] and travel.landed(down(5)):g.room.game.emit_sound(id,"land")
+		if state[4] and travel.landed(low):g.room.game.emit_sound(id,"land")
 	else:base=c.slide(base,goal,.40)
 	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")
 	velocity=(base-before)/maxf(.0001,dt)
 	velocity.y=0.
 	stride=fmod(stride+before.distance_to(base)*2.48,TAU)
 	if g.room.coop and jump<=0 and not sliding:
+		if fast and velocity.length_squared()>.0001:
+			noise=2
+			noise_time=.48
 		steps+=velocity.length()*dt
 		if steps>=(1.27 if fast else .92):
 			steps=0.

@@ -10,8 +10,9 @@ const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
 const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7","Shotgun • SG8"]
 const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
-const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh"]
-const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F]
+const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội"]
+const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T]
+const HELMET_KEY=17
 const INTERVAL=[.23,.075,.105,.35,.82,.86]
 var radio
 var room
@@ -268,13 +269,13 @@ func _ready():
 			cfg.set_value("optics",str(int(opt("Weapon"))),int(cfg.get_value("options","Scope")))
 			cfg.erase_section_key("options","Scope")
 		# Preserve older custom layouts that already use R or the backtick.
-		for i in [11,12,13,14,15,16]:
+		for i in [11,12,13,14,15,16,HELMET_KEY]:
 			if cfg.has_section_key("keys",str(i)):continue
 			var occupied=[]
 			for j in KEYS.size():
 				if j!=i:occupied.append(key(j))
 			if KEYS[i] in occupied:
-				for spare in [KEY_G,KEY_B,KEY_V,KEY_H,KEY_K,KEY_J,KEY_L,KEY_N,KEY_O,KEY_P,KEY_T,KEY_U,KEY_Y]:
+				for spare in [KEY_G,KEY_B,KEY_V,KEY_H,KEY_K,KEY_J,KEY_L,KEY_N,KEY_O,KEY_P,KEY_U,KEY_Y,KEY_I,KEY_M,KEY_X,KEY_Z,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9]:
 					if not spare in occupied:
 						cfg.set_value("keys",str(i),spare)
 						break
@@ -726,8 +727,20 @@ func assign(code):
 	cfg.set_value("keys",str(capture),code)
 	save()
 	settings()
-func held(i):
+func raw_held(i):
 	return locked.get(i,false) if latch(i) else actions.get(i,false)
+
+func held(i):
+	if i==5:
+		return Travel.wants_low(raw_held(5),raw_held(14),terrain,base_pos+Vector3.UP*jump_y)
+	if i==8 and raw_held(14):return false
+	return raw_held(i)
+
+func press_action(i):
+	if latch(i):
+		locked[i]=not raw_held(i)
+		if i in [6,7] and held(i):locked[13-i]=false
+	if i==14:locked[5]=false
 func conversion_menu():
 	shell(4,"Quy đổi độ nhạy")
 	label("Cùng DPI và quãng xoay ngang 360°   /   %.2f cm"%cm(),260,150,22,accent)
@@ -1560,18 +1573,21 @@ func terrain_step(goal,dt,low):
 	vy=state[2]
 	crouch=state[3]
 	if state[4] and travel.landed(low):radio.foley(cam,"land",.94)
-func move_player(dt,axes,ctrl,low,mouse_side):
+func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	if motion.locked_center():
 		motion.anchor()
 		return
 	if combat() and (course.fight.player.hp<=0 or (squad.single() and course.phase==DuelCourse.Phase.DOWN)):return
 	var before=base_pos
+	var run=held(14)
+	var low=Travel.wants_low(requested_low,run,terrain,base_pos+Vector3.UP*jump_y)
+	ctrl=ctrl and not run
 	var aim=axes if ctrl else Vector2.ZERO
 	aim.x=clamp(aim.x+mouse_side,-1,1)
 	lean=lean.move_toward(aim,dt*7)
 	var body=course.fight.player if combat() else null
 	var fold=body.fold() if body else 0.
-	if travel.step(dt,low,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
+	if travel.step(dt,requested_low,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
 		radio.foley(cam,"skid",.92)
 	var sliding=travel.remaining>0
 	crouch=move_toward(crouch,maxf(.86*fold,.78 if sliding else (.62 if low else 0.)),dt*7)
@@ -1585,7 +1601,7 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 			vy=0
 	var goal=base_pos
 	if (sliding or not ctrl) and (free_zone() or opt("WASD") or mode==4):
-		var fast=held(14) and not low and not sliding
+		var fast=run and not low and not sliding
 		var max_speed=course.fight.walk_speed(course.fight.player,fast) if combat() else (Travel.RUN if fast else Travel.WALK)
 		move_speed=course.fight.accelerate(move_speed,max_speed,dt) if combat() and axes.length_squared()>0 else (0. if combat() else max_speed)
 		goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(.5 if low else 1.)*move_speed
@@ -1604,7 +1620,7 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 		var head=base_pos+Vector3.UP*(1.65-crouch+jump_y)
 		cam.position=terrain.lean(head,eye)
 	else:cam.position=course.slide(base_pos,eye,.21) if mode==4 else eye
-	if casings and casings.crossed(0,before,base_pos,jump_y<=0 and (sliding or (held(14) and not low))):
+	if casings and casings.crossed(0,before,base_pos,jump_y<=0 and (sliding or (run and not low))):
 		radio.foley(cam,"casing",1.)
 	velocity=(base_pos-before)/maxf(.0001,dt)
 	if terrain:velocity.y=0.
@@ -1722,10 +1738,7 @@ func _input(e):
 		actions[i]=e.pressed
 		if not e.pressed:
 			return
-		if latch(i):
-			locked[i]=not held(i)
-			if i in [6,7] and held(i):
-				locked[13-i]=false
+		press_action(i)
 		if fair() and (i==14 or (i==10 and held(14))):lower_scope()
 		if mode==4 and i in [15,16] and elapsed>=0 and not unavailable() and not gear.menu:
 			if i==16:melee()
@@ -1822,7 +1835,7 @@ func _process(dt):
 	if mode!=3:
 		var axes=Vector2(int(held(3))-int(held(2)),int(held(0))-int(held(1)))
 		var lateral=int(held(7))-int(held(6))
-		move_player(dt,axes,held(8),held(5),lateral)
+		move_player(dt,axes,held(8),raw_held(5),lateral)
 		var want_ads=not blade.active() and travel.remaining<=0 and held(10) and not (fair() and held(14)) and not gear.busy() and not gear.menu and not unavailable()
 		if zoomed!=want_ads:
 			zoomed=want_ads

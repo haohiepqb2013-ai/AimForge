@@ -229,6 +229,36 @@ func capacity(h):
 	clients.clear()
 
 
+func helmet_key(r):
+	var event=InputEventKey.new()
+	event.keycode=KEY_T
+	event.pressed=true
+	r.g._input(event)
+
+func check_helmet(h,a,b):
+	helmet_key(b)
+	assert(not b.game.helmet)
+	for side in [h,a]:
+		var game=side.game
+		var id=a.uid if side==h else 1
+		helmet_key(side)
+		var cam=game.helmet
+		cam.tick(game,.02)
+		var pawn=game.units[id]
+		assert(cam.visible and cam.target==id and cam.feed.size==Vector2i(320,180))
+		assert(cam.feed.find_world_3d()==side.g.cam.get_world_3d() and not cam.feed.audio_listener_enable_3d)
+		assert(cam.lens.position.distance_to(pawn.eye())<.1 and cam.lens.rotation.is_equal_approx(pawn.view()))
+		assert(cam.title.text.contains(side.members[id].name) and cam.title.text.contains("100 HP"))
+		var mesh=pawn.c.actor.get_child(0)
+		assert((mesh.layers & side.g.cam.cull_mask)!=0 and (mesh.layers & cam.lens.cull_mask)==0)
+		var own=game.me.c.actor.get_child(0)
+		assert((own.layers & side.g.cam.cull_mask)==0 and (own.layers & cam.lens.cull_mask)!=0)
+		helmet_key(side)
+		assert(not cam.visible and cam.feed.render_target_update_mode==SubViewport.UPDATE_DISABLED)
+		assert(mesh.layers==1 and own.layers==1 and not game.me.c.actor.visible)
+		helmet_key(side)
+	print("COOP_HELMET_TOGGLE_VIEW_AUDIO_OK")
+
 func coop_checks(h,a,b,others):
 	port+=1
 	connect_test(h,true)
@@ -262,6 +292,27 @@ func coop_checks(h,a,b,others):
 	for c in h.g.squad.units:c.fight.bot_lockout=90.
 	var guest=h.game.units[a.uid]
 	var host=h.game.me
+	check_helmet(h,a,b)
+	guest.base=Vector3(0,0,18)
+	a.g.actions[5]=true
+	pump(10)
+	assert(guest.crouch>.6)
+	for i in 6:h.g.casings.drop(guest.base)
+	a.g.actions[0]=true
+	a.g.actions[14]=true
+	pump(14)
+	assert(guest.fast and guest.travel.remaining==0. and guest.crouch==0. and guest.noise==2)
+	assert(a.game.me.fast and a.game.me.crouch==0. and b.game.units[a.uid].fast)
+	assert(h.g.casings.ready.has(a.uid))
+	a.g.actions[5]=false
+	pump(5)
+	a.g.actions[5]=true
+	pump(7)
+	assert(guest.travel.remaining>0 and a.game.me.travel.remaining>0 and not guest.fast)
+	a.g.actions.clear()
+	pump(35)
+	h.g.casings.clear()
+	print("COOP_SPRINT_CANCEL_CASINGS_SLIDE_OK")
 	guest.base=Vector3(-5,0,13.3)
 	a.g.cam.rotation=Vector3.ZERO
 	a.g.actions[0]=true
@@ -303,6 +354,12 @@ func coop_checks(h,a,b,others):
 		if a.game.watching and b.game.units[a.uid].body.hp==0 and not a.game.last_hit.is_empty():break
 	assert(a.game.watching and a.game.follow==1 and not h.game.watching and h.game.ended=="",str([a.game.watching,a.game.follow,h.game.watching,h.game.ended,h.game.living(),a.game.living()]))
 	assert(a.game.last_hit.victim==a.uid and b.game.units[a.uid].body.hp==0)
+	assert(not a.game.helmet.visible and h.game.helmet.signal_loss.visible)
+	pump(53)
+	assert(not h.game.helmet.visible and h.game.helmet.target==0)
+	helmet_key(h)
+	assert(not h.game.helmet.visible)
+	print("COOP_HELMET_DEATH_SPECTATE_OFF_OK")
 	host.base=Vector3(0,0,0)
 	host.pose(.01)
 	h.game.attack(-1,2,Vector3(0,1.6,4),Vector3.FORWARD,false)
@@ -376,7 +433,27 @@ func coop_checks(h,a,b,others):
 	pump(26)
 	assert(b.game and b.game.watching and b.game.units.size()==5 and b.g.squad.units.size()==5)
 	assert(not b.g.casings.cells.is_empty())
-	for other in others:other.open()
+	for c in h.g.squad.units:c.fight.bot_lockout=90.
+	var ids=h.game.living()
+	ids.erase(1)
+	ids.sort()
+	for id in ids:
+		helmet_key(h)
+		assert(h.game.helmet.target==id)
+	helmet_key(h)
+	assert(not h.game.helmet.visible)
+	helmet_key(h)
+	helmet_key(h)
+	var lost_id=h.game.helmet.target
+	for other in others:
+		if other.uid==lost_id:other.open()
+	pump(15)
+	assert(h.game.helmet.signal_loss.visible and not h.game.helmet.picture.visible)
+	pump(52)
+	assert(h.game.helmet.visible and h.game.helmet.target==a.uid)
+	print("COOP_HELMET_CYCLE_DISCONNECT_OK")
+	for other in others:
+		if other.active():other.open()
 	pump()
 	assert(h.game.units.size()==2 and h.game.ended=="")
 	h.finish("Test")

@@ -51,6 +51,7 @@ func run():
 		if lv<5:m.screen()
 		await process_frame
 	print("TERRAIN_LEVELS_GATES_OK")
+	check_cancel()
 	check_walk()
 	check_jump()
 	check_brass()
@@ -98,6 +99,43 @@ func place(p):
 	g.velocity=Vector3.ZERO
 	g.crouch=0.
 	g.travel=preload("res://stealth.gd").new()
+
+func check_cancel():
+	var key=InputEventKey.new()
+	for toggle in [false,true]:
+		g.set_latch(toggle,5)
+		place(Vector3(0,0,18))
+		g.actions.clear()
+		g.locked.clear()
+		key.keycode=g.key(5)
+		key.pressed=true
+		g._input(key)
+		for i in 7:g.move_player(.02,Vector2.ZERO,false,g.raw_held(5),0)
+		assert(g.crouch>.6)
+		key.keycode=g.key(14)
+		g._input(key)
+		g.move_player(.02,Vector2.ZERO,false,g.raw_held(5),0)
+		assert(g.crouch>0 and g.crouch<.62 and not g.held(5) and not g.sprinting)
+		for i in 10:g.move_player(.02,Vector2.DOWN,false,g.raw_held(5),0)
+		assert(g.sprinting and g.crouch==0. and g.velocity.length()>4.5 and g.travel.remaining==0.)
+		key.pressed=false
+		g._input(key)
+		for i in 6:g.move_player(.02,Vector2.ZERO,false,g.raw_held(5),0)
+		assert(g.held(5)==(not toggle) and g.travel.remaining==0.)
+	g.set_latch(false,5)
+	g.actions.clear()
+	place(Vector3(0,0,18))
+	g.crouch=.62
+	terrain.boxes.append(AABB(Vector3(-1,1.4,17.5),Vector3(2,.2,1)))
+	g.actions[14]=true
+	for i in 15:
+		g.move_player(.02,Vector2.DOWN,false,false,0)
+		assert(g.held(5) and not g.sprinting and g.cam.position.y<1.4)
+	for i in 48:g.move_player(.02,Vector2.DOWN,false,false,0)
+	assert(g.sprinting and g.crouch==0. and not g.held(5))
+	terrain.boxes.pop_back()
+	g.actions.clear()
+	print("TERRAIN_SPRINT_CANCEL_HOLD_TOGGLE_CLEARANCE_OK")
 
 func check_walk():
 	place(Vector3(-5,0,14))

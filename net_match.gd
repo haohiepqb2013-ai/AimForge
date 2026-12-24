@@ -183,9 +183,7 @@ func input(e,code):
 		if code!=g.key(i):continue
 		g.actions[i]=e.pressed
 		if e.pressed:
-			if g.latch(i):
-				g.locked[i]=not g.held(i)
-				if i in [6,7] and g.held(i):g.locked[13-i]=false
+			g.press_action(i)
 			if i==14 or (i==10 and g.held(14)):g.lower_scope()
 			if i==4:action("jump")
 			if i==9:action("fire")
@@ -201,7 +199,7 @@ func controls(cmd="",arg=0):
 	var mask=0
 	if not menu and not g.gear.menu:
 		for i in 15:
-			if g.held(i):mask|=1<<i
+			if g.raw_held(i):mask|=1<<i
 	seq+=1
 	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),g.optic(me.gun),me.gun]
 	if g.room.coop:

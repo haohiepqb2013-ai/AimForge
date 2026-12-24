@@ -9,6 +9,12 @@ var delay=0.
 var low_before=false
 var quiet_jump=false
 
+# C is a physical edge for a slide, even when Shift overrides the stance.
+# A low ceiling keeps the stance low until the feet clear the overhang.
+static func wants_low(request,run,terrain,feet):
+	if terrain and terrain.ceiling(feet)<feet.y+terrain.HEIGHT-.0001:return true
+	return request and not run
+
 func step(dt,low,previous,grounded,can_slide):
 	delay=maxf(0.,delay-dt)
 	remaining=maxf(0.,remaining-dt) if can_slide and grounded else 0.
