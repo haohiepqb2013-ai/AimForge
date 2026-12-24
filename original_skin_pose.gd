@@ -15,10 +15,15 @@ var floor_at_rest := 0.0
 var floor_offset := 0.0
 var feet: Array[String] = []
 var gun: Node3D
+var inspection_gun_frame := Transform3D.IDENTITY
+var use_inspection_gun_frame := false
 var support_hand := true
 var primary_left := false
 var crouch_relaxation := 0.0
 var crouch_plant := 0.0
+var inspection_ground := INF
+var inspection_plant_both := false
+var markers: Array[Dictionary] = []
 const CROUCH_RELAXATION := .30
 
 func update_crouch(delta: float, crouching: bool, walking: bool) -> void:
@@ -33,11 +38,14 @@ func _process_modification() -> void:
 func _process_modification_with_delta(_delta: float) -> void:
 	copy_pose()
 
-func setup(source: Skeleton3D, skin_shell: Node3D, rig: Skeleton3D, aliases: Dictionary) -> bool:
+static func source_label(aliases: Dictionary, bone_name: String) -> String:
+	return aliases.get(bone_name,aliases.get(bone_name.replace("mixamorig_","mixamorig:"),""))
+
+func setup(source: Skeleton3D, skin_shell: Node3D, rig: Skeleton3D, aliases: Dictionary, points: Array = []) -> bool:
 	target = rig
 	shell = skin_shell
 	for bone in target.get_bone_count():
-		var label: String = aliases.get(str(target.get_bone_name(bone)), "")
+		var label := source_label(aliases,str(target.get_bone_name(bone)))
 		if not label.is_empty() and not target_bones.has(label):
 			target_bones[label] = bone
 	for key in ["Hips","Head","Neck","Chest","LeftUpperLeg","RightUpperLeg","LeftLowerLeg","RightLowerLeg","LeftUpperArm","RightUpperArm","LeftLowerArm","RightLowerArm","LeftHand","RightHand","LeftFoot","RightFoot"]:
@@ -67,6 +75,13 @@ func setup(source: Skeleton3D, skin_shell: Node3D, rig: Skeleton3D, aliases: Dic
 			"rest_basis":alignment * target_rest.basis.orthonormalized()
 		})
 	bindings.sort_custom(func(a,b):return a.target<b.target)
+	for point: Dictionary in points:
+		var bone := target.find_bone(point.bone)
+		if bone<0:bone=target.find_bone(str(point.bone).replace(":","_"))
+		if bone<0:continue
+		var offset: Array = point.offset
+		markers.append({"name":point.name,"group":point.group,"bone":bone,
+			"offset":Vector3(offset[0],offset[1],offset[2])})
 	floor_at_rest = foot_height(true)
 	source.add_child(self)
 	return true
@@ -107,24 +122,75 @@ func copy_pose() -> void:
 	var next_offset := clampf(driver_feet-driver_rest+floor_at_rest-foot_height(), -.35, .6)
 	shell.position.y += next_offset - floor_offset
 	floor_offset = next_offset
-	if crouch_plant > .001:
+	if is_finite(inspection_ground) and not markers.is_empty():
+		plant_profiled_soles(inspection_ground,inspection_plant_both)
+	elif crouch_plant > .001:
 		plant_crouch_feet()
 	if is_instance_valid(gun) and gun.visible:
+		if use_inspection_gun_frame:
+			gun.global_transform=inspection_gun_frame
+			fit_inspection_grips()
 		var primary := "Left" if primary_left else "Right"
 		var support := "Right" if primary_left else "Left"
 		solve_hand(primary,true)
 		if support_hand:solve_hand(support,false)
 
+func fit_inspection_grips() -> void:
+	# Shift the whole prop into reach. Never lengthen the original arm bones.
+	for pass_index in 3:
+		for primary in [false,true]:
+			var side := "Left" if primary==primary_left else "Right"
+			var shoulder := bone_point(side+"UpperArm")
+			var elbow := bone_point(side+"LowerArm")
+			var wrist := bone_point(side+"Hand")
+			var reach := shoulder.distance_to(elbow)+elbow.distance_to(wrist)-.012
+			var offset := grip_point(primary)-shoulder
+			if offset.length()>reach:
+				gun.global_position-=offset.normalized()*(offset.length()-reach)
+
 func solve_hand(side: String, primary: bool) -> void:
 	var upper: int = target_bones[side+"UpperArm"]
 	var lower: int = target_bones[side+"LowerArm"]
 	var hand: int = target_bones[side+"Hand"]
-	var frame := target.global_transform.affine_inverse()*gun.global_transform
+	var down := target.global_basis.inverse()*Vector3.DOWN
+	solve_chain(upper,lower,hand,target.to_local(grip_point(primary)),down)
+
+func grip_point(primary: bool) -> Vector3:
 	var id: int = gun.get("gun")
 	var grip: Vector3 = NativeGrip.PRIMARY[mini(id,2)] if primary else NativeGrip.SUPPORT[id]
 	if primary_left:grip.x*=-1
-	var down := target.global_basis.inverse()*Vector3.DOWN
-	solve_chain(upper,lower,hand,frame*grip,down)
+	return gun.to_global(grip)
+
+func marker_point(marker: Dictionary) -> Vector3:
+	return target.to_global(target.get_bone_global_pose(marker.bone)*marker.offset)
+
+func sole_heights() -> Vector2:
+	var heights := Vector2(INF,INF)
+	for marker in markers:
+		if marker.group!="sole":continue
+		var side := 0 if str(marker.name).ends_with(" T") else 1
+		heights[side]=minf(heights[side],marker_point(marker).y)
+	return heights
+
+func plant_profiled_soles(floor_y: float, plant_both: bool) -> void:
+	var heights := sole_heights()
+	if not heights.is_finite():return
+	var shift := clampf(floor_y-minf(heights.x,heights.y),-.18,.18)
+	var carrier := shell.get_parent() as Node3D
+	var local_shift := carrier.global_basis.inverse()*Vector3.UP*shift
+	shell.position += local_shift
+	floor_offset += local_shift.y
+	if not plant_both:return
+	for i in SIDES.size():
+		var side: String = SIDES[i]
+		var ankle: int = target_bones[side+"Foot"]
+		var pose := target.get_bone_global_pose(ankle)
+		var correction := floor_y-heights[i]-shift
+		if absf(correction)<.001:continue
+		var goal := target.to_local(target.to_global(pose.origin)+Vector3.UP*correction)
+		var forward := target.global_basis.inverse()*carrier.global_basis.z.normalized()
+		solve_chain(target_bones[side+"UpperLeg"],target_bones[side+"LowerLeg"],ankle,goal,forward)
+		set_global_orientation(ankle,pose.basis)
 
 func plant_crouch_feet() -> void:
 	var lowest := minf(bone_point(feet[0]).y,bone_point(feet[1]).y)

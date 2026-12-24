@@ -1,0 +1,738 @@
+{
+  "source": "polish_soldier.glb",
+  "display_name": "Polish Soldier",
+  "joints": [
+    {
+      "name": "base soldier1_rootJoint",
+      "parent": "base soldier1",
+      "motion": "Root",
+      "role": "motion"
+    },
+    {
+      "name": "Bone_base_soldier1",
+      "parent": "base soldier1_rootJoint",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "Bone.001_base_soldier1",
+      "parent": "Bone_base_soldier1",
+      "motion": "Hips",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.007_base_soldier1",
+      "parent": "Bone.001_base_soldier1",
+      "motion": "LeftUpperLeg",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.008_base_soldier1",
+      "parent": "Bone.007_base_soldier1",
+      "motion": "LeftLowerLeg",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.009_base_soldier1",
+      "parent": "Bone.008_base_soldier1",
+      "motion": "LeftFoot",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.010_base_soldier1",
+      "parent": "Bone.001_base_soldier1",
+      "motion": "RightUpperLeg",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.011_base_soldier1",
+      "parent": "Bone.010_base_soldier1",
+      "motion": "RightLowerLeg",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.012_base_soldier1",
+      "parent": "Bone.011_base_soldier1",
+      "motion": "RightFoot",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.002_base_soldier1",
+      "parent": "Bone_base_soldier1",
+      "motion": "Spine",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.003_base_soldier1",
+      "parent": "Bone.002_base_soldier1",
+      "motion": "Chest",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.004_base_soldier1",
+      "parent": "Bone.003_base_soldier1",
+      "motion": "Neck",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.005_base_soldier1",
+      "parent": "Bone.004_base_soldier1",
+      "motion": "Head",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.006_base_soldier1",
+      "parent": "Bone.003_base_soldier1",
+      "motion": "LeftShoulder",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.013_base_soldier1",
+      "parent": "Bone.006_base_soldier1",
+      "motion": "LeftUpperArm",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.014_base_soldier1",
+      "parent": "Bone.013_base_soldier1",
+      "motion": "LeftLowerArm",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.015_base_soldier1",
+      "parent": "Bone.014_base_soldier1",
+      "motion": "LeftHand",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.016_base_soldier1",
+      "parent": "Bone.015_base_soldier1",
+      "motion": "LeftHandThumb1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.017_base_soldier1",
+      "parent": "Bone.016_base_soldier1",
+      "motion": "LeftHandThumb2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.018_base_soldier1",
+      "parent": "Bone.017_base_soldier1",
+      "motion": "LeftHandThumb3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.019_base_soldier1",
+      "parent": "Bone.015_base_soldier1",
+      "motion": "LeftHandIndex1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.023_base_soldier1",
+      "parent": "Bone.019_base_soldier1",
+      "motion": "LeftHandIndex2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.027_base_soldier1",
+      "parent": "Bone.023_base_soldier1",
+      "motion": "LeftHandIndex3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.031_base_soldier1",
+      "parent": "Bone.027_base_soldier1",
+      "motion": "LeftHandIndex4",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.020_base_soldier1",
+      "parent": "Bone.015_base_soldier1",
+      "motion": "LeftHandMiddle1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.024_base_soldier1",
+      "parent": "Bone.020_base_soldier1",
+      "motion": "LeftHandMiddle2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.028_base_soldier1",
+      "parent": "Bone.024_base_soldier1",
+      "motion": "LeftHandMiddle3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.032_base_soldier1",
+      "parent": "Bone.028_base_soldier1",
+      "motion": "LeftHandMiddle4",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.021_base_soldier1",
+      "parent": "Bone.015_base_soldier1",
+      "motion": "LeftHandRing1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.025_base_soldier1",
+      "parent": "Bone.021_base_soldier1",
+      "motion": "LeftHandRing2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.029_base_soldier1",
+      "parent": "Bone.025_base_soldier1",
+      "motion": "LeftHandRing3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.033_base_soldier1",
+      "parent": "Bone.029_base_soldier1",
+      "motion": "LeftHandRing4",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.022_base_soldier1",
+      "parent": "Bone.015_base_soldier1",
+      "motion": "LeftHandPinky1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.026_base_soldier1",
+      "parent": "Bone.022_base_soldier1",
+      "motion": "LeftHandPinky2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.030_base_soldier1",
+      "parent": "Bone.026_base_soldier1",
+      "motion": "LeftHandPinky3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.034_base_soldier1",
+      "parent": "Bone.030_base_soldier1",
+      "motion": "LeftHandPinky4",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.035_base_soldier1",
+      "parent": "Bone.003_base_soldier1",
+      "motion": "RightShoulder",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.036_base_soldier1",
+      "parent": "Bone.035_base_soldier1",
+      "motion": "RightUpperArm",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.037_base_soldier1",
+      "parent": "Bone.036_base_soldier1",
+      "motion": "RightLowerArm",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.038_base_soldier1",
+      "parent": "Bone.037_base_soldier1",
+      "motion": "RightHand",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.039_base_soldier1",
+      "parent": "Bone.038_base_soldier1",
+      "motion": "RightHandThumb1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.040_base_soldier1",
+      "parent": "Bone.039_base_soldier1",
+      "motion": "RightHandThumb2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.041_base_soldier1",
+      "parent": "Bone.040_base_soldier1",
+      "motion": "RightHandThumb3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.042_base_soldier1",
+      "parent": "Bone.038_base_soldier1",
+      "motion": "RightHandIndex1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.046_base_soldier1",
+      "parent": "Bone.042_base_soldier1",
+      "motion": "RightHandIndex2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.050_base_soldier1",
+      "parent": "Bone.046_base_soldier1",
+      "motion": "RightHandIndex3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.054_base_soldier1",
+      "parent": "Bone.050_base_soldier1",
+      "motion": "RightHandIndex4",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.043_base_soldier1",
+      "parent": "Bone.038_base_soldier1",
+      "motion": "RightHandMiddle1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.047_base_soldier1",
+      "parent": "Bone.043_base_soldier1",
+      "motion": "RightHandMiddle2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.051_base_soldier1",
+      "parent": "Bone.047_base_soldier1",
+      "motion": "RightHandMiddle3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.055_base_soldier1",
+      "parent": "Bone.051_base_soldier1",
+      "motion": "RightHandMiddle4",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.044_base_soldier1",
+      "parent": "Bone.038_base_soldier1",
+      "motion": "RightHandRing1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.048_base_soldier1",
+      "parent": "Bone.044_base_soldier1",
+      "motion": "RightHandRing2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.052_base_soldier1",
+      "parent": "Bone.048_base_soldier1",
+      "motion": "RightHandRing3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.056_base_soldier1",
+      "parent": "Bone.052_base_soldier1",
+      "motion": "RightHandRing4",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.045_base_soldier1",
+      "parent": "Bone.038_base_soldier1",
+      "motion": "RightHandPinky1",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.049_base_soldier1",
+      "parent": "Bone.045_base_soldier1",
+      "motion": "RightHandPinky2",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.053_base_soldier1",
+      "parent": "Bone.049_base_soldier1",
+      "motion": "RightHandPinky3",
+      "role": "motion"
+    },
+    {
+      "name": "Bone.057_base_soldier1",
+      "parent": "Bone.053_base_soldier1",
+      "motion": "RightHandPinky4",
+      "role": "motion"
+    }
+  ],
+  "aliases": {
+    "base soldier1_rootJoint": "Root",
+    "Bone.001_base_soldier1": "Hips",
+    "Bone.007_base_soldier1": "LeftUpperLeg",
+    "Bone.008_base_soldier1": "LeftLowerLeg",
+    "Bone.009_base_soldier1": "LeftFoot",
+    "Bone.010_base_soldier1": "RightUpperLeg",
+    "Bone.011_base_soldier1": "RightLowerLeg",
+    "Bone.012_base_soldier1": "RightFoot",
+    "Bone.002_base_soldier1": "Spine",
+    "Bone.003_base_soldier1": "Chest",
+    "Bone.004_base_soldier1": "Neck",
+    "Bone.005_base_soldier1": "Head",
+    "Bone.006_base_soldier1": "LeftShoulder",
+    "Bone.013_base_soldier1": "LeftUpperArm",
+    "Bone.014_base_soldier1": "LeftLowerArm",
+    "Bone.015_base_soldier1": "LeftHand",
+    "Bone.016_base_soldier1": "LeftHandThumb1",
+    "Bone.017_base_soldier1": "LeftHandThumb2",
+    "Bone.018_base_soldier1": "LeftHandThumb3",
+    "Bone.019_base_soldier1": "LeftHandIndex1",
+    "Bone.023_base_soldier1": "LeftHandIndex2",
+    "Bone.027_base_soldier1": "LeftHandIndex3",
+    "Bone.031_base_soldier1": "LeftHandIndex4",
+    "Bone.020_base_soldier1": "LeftHandMiddle1",
+    "Bone.024_base_soldier1": "LeftHandMiddle2",
+    "Bone.028_base_soldier1": "LeftHandMiddle3",
+    "Bone.032_base_soldier1": "LeftHandMiddle4",
+    "Bone.021_base_soldier1": "LeftHandRing1",
+    "Bone.025_base_soldier1": "LeftHandRing2",
+    "Bone.029_base_soldier1": "LeftHandRing3",
+    "Bone.033_base_soldier1": "LeftHandRing4",
+    "Bone.022_base_soldier1": "LeftHandPinky1",
+    "Bone.026_base_soldier1": "LeftHandPinky2",
+    "Bone.030_base_soldier1": "LeftHandPinky3",
+    "Bone.034_base_soldier1": "LeftHandPinky4",
+    "Bone.035_base_soldier1": "RightShoulder",
+    "Bone.036_base_soldier1": "RightUpperArm",
+    "Bone.037_base_soldier1": "RightLowerArm",
+    "Bone.038_base_soldier1": "RightHand",
+    "Bone.039_base_soldier1": "RightHandThumb1",
+    "Bone.040_base_soldier1": "RightHandThumb2",
+    "Bone.041_base_soldier1": "RightHandThumb3",
+    "Bone.042_base_soldier1": "RightHandIndex1",
+    "Bone.046_base_soldier1": "RightHandIndex2",
+    "Bone.050_base_soldier1": "RightHandIndex3",
+    "Bone.054_base_soldier1": "RightHandIndex4",
+    "Bone.043_base_soldier1": "RightHandMiddle1",
+    "Bone.047_base_soldier1": "RightHandMiddle2",
+    "Bone.051_base_soldier1": "RightHandMiddle3",
+    "Bone.055_base_soldier1": "RightHandMiddle4",
+    "Bone.044_base_soldier1": "RightHandRing1",
+    "Bone.048_base_soldier1": "RightHandRing2",
+    "Bone.052_base_soldier1": "RightHandRing3",
+    "Bone.056_base_soldier1": "RightHandRing4",
+    "Bone.045_base_soldier1": "RightHandPinky1",
+    "Bone.049_base_soldier1": "RightHandPinky2",
+    "Bone.053_base_soldier1": "RightHandPinky3",
+    "Bone.057_base_soldier1": "RightHandPinky4"
+  },
+  "markers": [
+    {
+      "name": "Mũ",
+      "group": "gear",
+      "bone": "Bone.005_base_soldier1",
+      "offset": [
+        0.0,
+        0.1662,
+        0.01842
+      ]
+    },
+    {
+      "name": "Mặt nạ",
+      "group": "gear",
+      "bone": "Bone.005_base_soldier1",
+      "offset": [
+        0.0,
+        0.14659,
+        0.1314
+      ]
+    },
+    {
+      "name": "Bộ lọc",
+      "group": "gear",
+      "bone": "Bone.005_base_soldier1",
+      "offset": [
+        0.08792,
+        0.08794,
+        0.16339
+      ]
+    },
+    {
+      "name": "Áo giáp",
+      "group": "gear",
+      "bone": "Bone.003_base_soldier1",
+      "offset": [
+        -0.0162,
+        -0.04952,
+        0.0558
+      ]
+    },
+    {
+      "name": "Túi đạn",
+      "group": "gear",
+      "bone": "Bone.001_base_soldier1",
+      "offset": [
+        0.01635,
+        -0.00863,
+        -0.25774
+      ]
+    },
+    {
+      "name": "Lòng bàn tay T",
+      "group": "hand",
+      "bone": "Bone.015_base_soldier1",
+      "offset": [
+        -0.0,
+        0.02154,
+        0.0
+      ]
+    },
+    {
+      "name": "Gót T",
+      "group": "sole",
+      "bone": "Bone.009_base_soldier1",
+      "offset": [
+        0.00629,
+        -0.04689,
+        -0.12075
+      ]
+    },
+    {
+      "name": "Mũi T",
+      "group": "sole",
+      "bone": "Bone.009_base_soldier1",
+      "offset": [
+        0.05206,
+        0.27065,
+        -0.0256
+      ]
+    },
+    {
+      "name": "Lòng bàn tay P",
+      "group": "hand",
+      "bone": "Bone.038_base_soldier1",
+      "offset": [
+        -0.0,
+        0.02154,
+        0.0
+      ]
+    },
+    {
+      "name": "Gót P",
+      "group": "sole",
+      "bone": "Bone.012_base_soldier1",
+      "offset": [
+        -0.00596,
+        -0.04689,
+        -0.12077
+      ]
+    },
+    {
+      "name": "Mũi P",
+      "group": "sole",
+      "bone": "Bone.012_base_soldier1",
+      "offset": [
+        -0.05199,
+        0.27065,
+        -0.02574
+      ]
+    }
+  ],
+  "equipment": [
+    {
+      "mesh": "n e h 2_0",
+      "material": "material",
+      "parent_joint": "Bone.005_base_soldier1"
+    },
+    {
+      "mesh": "pol filter_0",
+      "material": "pol_filter",
+      "parent_joint": "Bone.005_base_soldier1"
+    },
+    {
+      "mesh": "pol gas mask_0",
+      "material": "pol_gas_mask",
+      "parent_joint": "Bone.005_base_soldier1"
+    },
+    {
+      "mesh": "pol gas mask_1",
+      "material": "glass",
+      "parent_joint": "Bone.005_base_soldier1"
+    },
+    {
+      "mesh": "pol helmet_0",
+      "material": "pol_helmet",
+      "parent_joint": "Bone.005_base_soldier1"
+    },
+    {
+      "mesh": "WZ96 Beryl_0",
+      "material": "WZ96_Beryl",
+      "parent_joint": "Bone.038_base_soldier1"
+    },
+    {
+      "mesh": "boot war1_0",
+      "material": "boot_war1",
+      "influences": {
+        "Bone.008_base_soldier1": 0.25,
+        "Bone.011_base_soldier1": 0.25,
+        "Bone.012_base_soldier1": 0.246,
+        "Bone.009_base_soldier1": 0.246
+      }
+    },
+    {
+      "mesh": "magb_0",
+      "material": "magb",
+      "influences": {
+        "Bone.002_base_soldier1": 0.406,
+        "Bone.010_base_soldier1": 0.241,
+        "Bone_base_soldier1": 0.22,
+        "Bone.001_base_soldier1": 0.133
+      }
+    },
+    {
+      "mesh": "WZ96 Beryl mag_0",
+      "material": "WZ96_Beryl",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "magb 2_0",
+      "material": "magb",
+      "influences": {
+        "Bone.002_base_soldier1": 0.406,
+        "Bone.010_base_soldier1": 0.241,
+        "Bone_base_soldier1": 0.22,
+        "Bone.001_base_soldier1": 0.133
+      }
+    },
+    {
+      "mesh": "WZ96 Beryl mag 2_0",
+      "material": "WZ96_Beryl",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "magb 3_0",
+      "material": "magb",
+      "influences": {
+        "Bone.002_base_soldier1": 0.406,
+        "Bone.010_base_soldier1": 0.241,
+        "Bone_base_soldier1": 0.22,
+        "Bone.001_base_soldier1": 0.133
+      }
+    },
+    {
+      "mesh": "WZ96 Beryl mag 3_0",
+      "material": "WZ96_Beryl",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "pol bproof_0",
+      "material": "pol_bproof",
+      "influences": {
+        "Bone.002_base_soldier1": 0.253,
+        "Bone_base_soldier1": 0.253,
+        "Bone.001_base_soldier1": 0.14,
+        "Bone.006_base_soldier1": 0.129,
+        "Bone.035_base_soldier1": 0.115,
+        "Bone.003_base_soldier1": 0.088,
+        "Bone.005_base_soldier1": 0.014
+      }
+    },
+    {
+      "mesh": "pol hand_0",
+      "material": "pol_hand",
+      "influences": {
+        "Bone.037_base_soldier1": 0.037,
+        "Bone.014_base_soldier1": 0.037,
+        "Bone.057_base_soldier1": 0.037,
+        "Bone.034_base_soldier1": 0.037,
+        "Bone.032_base_soldier1": 0.037,
+        "Bone.055_base_soldier1": 0.037,
+        "Bone.041_base_soldier1": 0.033,
+        "Bone.018_base_soldier1": 0.033,
+        "Bone.056_base_soldier1": 0.033,
+        "Bone.033_base_soldier1": 0.033,
+        "Bone.054_base_soldier1": 0.033,
+        "Bone.031_base_soldier1": 0.033,
+        "Bone.027_base_soldier1": 0.028,
+        "Bone.050_base_soldier1": 0.028,
+        "Bone.023_base_soldier1": 0.027,
+        "Bone.046_base_soldier1": 0.027,
+        "Bone.024_base_soldier1": 0.025,
+        "Bone.047_base_soldier1": 0.025,
+        "Bone.045_base_soldier1": 0.024,
+        "Bone.022_base_soldier1": 0.024,
+        "Bone.053_base_soldier1": 0.024,
+        "Bone.030_base_soldier1": 0.024,
+        "Bone.029_base_soldier1": 0.023,
+        "Bone.052_base_soldier1": 0.023,
+        "Bone.026_base_soldier1": 0.022,
+        "Bone.049_base_soldier1": 0.022,
+        "Bone.048_base_soldier1": 0.022,
+        "Bone.025_base_soldier1": 0.022,
+        "Bone.015_base_soldier1": 0.02,
+        "Bone.038_base_soldier1": 0.02,
+        "Bone.051_base_soldier1": 0.019,
+        "Bone.028_base_soldier1": 0.019,
+        "Bone.039_base_soldier1": 0.014,
+        "Bone.016_base_soldier1": 0.014,
+        "Bone.042_base_soldier1": 0.013,
+        "Bone.019_base_soldier1": 0.013,
+        "Bone.017_base_soldier1": 0.012,
+        "Bone.040_base_soldier1": 0.012
+      }
+    },
+    {
+      "mesh": "pol head_0",
+      "material": "pol_head",
+      "influences": {
+        "Bone.005_base_soldier1": 0.915,
+        "Bone.004_base_soldier1": 0.065
+      }
+    },
+    {
+      "mesh": "pol jaket_0",
+      "material": "pol_jaket",
+      "influences": {
+        "Bone.010_base_soldier1": 0.131,
+        "Bone.037_base_soldier1": 0.113,
+        "Bone.014_base_soldier1": 0.112,
+        "Bone.013_base_soldier1": 0.111,
+        "Bone.036_base_soldier1": 0.111,
+        "Bone.001_base_soldier1": 0.07,
+        "Bone.006_base_soldier1": 0.069,
+        "Bone.035_base_soldier1": 0.066,
+        "Bone.002_base_soldier1": 0.064,
+        "Bone.007_base_soldier1": 0.054,
+        "Bone.003_base_soldier1": 0.026,
+        "Bone_base_soldier1": 0.026,
+        "Bone.004_base_soldier1": 0.024,
+        "Bone.005_base_soldier1": 0.02
+      }
+    },
+    {
+      "mesh": "pol pants_0",
+      "material": "pol_pants",
+      "influences": {
+        "Bone.008_base_soldier1": 0.26,
+        "Bone.011_base_soldier1": 0.258,
+        "Bone.010_base_soldier1": 0.23,
+        "Bone.007_base_soldier1": 0.228,
+        "Bone.001_base_soldier1": 0.024
+      }
+    },
+    {
+      "mesh": "RGZ89 1_0",
+      "material": "RGZ89",
+      "influences": {
+        "Bone.002_base_soldier1": 0.533,
+        "Bone.001_base_soldier1": 0.242,
+        "Bone_base_soldier1": 0.136,
+        "Bone.006_base_soldier1": 0.089
+      }
+    },
+    {
+      "mesh": "RGZ89 2_0",
+      "material": "RGZ89",
+      "influences": {
+        "Bone.002_base_soldier1": 0.533,
+        "Bone.001_base_soldier1": 0.242,
+        "Bone_base_soldier1": 0.136,
+        "Bone.006_base_soldier1": 0.089
+      }
+    }
+  ],
+  "hidden_alternatives": [
+    "WZ96 Beryl_0"
+  ]
+}

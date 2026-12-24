@@ -14,7 +14,20 @@ const LIVE_MODELS=["characters/operator","weapons/0","weapons/1","weapons/2"]
 const SKETCHFAB_WEAPONS = ["weapons/0", "weapons/2", "weapons/5"]
 const OriginalSkinPose = preload("res://original_skin_pose.gd")
 const ORIGINAL_SKINS = "characters/original_skins/"
+const RIG_PROFILES = [
+	"black_division", "shturman", "umbrella", "velikan",
+	"polish_soldier", "swat_operator", "swat_remastered", "swat_4k_remaster",
+]
 static var original_skin_maps: Array = []
+static var rig_profiles := {}
+
+static func rig_profile(skin_id: int) -> Dictionary:
+	if skin_id<0 or skin_id>=RIG_PROFILES.size():return {}
+	if not rig_profiles.has(skin_id):
+		var path := "res://art/rig_profiles/%s.json" % RIG_PROFILES[skin_id]
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		rig_profiles[skin_id]=parsed if parsed is Dictionary else {}
+	return rig_profiles[skin_id]
 
 static func character(skin_id: int) -> Node3D:
 	var driver: Node3D = instance("characters/operator")
@@ -51,8 +64,10 @@ static func attach_original_skin(driver: Node3D, skin_id: int) -> void:
 	var rig: Skeleton3D = rigs[0]
 	var source_bones := {}
 	var aliases: Dictionary = original_skin_maps[skin_id]
+	var profile := rig_profile(skin_id)
+	if profile.has("aliases"):aliases=profile.aliases
 	for i in rig.get_bone_count():
-		var label: String = aliases.get(str(rig.get_bone_name(i)),"")
+		var label := OriginalSkinPose.source_label(aliases,str(rig.get_bone_name(i)))
 		if not label.is_empty() and not source_bones.has(label):source_bones[label]=i
 	for label in ["Head","LeftFoot","RightFoot","LeftUpperArm","RightUpperArm"]:
 		if not source_bones.has(label):
@@ -86,13 +101,16 @@ static func attach_original_skin(driver: Node3D, skin_id: int) -> void:
 	# including binds and vertex weights, stay as authored.
 	for clip in source.find_children("*","AnimationPlayer",true,false):clip.active=false
 	var link := OriginalSkinPose.new()
-	if not link.setup(ref,shell,rig,aliases):
+	if not link.setup(ref,shell,rig,aliases,profile.get("markers",[])):
 		link.free()
 		shell.free()
 		return
 	driver.set_meta("original_skin_pose",link)
 	ref.set_meta("original_skin_pose",link)
 	for mesh in meshes:mesh.hide()
+	for name in profile.get("hidden_alternatives",[]):
+		var alternative := source.find_child(name,true,false) as MeshInstance3D
+		if alternative:alternative.hide()
 
 static func active_model_key(file: String) -> String:
 	if file in SKETCHFAB_WEAPONS:

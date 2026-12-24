@@ -1,0 +1,757 @@
+{
+  "source": "s.w.a.t._operator-_4k_followers_special_remaster.glb",
+  "display_name": "SWAT 4K Remaster",
+  "joints": [
+    {
+      "name": "GLTF_created_0_rootJoint",
+      "parent": "GLTF_created_0",
+      "motion": "Root",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:Hips_63",
+      "parent": "GLTF_created_0_rootJoint",
+      "motion": "Hips",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:Spine_52",
+      "parent": "mixamorig:Hips_63",
+      "motion": "Spine",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:Spine1_51",
+      "parent": "mixamorig:Spine_52",
+      "motion": "Chest",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:Neck_2",
+      "parent": "mixamorig:Spine1_51",
+      "motion": "Neck",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:Head_1",
+      "parent": "mixamorig:Neck_2",
+      "motion": "Head",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:HeadTop_End_0",
+      "parent": "mixamorig:Head_1",
+      "motion": "HeadTop_End",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftShoulder_26",
+      "parent": "mixamorig:Spine1_51",
+      "motion": "LeftShoulder",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftArm_25",
+      "parent": "mixamorig:LeftShoulder_26",
+      "motion": "LeftUpperArm",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftForeArm_24",
+      "parent": "mixamorig:LeftArm_25",
+      "motion": "LeftLowerArm",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHand_23",
+      "parent": "mixamorig:LeftForeArm_24",
+      "motion": "LeftHand",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandThumb1_6",
+      "parent": "mixamorig:LeftHand_23",
+      "motion": "LeftHandThumb1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandThumb2_5",
+      "parent": "mixamorig:LeftHandThumb1_6",
+      "motion": "LeftHandThumb2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandThumb3_4",
+      "parent": "mixamorig:LeftHandThumb2_5",
+      "motion": "LeftHandThumb3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandThumb4_3",
+      "parent": "mixamorig:LeftHandThumb3_4",
+      "motion": "LeftHandThumb4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandIndex1_10",
+      "parent": "mixamorig:LeftHand_23",
+      "motion": "LeftHandIndex1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandIndex2_9",
+      "parent": "mixamorig:LeftHandIndex1_10",
+      "motion": "LeftHandIndex2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandIndex3_8",
+      "parent": "mixamorig:LeftHandIndex2_9",
+      "motion": "LeftHandIndex3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandIndex4_7",
+      "parent": "mixamorig:LeftHandIndex3_8",
+      "motion": "LeftHandIndex4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandMiddle1_14",
+      "parent": "mixamorig:LeftHand_23",
+      "motion": "LeftHandMiddle1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandMiddle2_13",
+      "parent": "mixamorig:LeftHandMiddle1_14",
+      "motion": "LeftHandMiddle2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandMiddle3_12",
+      "parent": "mixamorig:LeftHandMiddle2_13",
+      "motion": "LeftHandMiddle3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandMiddle4_11",
+      "parent": "mixamorig:LeftHandMiddle3_12",
+      "motion": "LeftHandMiddle4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandRing1_18",
+      "parent": "mixamorig:LeftHand_23",
+      "motion": "LeftHandRing1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandRing2_17",
+      "parent": "mixamorig:LeftHandRing1_18",
+      "motion": "LeftHandRing2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandRing3_16",
+      "parent": "mixamorig:LeftHandRing2_17",
+      "motion": "LeftHandRing3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandRing4_15",
+      "parent": "mixamorig:LeftHandRing3_16",
+      "motion": "LeftHandRing4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandPinky1_22",
+      "parent": "mixamorig:LeftHand_23",
+      "motion": "LeftHandPinky1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandPinky2_21",
+      "parent": "mixamorig:LeftHandPinky1_22",
+      "motion": "LeftHandPinky2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandPinky3_20",
+      "parent": "mixamorig:LeftHandPinky2_21",
+      "motion": "LeftHandPinky3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftHandPinky4_19",
+      "parent": "mixamorig:LeftHandPinky3_20",
+      "motion": "LeftHandPinky4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightShoulder_50",
+      "parent": "mixamorig:Spine1_51",
+      "motion": "RightShoulder",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightArm_49",
+      "parent": "mixamorig:RightShoulder_50",
+      "motion": "RightUpperArm",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightForeArm_48",
+      "parent": "mixamorig:RightArm_49",
+      "motion": "RightLowerArm",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHand_47",
+      "parent": "mixamorig:RightForeArm_48",
+      "motion": "RightHand",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandThumb1_30",
+      "parent": "mixamorig:RightHand_47",
+      "motion": "RightHandThumb1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandThumb2_29",
+      "parent": "mixamorig:RightHandThumb1_30",
+      "motion": "RightHandThumb2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandThumb3_28",
+      "parent": "mixamorig:RightHandThumb2_29",
+      "motion": "RightHandThumb3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandThumb4_27",
+      "parent": "mixamorig:RightHandThumb3_28",
+      "motion": "RightHandThumb4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandIndex1_34",
+      "parent": "mixamorig:RightHand_47",
+      "motion": "RightHandIndex1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandIndex2_33",
+      "parent": "mixamorig:RightHandIndex1_34",
+      "motion": "RightHandIndex2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandIndex3_32",
+      "parent": "mixamorig:RightHandIndex2_33",
+      "motion": "RightHandIndex3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandIndex4_31",
+      "parent": "mixamorig:RightHandIndex3_32",
+      "motion": "RightHandIndex4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandMiddle1_38",
+      "parent": "mixamorig:RightHand_47",
+      "motion": "RightHandMiddle1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandMiddle2_37",
+      "parent": "mixamorig:RightHandMiddle1_38",
+      "motion": "RightHandMiddle2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandMiddle3_36",
+      "parent": "mixamorig:RightHandMiddle2_37",
+      "motion": "RightHandMiddle3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandMiddle4_35",
+      "parent": "mixamorig:RightHandMiddle3_36",
+      "motion": "RightHandMiddle4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandRing1_42",
+      "parent": "mixamorig:RightHand_47",
+      "motion": "RightHandRing1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandRing2_41",
+      "parent": "mixamorig:RightHandRing1_42",
+      "motion": "RightHandRing2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandRing3_40",
+      "parent": "mixamorig:RightHandRing2_41",
+      "motion": "RightHandRing3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandRing4_39",
+      "parent": "mixamorig:RightHandRing3_40",
+      "motion": "RightHandRing4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandPinky1_46",
+      "parent": "mixamorig:RightHand_47",
+      "motion": "RightHandPinky1",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandPinky2_45",
+      "parent": "mixamorig:RightHandPinky1_46",
+      "motion": "RightHandPinky2",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandPinky3_44",
+      "parent": "mixamorig:RightHandPinky2_45",
+      "motion": "RightHandPinky3",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightHandPinky4_43",
+      "parent": "mixamorig:RightHandPinky3_44",
+      "motion": "RightHandPinky4",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftUpLeg_57",
+      "parent": "mixamorig:Hips_63",
+      "motion": "LeftUpperLeg",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftLeg_56",
+      "parent": "mixamorig:LeftUpLeg_57",
+      "motion": "LeftLowerLeg",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftFoot_55",
+      "parent": "mixamorig:LeftLeg_56",
+      "motion": "LeftFoot",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftToeBase_54",
+      "parent": "mixamorig:LeftFoot_55",
+      "motion": "LeftToeBase",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:LeftToe_End_53",
+      "parent": "mixamorig:LeftToeBase_54",
+      "motion": "LeftToe_End",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightUpLeg_62",
+      "parent": "mixamorig:Hips_63",
+      "motion": "RightUpperLeg",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightLeg_61",
+      "parent": "mixamorig:RightUpLeg_62",
+      "motion": "RightLowerLeg",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightFoot_60",
+      "parent": "mixamorig:RightLeg_61",
+      "motion": "RightFoot",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightToeBase_59",
+      "parent": "mixamorig:RightFoot_60",
+      "motion": "RightToeBase",
+      "role": "motion"
+    },
+    {
+      "name": "mixamorig:RightToe_End_58",
+      "parent": "mixamorig:RightToeBase_59",
+      "motion": "RightToe_End",
+      "role": "motion"
+    }
+  ],
+  "aliases": {
+    "GLTF_created_0_rootJoint": "Root",
+    "mixamorig:Hips_63": "Hips",
+    "mixamorig:Spine_52": "Spine",
+    "mixamorig:Spine1_51": "Chest",
+    "mixamorig:Neck_2": "Neck",
+    "mixamorig:Head_1": "Head",
+    "mixamorig:HeadTop_End_0": "HeadTop_End",
+    "mixamorig:LeftShoulder_26": "LeftShoulder",
+    "mixamorig:LeftArm_25": "LeftUpperArm",
+    "mixamorig:LeftForeArm_24": "LeftLowerArm",
+    "mixamorig:LeftHand_23": "LeftHand",
+    "mixamorig:LeftHandThumb1_6": "LeftHandThumb1",
+    "mixamorig:LeftHandThumb2_5": "LeftHandThumb2",
+    "mixamorig:LeftHandThumb3_4": "LeftHandThumb3",
+    "mixamorig:LeftHandThumb4_3": "LeftHandThumb4",
+    "mixamorig:LeftHandIndex1_10": "LeftHandIndex1",
+    "mixamorig:LeftHandIndex2_9": "LeftHandIndex2",
+    "mixamorig:LeftHandIndex3_8": "LeftHandIndex3",
+    "mixamorig:LeftHandIndex4_7": "LeftHandIndex4",
+    "mixamorig:LeftHandMiddle1_14": "LeftHandMiddle1",
+    "mixamorig:LeftHandMiddle2_13": "LeftHandMiddle2",
+    "mixamorig:LeftHandMiddle3_12": "LeftHandMiddle3",
+    "mixamorig:LeftHandMiddle4_11": "LeftHandMiddle4",
+    "mixamorig:LeftHandRing1_18": "LeftHandRing1",
+    "mixamorig:LeftHandRing2_17": "LeftHandRing2",
+    "mixamorig:LeftHandRing3_16": "LeftHandRing3",
+    "mixamorig:LeftHandRing4_15": "LeftHandRing4",
+    "mixamorig:LeftHandPinky1_22": "LeftHandPinky1",
+    "mixamorig:LeftHandPinky2_21": "LeftHandPinky2",
+    "mixamorig:LeftHandPinky3_20": "LeftHandPinky3",
+    "mixamorig:LeftHandPinky4_19": "LeftHandPinky4",
+    "mixamorig:RightShoulder_50": "RightShoulder",
+    "mixamorig:RightArm_49": "RightUpperArm",
+    "mixamorig:RightForeArm_48": "RightLowerArm",
+    "mixamorig:RightHand_47": "RightHand",
+    "mixamorig:RightHandThumb1_30": "RightHandThumb1",
+    "mixamorig:RightHandThumb2_29": "RightHandThumb2",
+    "mixamorig:RightHandThumb3_28": "RightHandThumb3",
+    "mixamorig:RightHandThumb4_27": "RightHandThumb4",
+    "mixamorig:RightHandIndex1_34": "RightHandIndex1",
+    "mixamorig:RightHandIndex2_33": "RightHandIndex2",
+    "mixamorig:RightHandIndex3_32": "RightHandIndex3",
+    "mixamorig:RightHandIndex4_31": "RightHandIndex4",
+    "mixamorig:RightHandMiddle1_38": "RightHandMiddle1",
+    "mixamorig:RightHandMiddle2_37": "RightHandMiddle2",
+    "mixamorig:RightHandMiddle3_36": "RightHandMiddle3",
+    "mixamorig:RightHandMiddle4_35": "RightHandMiddle4",
+    "mixamorig:RightHandRing1_42": "RightHandRing1",
+    "mixamorig:RightHandRing2_41": "RightHandRing2",
+    "mixamorig:RightHandRing3_40": "RightHandRing3",
+    "mixamorig:RightHandRing4_39": "RightHandRing4",
+    "mixamorig:RightHandPinky1_46": "RightHandPinky1",
+    "mixamorig:RightHandPinky2_45": "RightHandPinky2",
+    "mixamorig:RightHandPinky3_44": "RightHandPinky3",
+    "mixamorig:RightHandPinky4_43": "RightHandPinky4",
+    "mixamorig:LeftUpLeg_57": "LeftUpperLeg",
+    "mixamorig:LeftLeg_56": "LeftLowerLeg",
+    "mixamorig:LeftFoot_55": "LeftFoot",
+    "mixamorig:LeftToeBase_54": "LeftToeBase",
+    "mixamorig:LeftToe_End_53": "LeftToe_End",
+    "mixamorig:RightUpLeg_62": "RightUpperLeg",
+    "mixamorig:RightLeg_61": "RightLowerLeg",
+    "mixamorig:RightFoot_60": "RightFoot",
+    "mixamorig:RightToeBase_59": "RightToeBase",
+    "mixamorig:RightToe_End_58": "RightToe_End"
+  },
+  "markers": [
+    {
+      "name": "Bộ đồ đầu",
+      "group": "gear",
+      "bone": "mixamorig:Head_1",
+      "offset": [
+        -0.00579,
+        0.07773,
+        0.04553
+      ]
+    },
+    {
+      "name": "Lòng bàn tay T",
+      "group": "hand",
+      "bone": "mixamorig:LeftHand_23",
+      "offset": [
+        -0.00761,
+        0.07381,
+        -0.0026
+      ]
+    },
+    {
+      "name": "Gót T",
+      "group": "sole",
+      "bone": "mixamorig:LeftFoot_55",
+      "offset": [
+        0.01413,
+        0.0221,
+        -0.14536
+      ]
+    },
+    {
+      "name": "Mũi T",
+      "group": "sole",
+      "bone": "mixamorig:LeftToeBase_54",
+      "offset": [
+        -0.00748,
+        0.05117,
+        -0.01526
+      ]
+    },
+    {
+      "name": "Lòng bàn tay P",
+      "group": "hand",
+      "bone": "mixamorig:RightHand_47",
+      "offset": [
+        0.00839,
+        0.07328,
+        -0.00171
+      ]
+    },
+    {
+      "name": "Gót P",
+      "group": "sole",
+      "bone": "mixamorig:RightFoot_60",
+      "offset": [
+        -0.01041,
+        0.01918,
+        -0.14779
+      ]
+    },
+    {
+      "name": "Mũi P",
+      "group": "sole",
+      "bone": "mixamorig:RightToeBase_59",
+      "offset": [
+        0.01148,
+        0.04761,
+        -0.01511
+      ]
+    }
+  ],
+  "equipment": [
+    {
+      "mesh": "Object_7",
+      "material": "Body.001",
+      "influences": {
+        "mixamorig:Spine_52": 0.451,
+        "mixamorig:Spine1_51": 0.182,
+        "mixamorig:RightHand_47": 0.038,
+        "mixamorig:RightFoot_60": 0.028,
+        "mixamorig:LeftHand_23": 0.027,
+        "mixamorig:LeftFoot_55": 0.026,
+        "mixamorig:LeftShoulder_26": 0.026,
+        "mixamorig:LeftLeg_56": 0.022,
+        "mixamorig:RightLeg_61": 0.021,
+        "mixamorig:RightShoulder_50": 0.016,
+        "mixamorig:LeftToeBase_54": 0.014,
+        "mixamorig:RightToeBase_59": 0.013
+      }
+    },
+    {
+      "mesh": "Object_8",
+      "material": "HeadGear.001",
+      "influences": {
+        "mixamorig:Head_1": 0.995
+      }
+    },
+    {
+      "mesh": "Object_9",
+      "material": "Eyelashes.001",
+      "influences": {
+        "mixamorig:Head_1": 1.0
+      }
+    },
+    {
+      "mesh": "Object_75",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_77",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_79",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_81",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_83",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_85",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_87",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_89",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_91",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_93",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_95",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_97",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_99",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_101",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_103",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_105",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_107",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_109",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_111",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_113",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_115",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_117",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_119",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_121",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_123",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_125",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_127",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_129",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_131",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_133",
+      "material": "KSVR",
+      "parent_joint": ""
+    },
+    {
+      "mesh": "Object_135",
+      "material": "KSVR",
+      "parent_joint": ""
+    }
+  ],
+  "hidden_alternatives": [
+    "Object_101",
+    "Object_103",
+    "Object_105",
+    "Object_107",
+    "Object_109",
+    "Object_111",
+    "Object_113",
+    "Object_115",
+    "Object_117",
+    "Object_119",
+    "Object_121",
+    "Object_123",
+    "Object_125",
+    "Object_127",
+    "Object_129",
+    "Object_131",
+    "Object_133",
+    "Object_135",
+    "Object_75",
+    "Object_77",
+    "Object_79",
+    "Object_81",
+    "Object_83",
+    "Object_85",
+    "Object_87",
+    "Object_89",
+    "Object_91",
+    "Object_93",
+    "Object_95",
+    "Object_97",
+    "Object_99"
+  ]
+}

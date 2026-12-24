@@ -4,6 +4,10 @@
 
 ## Bản hiện tại
 
+- Đại ka đã duyệt Black Division trước khi áp dụng quy trình cho bảy mẫu còn lại. `art/rig_profiles/` có một hồ sơ JSON cho mỗi GLB, ghi tên xương và xương cha gốc, ánh xạ từng khớp chính, nhóm trọng số mesh và điểm tham chiếu đồ/tay/gót/mũi giày. `tools/audit_soldier_rigs.py` dựng cả bộ hồ sơ từ `Sketchfab/soldier/`. Xương phụ giữ quan hệ cha–con gốc, các khớp chính có ánh xạ duy nhất. Giữ nguyên tệp GLB, mesh, trọng số, độ dài xương và tỉ lệ gốc. Bản hiển thị ẩn một số mesh thay thế chồng nhau và đạo cụ trưng bày riêng theo hồ sơ.
+- **F2** trong khu Kiểm tra áp dụng cho cả tám skin: hiện khớp → hiện đồ và điểm tiếp xúc → chỉ hiện rig → tắt. Màu lam là khớp điều khiển, xám là xương phụ, cam là đồ, lục là đế giày, hồng là lòng bàn tay và vàng là mục tiêu cổ tay trên súng. **F4** đổi góc. Khi đứng/ngồi tại chỗ, căn cả hai đế; khi đi ngồi, căn chân thấp hơn và giữ pha nhấc chân. Súng trong khu Kiểm tra được đưa vào tầm với của hai tay dựa trên chiều dài xương của từng mẫu.
+- Đã kiểm tra trên Godot 4.8 với bản đủ tài nguyên: cả tám hồ sơ nạp đúng số xương, giữ bone rest và vị trí cục bộ, chuyển qua đủ lớp F2, và kiểm tra điểm đế cùng hai cổ tay khi đứng, ngồi, đi ngồi thẳng với Colt M4A1. Đã xem ảnh render tư thế ngồi. Chưa đối chiếu toàn bộ các hướng đi, mặt dốc, mọi khẩu súng hoặc nạp đạn. Bản đầy đủ vẫn cần các GLB cục bộ theo manifest.
+
 - AimForge chạy bằng Godot 4.8, OpenGL Compatibility. Giao tiếp tiếng Việt, xưng đệ và gọi người dùng là đại ka.
 - Máy Windows chạy trực tiếp `E:/đại ka test/AimForge/AimForge.exe`. Launcher đọc project tại thư mục đó, hiện là thư mục triển khai không có `.git`. Bản Git riêng có thể nằm tại `C:/Users/HaoHiep/AimForge-Git` và chứa sửa đổi chưa commit từ thử nghiệm trước. Dùng bản chạy tại ổ E làm nguồn đối chiếu khi đại ka yêu cầu đồng bộ bản đang chơi. Kiểm tra diff, không ghi đè thay đổi cục bộ.
 - Từ mốc `caffc06`, nhánh đã có khu **Kiểm tra**. F4 luân phiên qua vai, góc trước và góc nhìn thứ nhất. F6 thêm tối đa năm địch đứng yên, F5 xóa địch, Esc thoát. Tia thử báo vùng trúng. F3 xem ba mẫu súng tối ưu, F4/Esc quay lại khu.
