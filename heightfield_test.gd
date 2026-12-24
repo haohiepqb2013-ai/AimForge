@@ -90,6 +90,8 @@ func check_schema(site):
 	assert(resolved and is_equal_approx(resolved.doc.speaker[1],3.2))
 	assert(resolved.surfaces[0][1]=="stone" and resolved.surfaces[2][1]=="grass")
 	data.stairs=[]
+	assert(g.maps.parse(JSON.stringify(data)))
+	data.stairs=[{}]
 	assert(not g.maps.parse(JSON.stringify(data)))
 	print("HEIGHTFIELD_SCHEMA_SURFACES_OK")
 

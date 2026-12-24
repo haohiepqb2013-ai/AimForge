@@ -12,7 +12,7 @@ var quiet_jump=false
 # C is a physical edge for a slide, even when Shift overrides the stance.
 # A low ceiling keeps the stance low until the feet clear the overhang.
 static func wants_low(request,run,terrain,feet):
-	if terrain and terrain.ceiling(feet)<feet.y+terrain.HEIGHT-.0001:return true
+	if terrain and terrain.forced_low(feet):return true
 	return request and not run
 
 func step(dt,low,previous,grounded,can_slide):
@@ -41,6 +41,9 @@ static func surface(theme,point,zones):
 	return "stone"
 
 static func ground(game,point):
+	if game.terrain:
+		var material=game.terrain.surface_at(point)
+		if material!="":return game.custom.MATERIALS[material]
 	return surface(game.custom.theme if game.custom else game.current_map,point,game.custom.surfaces if game.custom else [])
 
 # One arena-local spatial hash. Only occupied cells and cooldowns are retained.

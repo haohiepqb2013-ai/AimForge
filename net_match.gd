@@ -350,6 +350,7 @@ func first_person(dt):
 	g.base_pos=me.base
 	g.jump_y=me.jump
 	g.crouch=me.crouch
+	if g.terrain and g.held(14) and me.jump<=0 and g.terrain.forced_low(me.base):g.cue.text="Trần thấp"
 	g.travel.remaining=me.travel.remaining
 	g.blade.drawn=me.c.blade.drawn
 	g.blade.time=me.c.blade.time

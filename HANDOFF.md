@@ -1,3 +1,49 @@
+# AimForge · Map v2 · Chặng 2 · Công trình và cầu thang
+
+Nhánh `aimforge-map-v2-stage2` bắt đầu tại [v0.1-map-v2-stage1](https://github.com/haohiepqb2013-ai/AimForge/releases/tag/v0.1-map-v2-stage1) (`c1d88fe`). Release đó giữ nguyên Chặng 1. Để thử Chặng 2, mở **Map tùy chỉnh → Cầu thang → Kiểm tra → Chọn cho Duel** rồi chơi **Khu tập kết 02**. Nguồn mẫu là `examples/stage2_test.json`. Luật chọn bản đồ phòng Online vẫn như trước.
+
+## Cách dựng map
+
+Dùng `version: 2`. Đơn vị mét, góc `yaw` tính bằng độ quanh +Y, hướng lên mặc định của thang là −Z, +90° quay sang −X. Ví dụ các trường có thể ghép vào một map có sẵn
+
+```json
+{
+  "stairs": [
+    {"at":[0,2.6],"w":3,"d":7.2,"y_low":0,"y_high":3.6,"steps":20,
+     "yaw":0,"landing":1.2,"open_under":true,"railing":"bars","surface":"metal"}
+  ],
+  "platforms": [
+    {"x":0,"z":-4,"w":6,"d":6,"y":3.6,"h":0.25,"railing":"bars","surface":"metal"}
+  ],
+  "ramps": [
+    {"x":9.46091,"z":-4.77138,"w":2.8,"d":4,"y_low":0,"y_high":1.2,"dir":"-z","yaw":-20}
+  ],
+  "obstacles": [
+    {"x":-9,"z":-2,"w":7,"h":2.65,"d":0.35,"yaw":0,"openings":[{"x":0,"y":1.05,"w":2.1,"h":0.78}]}
+  ],
+  "props": [
+    {"kind":"container20","x":11,"z":10,"yaw":-24},
+    {"kind":"fence_b40","x":8,"z":1,"w":7,"h":2.1}
+  ]
+}
+```
+
+- `at` là tâm hình chiếu thang, không tính đoạn dẫn vô hình. `landing` là chiều sâu chiếu nghỉ giữa thang, đã tính trong `d`. Bỏ qua hoặc false là 0, true là 1,2 m. Mặt bậc = (d − landing) / steps. Mẫu có bậc 0,18 × 0,30 m. Chừa thêm một mặt bậc phía chân thang. Giới hạn 2–96 bậc, mặt ≥ 0,18 m, cao ≤ 0,32 m, độ dốc ≤ 0,75 và rộng ≥ 1,2 m. `open_under` mặc định false, true để đi dưới tấm nghiêng dày 0,14 m.
+- `platforms.y` là mặt trên, `h` là độ dày. Gầm tự mở theo khoảng trống. `ramps.dir` nhận ±x hoặc ±z trong hệ trục cục bộ trước khi xoay. Lan can ở hai cạnh dọc. `none` để trống, `solid` kín, `bars` cản người nhưng chỉ trụ và tay vịn cản tia.
+- Vật cản vẫn nhận `[x,z,w,h,d]` và màu tùy chọn. Có thể thêm góc xoay hoặc đối tượng tùy chọn ở cuối. Với `obstacles` hoặc prop `wall`, mỗi lỗ dùng `[x,y,w,h]` hoặc đối tượng như trên. X lệch từ tâm tường, Y đo từ đáy tới mép dưới lỗ. Tối đa 12 lỗ, không chồng nhau hay vượt tường.
+- `props.gd` có 37 tên trong `TYPES`, gồm cả các tên thay thế. Giữ thêm bốn loại cũ `pillar/roof/wall/crate`. Tọa độ `x,z` ở tâm, `y` nếu có là mặt trên. Bỏ `y` để đặt chân trên nền tại tâm. Muốn đặt lên tầng cao ngay trên một lối đi, chỉ định `y` rõ ràng. Dùng kích thước mặc định hoặc ghi đè `w,h,d`. Trang trí trong `DECOR` không cản di chuyển hay tia. Các mẫu xe dùng khối va chạm đơn giản quanh thân và cabin. Hàng rào dùng song dựng bằng hình học để mỗi khe có đường bắn thật.
+- `surface` nhận concrete, asphalt, dirt, mud, metal, wood, grass, stone. Âm bước chân dùng hai nhóm có sẵn, dirt và mud cùng nhóm grass, còn lại cùng nhóm stone. Cây, cỏ và các chi tiết trang trí không thay đổi tầm nhìn của AI.
+
+## Điểm nối và kiểm tra
+
+- `map_library.gd` mở mẫu và gọi bộ kiểm tra. `map_data.gd:validate` và `terrain.gd:parse/add_feature` kiểm tra trường dữ liệu, giới hạn và biên sau xoay. `incline.gd:local_top/assemble` tách mặt đỡ liên tục khỏi từng bậc thật. `map_geometry.gd:wall/rail/hit/build` dùng các hộp trong hệ trục cục bộ, gom lượt vẽ bằng MultiMesh và lọc tia theo vùng. `props.gd:put` chọn model AFM hoặc dựng hình.
+- `terrain.gd:ground_y/headroom/walk_clear/advance/build_graph/surface_hit` dùng chung cho di chuyển, tìm đường và kiểm tra tia. `combat.gd` và `duel.gd:blocked` đã đi qua đường kiểm tra này. `stealth.gd:wants_low/ground`, `main.gd:move_player`, `duel.gd:follow/animate`, `net_pawn.gd`, `net_match.gd:first_person` xử lý tư thế, tốc độ, âm bước và lời nhắc.
+- Chạy hoặc trượt từ cổng lên chiếu nghỉ rồi xuống. Kiểm tra bot lên và xuống sàn. Thử đi dưới đoạn cao của thang. Giữ Shift qua bệ bên trái có gầm 1,6 m để thấy **Trần thấp**. Dưới 1,3 m không lọt, từ 1,3 đến dưới 2,2 m tự ngồi, từ 2,2 m đứng được.
+- Bắn qua cửa sổ bên trái, thử lại ở mép tường. Bắn qua khe rào bên phải, sau đó nhắm trúng trụ. Thử dốc xoay phía sau rào. Mở lại Cảng Lam, Nhà xe và Đồi thử.
+- Test với bản Godot debug từ thư mục chứa `project.godot`. Lệnh `godot --headless --script res://stage2_test.gd -- --test` kiểm tra cả 37 tên, đường bot hai chiều và đối chiếu 240 tia với phép thử từng hộp. Chạy tương tự với `heightfield_test.gd` và `terrain_test.gd` để kiểm tra map cũ. Dùng thư mục dữ liệu người dùng riêng khi chạy test.
+
+---
+
 # AimForge · Map v2 · Chặng 1 · Địa hình lưới độ cao
 
 Nhánh `aimforge-heightfield` tách từ `aimforge-helmet-cam` tại `f30923e` (PR #18). Mở **Map tùy chỉnh → Đồi thử → Chọn cho Duel**. Mẫu gốc ở `examples/hill_test.json`. Mẫu mới vẫn mở Cảng Lam. Chặng này giữ quy tắc chọn map Online hiện có.

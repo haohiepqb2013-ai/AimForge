@@ -11,6 +11,7 @@ var heading=0.
 var gates=[]
 var cover=[]
 var solids=[]
+var shaped=[]
 var colors=[]
 var nav=AStarGrid2D.new()
 var weather=-1
@@ -40,7 +41,7 @@ func validate(source):
 	var d=reader.data
 	if not d is Dictionary or not number(d.get("version")) or d.version not in [1.,2.]:return "Cần đối tượng JSON có version = 1 hoặc 2."
 	for key in d:
-		if d.version==2 and key in ["platforms","ramps","props","terrain"]:continue
+		if d.version==2 and key in ["platforms","ramps","stairs","props","terrain"]:continue
 		if not key in ["version","name","bounds","player","theme","weather","sun","ground","speaker","gates","cover","obstacles","backdrop","meta","surfaces"]:
 			return "Trường chưa hỗ trợ • "+str(key).left(35)
 	if not d.get("backdrop",true) is bool:return "backdrop phải là true hoặc false."
@@ -97,6 +98,19 @@ func validate(source):
 	for i in d.obstacles.size():
 		var row=d.obstacles[i]
 		var hint="Vật cản %d • "%(i+1)
+		if d.version==2:
+			if row is Dictionary:
+				shaped.append(row)
+				continue
+			# Keep [x,z,w,h,d,color], optionally append yaw or a settings object.
+			if row is Array and row.size() in [6,7] and (row.back() is Dictionary or number(row.back())):
+				if not vector(row.slice(0,5),5):return hint+"cần [x,z,w,h,d]."
+				var opts=row.back() if row.back() is Dictionary else {"yaw":row.back()}
+				var block={"x":row[0],"z":row[1],"w":row[2],"h":row[3],"d":row[4]}
+				if row.size()==7:block.color=row[5]
+				block.merge(opts)
+				shaped.append(block)
+				continue
 		if not row is Array or not row.size() in [5,6] or not vector(row.slice(0,5),5):return hint+"cần [x, z, rộng, cao, sâu] và màu tùy chọn."
 		if row.size()==6 and not color(row[5]):return hint+"màu cần #RRGGBB."
 		var size=Vector3(row[2],row[3],row[4])
@@ -122,7 +136,7 @@ func validate(source):
 			if auto_height:d.speaker[1]=surface+4.6
 			elif d.speaker[1]<surface-.001:return "Loa nằm dưới mặt địa hình."
 		if (d.gates.size()+d.get("cover",[]).size())*region.get_area()>4000000:return "Quá nhiều lối cần kiểm tra."
-		if not terrain.build_graph(region,spawn):return "Quá nhiều lớp đường đi."
+		if not terrain.build_graph(region,spawn):return "Quá nhiều lớp hoặc không có lối đi tại vị trí xuất phát."
 	var origin=Vector2(spawn.x,spawn.z)
 	if not open_point(origin):return "Vị trí người chơi sát tường, ngoài sân hoặc nằm trong vật cản."
 	for i in d.gates.size():

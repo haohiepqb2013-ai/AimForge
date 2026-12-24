@@ -1,0 +1,183 @@
+extends RefCounted
+# Local +Y is up. The same transformed boxes drive visuals and segment hits.
+const WALK=1
+const SHOT=2
+const DRAW=4
+const SOLID=WALK|SHOT|DRAW
+const BIN=4.
+const MAX_PARTS=4096
+var bins={}
+var targets=[]
+var ray_cells={}
+var batches={}
+var assets=[]
+var count=0
+var error=""
+
+# Group by centre, but test the union of full bounds so long rotated
+# pieces cannot disappear when a segment clips a neighbouring cell.
+class RayCell:
+	var bounds:AABB
+	var pieces=[]
+	func add(part):
+		bounds=part.bounds if pieces.is_empty() else bounds.merge(part.bounds)
+		pieces.append(part)
+
+class Piece:
+	var frame:Transform3D
+	var inverse:Transform3D
+	var bounds:AABB
+	var local:AABB
+	var material:String
+	var support:bool
+	func _init(t,size,tag,can_stand):
+		frame=t
+		inverse=t.affine_inverse()
+		local=AABB(-size*.5,size)
+		bounds=t*local
+		material=tag
+		support=can_stand
+
+	func contains(p,pad=0.):
+		var q=inverse*p
+		return absf(q.x)<=local.end.x+pad+.00001 and absf(q.z)<=local.end.z+pad+.00001
+
+	func hit(a,b):
+		if bounds.intersects_segment(a,b)==null:return []
+		var local_hit=local.intersects_segment(inverse*a,inverse*b)
+		if local_hit==null:return []
+		var axis=(local_hit/local.size).abs().max_axis_index()
+		var n=Vector3.ZERO
+		n[axis]=1. if local_hit[axis]>0. else -1.
+		return [frame*local_hit,(frame.basis*n).normalized()]
+
+static func bin_at(p):
+	return Vector2i(floori(p.x/BIN),floori(p.z/BIN))
+
+func nearby(p):
+	return bins.get(bin_at(p),[])
+
+func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
+	if error!="":return
+	count+=1
+	if count>MAX_PARTS:
+		error="Quá nhiều chi tiết hình học."
+		return
+	var frame=Transform3D(t.basis,t*center)
+	if flags & DRAW:
+		var key=bin_at(frame.origin)/4
+		if not batches.has(key):batches[key]=[]
+		batches[key].append([Transform3D(frame.basis.scaled_local(size),frame.origin),color])
+	if not (flags & (WALK|SHOT)):return
+	var part=Piece.new(frame,size,tag,support)
+	if flags & SHOT:
+		targets.append(part)
+		var key=bin_at(frame.origin)
+		if not ray_cells.has(key):ray_cells[key]=RayCell.new()
+		ray_cells[key].add(part)
+	if flags & WALK:
+		# One metre overlap covers the largest standing radius and entry probe.
+		var a=bin_at(part.bounds.position-Vector3.ONE)
+		var b=bin_at(part.bounds.end+Vector3.ONE)
+		if (b.x-a.x+1)*(b.y-a.y+1)>12000:
+			error="Khối va chạm quá lớn."
+			return
+		for x in range(a.x,b.x+1):
+			for z in range(a.y,b.y+1):
+				var key=Vector2i(x,z)
+				if not bins.has(key):bins[key]=[]
+				bins[key].append(part)
+
+func hit(a,b):
+	var result=[]
+	var stop=b
+	for cell in ray_cells.values():
+		if cell.bounds.intersects_segment(a,stop)==null:continue
+		for part in cell.pieces:
+			var contact=part.hit(a,stop)
+			if contact.is_empty():continue
+			result=contact
+			stop=contact[0]
+	return result
+
+# Windows in the local XY plane. X is relative to the wall centre, Y to its foot.
+func wall(t,w,h,d,openings,ink,tag):
+	if not openings is Array or openings.size()>12:return "openings cần mảng tối đa 12 lỗ."
+	var pieces=[Rect2(-w*.5,0,w,h)]
+	var holes=[]
+	for spec in openings:
+		if spec is Dictionary:
+			spec=[spec.get("x"),spec.get("y"),spec.get("w"),spec.get("h")]
+		if not preload("res://heightfield.gd")._nums(spec,4):return "Lỗ cần [x, y, w, h]."
+		var cut=Rect2(spec[0]-spec[2]*.5,spec[1],spec[2],spec[3])
+		if minf(cut.size.x,cut.size.y)<.04 or not Rect2(-w*.5,0,w,h).grow(.0001).encloses(cut):
+			return "Lỗ vượt mép tường hoặc quá nhỏ."
+		for other in holes:
+			if other.intersects(cut):return "Hai lỗ chồng nhau."
+		holes.append(cut)
+		var next=[]
+		for rect in pieces:
+			var joint=rect.intersection(cut)
+			if not joint.has_area():
+				next.append(rect)
+				continue
+			for part in [Rect2(rect.position,Vector2(joint.position.x-rect.position.x,rect.size.y)),
+					Rect2(joint.end.x,rect.position.y,rect.end.x-joint.end.x,rect.size.y),
+					Rect2(joint.position.x,rect.position.y,joint.size.x,joint.position.y-rect.position.y),
+					Rect2(joint.position.x,joint.end.y,joint.size.x,rect.end.y-joint.end.y)]:
+				if minf(part.size.x,part.size.y)>.00001:next.append(part)
+		pieces=next
+	if pieces.is_empty():return "Lỗ không được xóa toàn bộ tường."
+	for part in pieces:
+		var p=part.get_center()
+		box(t,Vector3(p.x,p.y,0),Vector3(part.size.x,part.size.y,d),ink,tag)
+	return error
+
+# X spans the rail. A continuous movement guard is never used for bullets.
+func rail(t,width,height,kind,mesh=false,rise=0.):
+	if kind=="none":return
+	var ink=Color("334451") if mesh else Color("e4a742")
+	var slope=atan2(rise,width)
+	var line=Transform3D(t.basis*Basis(Vector3.BACK,slope),t.origin)
+	var length=Vector2(width,rise).length()
+	var sections=clampi(ceili(width/.32),1,256) if rise!=0. else 1
+	for i in sections:
+		var f=(i+.5)/sections-.5
+		box(t,Vector3(width*f,height*.5+rise*f,0),Vector3(width/sections,height,.09),ink,"metal",SOLID if kind=="solid" else WALK,false)
+	if kind=="solid":return
+	var bars=clampi(ceili(width/(.31 if mesh else .86)),1,256)
+	for i in bars+1:
+		var f=float(i)/bars-.5
+		var thickness=.016 if mesh and i%6!=0 else .052
+		box(t,Vector3(f*width,height*.5+rise*f,0),Vector3(thickness,height,thickness),ink,"metal",SHOT|DRAW)
+	var rows=clampi(ceili(height/.34),1,32) if mesh else 1
+	for i in range(1,rows+1):
+		var thickness=.014 if i<rows else .069
+		var frame=line
+		frame.origin.y+=height*i/rows-thickness*.5
+		box(frame,Vector3.ZERO,Vector3(length,thickness,thickness),ink,"metal",SHOT|DRAW)
+
+func build(g):
+	for entries in batches.values():
+		var batch=MultiMesh.new()
+		batch.transform_format=MultiMesh.TRANSFORM_3D
+		batch.use_colors=true
+		batch.mesh=BoxMesh.new()
+		batch.instance_count=entries.size()
+		var mat=StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo=true
+		mat.roughness=.79
+		batch.mesh.material=mat
+		for i in entries.size():
+			batch.set_instance_transform(i,entries[i][0])
+			batch.set_instance_color(i,entries[i][1])
+		var node=MultiMeshInstance3D.new()
+		node.multimesh=batch
+		g.arena.add_child(node)
+	for item in assets:
+		var node=g.art(g.arena,item[0])
+		var bounds=node.mesh.get_aabb()
+		var scale_by=item[2]/bounds.size
+		var anchor=bounds.get_center()
+		anchor.y=bounds.position.y
+		node.transform=item[1]*Transform3D(Basis.IDENTITY.scaled(scale_by),-anchor*scale_by)

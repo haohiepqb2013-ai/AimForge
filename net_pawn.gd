@@ -170,6 +170,9 @@ func simulate(dt):
 		jump=state[1]
 		vy=state[2]
 		crouch=state[3]
+		if jump<=0 and g.terrain.forced_low(base):
+			fast=false
+			low=true
 		if state[4] and travel.landed(low):g.room.game.emit_sound(id,"land")
 	else:base=c.slide(base,goal,.40)
 	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")

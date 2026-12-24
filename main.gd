@@ -1631,7 +1631,12 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 			goal.x=clamp(goal.x,-19.4,19.4)
 			goal.z=clamp(goal.z,(-36.4 if mode==4 else -42.7) if free_zone() else .62,5.7 if mode==4 else 9.6)
 		if not terrain:base_pos=course.slide(base_pos,goal,.40) if mode==4 else goal
-	if terrain:terrain_step(goal,dt,low)
+	if terrain:
+		terrain_step(goal,dt,low)
+		if jump_y<=0 and terrain.forced_low(base_pos):
+			low=true
+			if run:cue.text="Trần thấp"
+		elif cue.text=="Trần thấp":cue.text=""
 	var eye=base_pos+Vector3(lean.x*0.7,1.65-crouch+jump_y+lean.y*0.46,0).rotated(Vector3.UP,cam.rotation.y)
 	if terrain:
 		var head=base_pos+Vector3.UP*(1.65-crouch+jump_y)

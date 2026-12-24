@@ -10,40 +10,20 @@ var ramps=[]
 var graph=AStar3D.new()
 var nodes={}
 
-class Slope:
-	var area: Rect2
-	var axis: Vector2
-	var low: float
-	var high: float
-	var grade: float
-	var normal: Vector3
-	var box: AABB
-	func _init(rect,dir,a,b):
-		area=rect
-		axis=dir
-		low=a
-		high=b
-		grade=(b-a)/absf(axis.dot(area.size))
-		normal=Vector3(-axis.x*grade,1,-axis.y*grade).normalized()
-		box=AABB(Vector3(area.position.x,0,area.position.y),Vector3(area.size.x,b,area.size.y))
-	func top(q):
-		return (low+high)*.5+axis.dot(q-area.get_center())*grade
-	# Intersect the segment with the box clipped by the inclined half-space.
-	func hit(a,b):
-		var p=box.intersects_segment(a,b)
-		if p==null:return []
-		var above=p.y-top(Vector2(p.x,p.z))
-		if above>.00001:
-			var down=top(Vector2(b.x,b.z))-b.y
-			if down<0.:return []
-			p=p.lerp(b,above/(above+down))
-			if not box.grow(.0001).has_point(p):return []
-			return [p,normal]
-		if absf(above)<.00001:return [p,normal]
-		var side=((p-box.get_center())/box.size).abs().max_axis_index()
-		var n=Vector3.ZERO
-		n[side]=1. if p[side]>box.get_center()[side] else -1.
-		return [p,n]
+const Slope=preload("res://incline.gd")
+const Props=preload("res://props.gd")
+const CLEARANCE=2.2
+const CRAWL=1.3
+var geo=preload("res://map_geometry.gd").new()
+var features=0
+var advanced=false
+
+static func fits(bounds,t,w,d):
+	for x in [-.5,.5]:
+		for z in [-.5,.5]:
+			var corner=t*Vector3(w*x,0,d*z)
+			if not bounds.grow(.001).has_point(Vector2(corner.x,corner.z)):return false
+	return true
 
 func number(v):
 	return (v is int or v is float) and is_finite(v) and absf(v)<=10000.
@@ -58,42 +38,97 @@ func parse(d,map):
 			var box=map.solids[i]
 			box.position.y=soil(box.get_center())
 			map.solids[i]=box
-	var count=map.solids.size()
-	for group in ["platforms","ramps","props"]:
-		var rows=d.get(group,[])
+	boxes=map.solids
+	var count=boxes.size()
+	for group in ["obstacles","platforms","ramps","stairs","props"]:
+		var rows=map.shaped if group=="obstacles" else d.get(group,[])
 		if not rows is Array or rows.size()>128:return group+" cần mảng tối đa 128 phần tử."
 		count+=rows.size()
 		for i in rows.size():
-			var row=rows[i]
 			var hint="%s[%d] • "%[group,i]
+			var row=rows[i]
 			if not row is Dictionary:return hint+"cần một đối tượng."
-			var ramp=group=="ramps"
-			var keys=["x","z","w","d","y_low","y_high"] if ramp else ["x","z","w","d","y","h"]
-			for k in keys:
-				if not number(row.get(k)):return hint+"thiếu hoặc sai "+k
-			var extra=["dir"] if ramp else (["kind","color"] if group=="props" else ["color"])
-			for k in row:
-				if not k in keys and not k in extra:return hint+"trường không hỗ trợ "+k
-			var rect=Rect2(row.x-row.w*.5,row.z-row.d*.5,row.w,row.d)
-			if minf(row.w,row.d)<.1 or not map.bounds.grow(.001).encloses(rect):return hint+"sai kích thước hoặc ngoài sân."
-			if ramp:
-				if not row.get("dir") is String or not AXES.has(row.dir):return hint+"dir cần +x, -x, +z hoặc -z."
-				if row.y_low<0 or row.y_high<=row.y_low or row.y_high>40:return hint+"cao độ dốc không hợp lệ."
-				var slope=Slope.new(rect,AXES[row.dir],row.y_low,row.y_high)
-				if slope.grade>.75 or absf(slope.axis.orthogonal().dot(rect.size))<1.2:return hint+"dốc quá đứng hoặc hẹp."
-				ramps.append(slope)
-			else:
-				var kind="platform" if group=="platforms" else row.get("kind")
-				if not kind is String or not COLORS.has(kind) or (group=="props" and kind=="platform"):return hint+"kind cần roof, pillar, wall hoặc crate."
-				if row.h<.08 or row.y<row.h or row.y>40:return hint+"cần 0.08 ≤ h ≤ y ≤ 40."
-				var tint=row.get("color",COLORS[kind])
-				if not map.color(tint):return hint+"sai mã màu."
-				var box=AABB(Vector3(rect.position.x,row.y-row.h,rect.position.y),Vector3(row.w,row.h,row.d))
-				map.solids.append(box)
-				map.colors.append(Color(tint))
-	# Bound multilayer navigation separately from the legacy flat grid.
+			var message=add_feature(map,group,row)
+			if message!="":return hint+message
+			if geo.error!="":return hint+geo.error
+			if geo.count+geo.assets.size()>geo.MAX_PARTS:return hint+"quá nhiều chi tiết."
+	advanced=geo.count>0 or not geo.assets.is_empty()
+	features=count-boxes.size()
 	if map.nav.region.get_area()*(count+1)>1800000 or map.nav.region.get_area()>50000:return "Map địa hình quá phức tạp."
-	boxes=map.solids
+	return ""
+
+func add_feature(map,group,row):
+	if not number(row.get("yaw",0.)):return "yaw cần số độ."
+	var rail=row.get("railing","none")
+	if not rail is String or rail not in ["none","bars","solid"]:return "railing cần none, bars hoặc solid."
+	var tag=row.get("surface","concrete")
+	if not tag is String or not map.MATERIALS.has(tag):return "surface không hợp lệ."
+	var stair=group=="stairs"
+	var ramp=group=="ramps"
+	var pos=row.get("at") if stair else [row.get("x"),row.get("z")]
+	if not map.vector(pos,2):return "Thiếu vị trí XZ."
+	var center=Vector3(pos[0],0,pos[1])
+	var t=Transform3D(Basis(Vector3.UP,deg_to_rad(row.get("yaw",0.))),center)
+	var kind=row.get("kind") if group=="props" else ("platform" if group=="platforms" else "wall")
+	if group=="props" and (not kind is String or kind=="platform"):return "kind không hợp lệ."
+	if group=="props" and not COLORS.has(kind):return Props.new().put(row,self,map)
+	if not number(row.get("w")) or not number(row.get("d")) or minf(row.w,row.d)<.1 or not fits(map.bounds,t,row.w,row.d):
+		return "Sai kích thước hoặc vượt biên sau xoay."
+	var keys=["w","d","yaw","surface","railing"]
+	if stair:keys.append_array(["at","steps","landing","open_under","y_low","y_high","color"])
+	else:
+		keys.append_array(["x","z"])
+		if ramp:keys.append_array(["dir","y_low","y_high"])
+		else:
+			keys.append_array(["h","y","color"])
+			if group=="props":keys.append("kind")
+			if kind=="wall":keys.append("openings")
+	for key in row:
+		if key not in keys:return "Trường chưa hỗ trợ • "+str(key).left(24)
+	if row.has("color") and not map.color(row.color):return "Màu cần #RRGGBB."
+	if stair or ramp:
+		if not number(row.get("y_low")) or not number(row.get("y_high")) or row.y_low<0 or row.y_high<=row.y_low or row.y_high>40:return "Sai cao độ."
+		var axis=Vector2.UP
+		var steps=0
+		var rest=0.
+		var open=false
+		if stair:
+			var n=row.get("steps")
+			if not number(n) or n!=floor(n) or n<2 or n>96:return "steps cần số nguyên 2–96."
+			steps=int(n)
+			rest=row.get("landing",0.)
+			if rest is bool:rest=1.2 if rest else 0.
+			open=row.get("open_under",false)
+			if not open is bool or not number(rest) or rest<0 or rest>=row.d:return "landing hoặc open_under không hợp lệ."
+			var tread=(row.d-rest)/steps
+			if tread<.18 or (row.y_high-row.y_low)/steps>.32:return "Mặt bậc quá ngắn hoặc bậc quá cao."
+			if not fits(map.bounds,t.translated_local(Vector3.BACK*tread*.5),row.w,row.d+tread):return "Thiếu chỗ trước bậc đầu."
+		else:
+			if not row.get("dir") is String or not AXES.has(row.dir):return "dir cần +x, -x, +z hoặc -z."
+			axis=AXES[row.dir]
+		var slope=Slope.new(t,row.w,row.d,axis,row.y_low,row.y_high,steps,rest,open)
+		if slope.grade>.75001 or slope.width<1.2:return "Dốc quá đứng hoặc hẹp."
+		slope.material=tag
+		slope.assemble(geo,rail,Color(row.get("color","#667989")))
+		ramps.append(slope)
+		return ""
+	if not number(row.get("h")) or row.h<.08:return "Cần h ≥ 0,08 m."
+	var top=row.get("y",soil(center)+row.h)
+	if not number(top) or top>40 or (top<row.h and (not heightfield or row.has("y"))):return "Cao độ mặt trên không hợp lệ."
+	if group=="platforms" and not row.has("y"):return "Thiếu y."
+	var ink=Color(row.get("color",COLORS[kind]))
+	if rail!="none" and kind!="platform":return "Lan can cần sàn, dốc hoặc cầu thang."
+	if group!="obstacles" and not row.has("yaw") and not row.has("openings") and not row.has("surface") and rail=="none" and row.has("y"):
+		boxes.append(AABB(Vector3(row.x-row.w*.5,top-row.h,row.z-row.d*.5),Vector3(row.w,row.h,row.d)))
+		map.colors.append(ink)
+		return ""
+	t.origin.y=top-row.h
+	var error=geo.wall(t,row.w,row.h,row.d,row.get("openings",[]),ink,tag)
+	if error!="":return error
+	if rail!="none":
+		for side in [-1,1]:
+			var edge=Transform3D(t.basis*Basis(Vector3.UP,PI*.5),t*Vector3(side*(row.w*.5-.04),row.h,0))
+			geo.rail(edge,row.d,1.05,rail)
 	return ""
 
 static func inside(b,p,pad=0.):
@@ -102,7 +137,7 @@ static func inside(b,p,pad=0.):
 func slope_at(p):
 	var q=Vector2(p.x,p.z)
 	for r in ramps:
-		if inside(r.box,p) and absf(r.top(q)-p.y)<.105:return r
+		if r.contains(p) and absf(r.top(q)-p.y)<.105:return r
 	return null
 
 func soil(p):
@@ -112,8 +147,12 @@ func ground_y(p,step=0.):
 	var y=soil(p)
 	for b in boxes:
 		if b.end.y>y and b.end.y<=p.y+step+.0001 and inside(b,p):y=b.end.y
+	if advanced:
+		for part in geo.nearby(p):
+			var top=part.bounds.end.y
+			if part.support and top>y and top<=p.y+step+.0001 and part.contains(p):y=top
 	for r in ramps:
-		if not inside(r.box,p):continue
+		if not r.contains(p):continue
 		var h=r.top(Vector2(p.x,p.z))
 		if h<=p.y+step+.0001:y=maxf(y,h)
 	return y
@@ -122,7 +161,37 @@ func ceiling(p,pad=.38):
 	var limit=INF
 	for b in boxes:
 		if b.position.y>=p.y+.001 and inside(b,p,pad):limit=minf(limit,b.position.y)
+	if advanced:
+		for part in geo.nearby(p):
+			if part.bounds.position.y>p.y+.001 and part.contains(p,pad):
+				limit=minf(limit,part.bounds.position.y)
+		for r in ramps:
+			if not r.under or not r.contains(p,pad):continue
+			var underside=r.bottom(p,pad)
+			if underside>p.y+.001:limit=minf(limit,underside)
 	return limit
+
+func headroom(p,pad=.38):
+	return ceiling(p,pad)-p.y
+
+func forced_low(p):
+	var gap=headroom(p)
+	# A vertical jump cannot borrow extra clearance by folding mid-flight.
+	return gap<CLEARANCE-.0001 and (gap<HEIGHT-.0001 or p.y<=ground_y(p)+.001)
+
+func walk_clear(p,height,pad):
+	var gap=headroom(p,pad)
+	if gap<CRAWL-.0001:return false
+	return clear_body(p,minf(height,HEIGHT-.62) if gap<CLEARANCE-.0001 else height,pad)
+
+func surface_at(point):
+	var band=ground_y(point)
+	var p=Vector3(point.x,band,point.z)
+	var slope=slope_at(p)
+	if slope:return slope.material
+	for part in geo.nearby(p):
+		if part.support and absf(part.bounds.end.y-band)<.02 and part.contains(p):return part.material
+	return ""
 
 func clear_body(p,height=HEIGHT,pad=.38):
 	if heightfield and p.y<soil(p)-.001:return false
@@ -132,10 +201,17 @@ func clear_body(p,height=HEIGHT,pad=.38):
 		var slope=slope_at(p)
 		if slope and absf(b.end.y-slope.high)<.001 and not inside(b,p):continue
 		return false
+	if advanced:
+		for part in geo.nearby(p):
+			var b=part.bounds
+			if p.y+height<=b.position.y+.0001 or p.y>=b.end.y-.001 or not part.contains(p,pad):continue
+			var slope=slope_at(p)
+			if slope and absf(b.end.y-slope.high)<.001 and not part.contains(p):continue
+			return false
 	for r in ramps:
-		if not inside(r.box,p,pad):continue
-		var q=Vector2(p.x,p.z).clamp(r.area.position,r.area.end)
-		if p.y<r.top(q)-.001:return false
+		if not r.contains(p,pad):continue
+		if r.under and p.y+height<=r.bottom(p,pad)+.0001:continue
+		if p.y<r.top(Vector2(p.x,p.z))-.001:return false
 	return true
 
 # Traverse in small axis-separated increments. A drop leaves feet at the previous
@@ -155,7 +231,8 @@ func move_feet(start,goal,height,grounded,allow_fall=true):
 			elif heightfield and not grounded and floor_y>q.y and floor_y-q.y<=STEP:
 				q.y=floor_y
 			elif not allow_fall:continue
-			if clear_body(q,height):
+			var clear=walk_clear(q,height,.38) if grounded else clear_body(q,height)
+			if clear:
 				p=q
 				if floor_y<q.y-.001:grounded=false
 	return p
@@ -163,6 +240,9 @@ func move_feet(start,goal,height,grounded,allow_fall=true):
 # Shared nearest surface for hits, visibility and tracers.
 func surface_hit(a,b):
 	var hit=ramp_hit(a,b)
+	if not geo.targets.is_empty():
+		var part=geo.hit(a,b if hit.is_empty() else hit[0])
+		if not part.is_empty():hit=part
 	if heightfield:
 		var t=heightfield.ray(a,b)
 		if t>=0.:
@@ -187,13 +267,16 @@ func build_graph(region,spawn):
 			var heights=[soil(p)]
 			for b in boxes:
 				if inside(b,p) and b.end.y not in heights:heights.append(b.end.y)
+			if advanced:
+				for part in geo.nearby(p):
+					if part.support and part.contains(p) and part.bounds.end.y not in heights:heights.append(part.bounds.end.y)
 			for r in ramps:
-				if inside(r.box,p):
+				if r.contains(p):
 					var h=r.top(Vector2(p.x,p.z))
 					if h not in heights:heights.append(h)
 			for h in heights:
 				p.y=h
-				if not clear_body(p,HEIGHT,.43):continue
+				if not walk_clear(p,HEIGHT,.43):continue
 				var id=graph.get_point_count()
 				if id>=70000:return false
 				graph.add_point(id,p)
@@ -273,14 +356,19 @@ func build_ground(arena,material):
 			arena.add_child(node)
 
 func build(g):
+	geo.build(g)
 	for r in ramps:
+		if r.steps:continue
+		var pivot=Node3D.new()
+		pivot.transform=r.frame
+		g.arena.add_child(pivot)
 		# Triangular prism, with the same plane as the collision query.
 		var mesh=SurfaceTool.new()
 		mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var corners=[]
 		for f in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]:
 			var q=r.area.position+f*r.area.size
-			corners.append(Vector3(q.x,r.top(q),q.y))
+			corners.append(Vector3(q.x,r.local_top(q),q.y))
 			corners.append(Vector3(q.x,0,q.y))
 		for tri in [[0,2,4],[0,4,6],[0,1,2],[1,3,2],[2,3,4],[3,5,4],[4,5,6],[5,7,6],[6,7,0],[7,1,0]]:
 			var a=corners[tri[0]]
@@ -296,7 +384,7 @@ func build(g):
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		mat.albedo_color=Color("526574")
 		node.material_override=mat
-		g.arena.add_child(node)
+		pivot.add_child(node)
 		var mid=r.box.get_center()
 		mid.y=(r.low+r.high)*.5
 		var across=r.axis.orthogonal()
@@ -307,11 +395,11 @@ func build(g):
 		var basis=Basis(right,r.normal,forward)
 		var length=run*sqrt(1.+r.grade*r.grade)
 		for side in [-1,1]:
-			var strip=g.mesh(g.arena,mid+right*side*(span*.5-.12)+r.normal*.008,Vector3(.105,.014,length),Color("f2b54b"))
+			var strip=g.mesh(pivot,mid+right*side*(span*.5-.12)+r.normal*.008,Vector3(.105,.014,length),Color("f2b54b"))
 			strip.basis=basis.scaled_local(strip.scale)
 			for ratio in [-.31,0.,.31]:
 				var point=mid+right*side*.25+forward*length*ratio+r.normal*.012
-				var arrow=g.mesh(g.arena,point,Vector3(.64,.012,.095),Color("e3e5dc"))
+				var arrow=g.mesh(pivot,point,Vector3(.64,.012,.095),Color("e3e5dc"))
 				arrow.basis=(basis*Basis(Vector3.UP,side*.58)).scaled_local(arrow.scale)
 
 func lean(head,goal):
@@ -329,6 +417,7 @@ func markings(g,map,batches):
 	var paint=Color("e4e3d3")
 	var amber=Color("f4b342")
 	for p in map.doc.get("props",[]):
+		if not p.has("y") or not COLORS.has(p.kind) or p.has("yaw") or p.has("openings") or p.has("surface"):continue
 		var center=Vector3(p.x,p.y-p.h*.5,p.z)
 		if p.kind=="pillar" and p.h>1.6:
 			for j in 4:
@@ -352,7 +441,7 @@ func markings(g,map,batches):
 				if not heightfield:map.append_box(batches,Vector3(p.x-p.w*.32,.009,line),Vector3(.11,.012,p.d/bays*.75),paint)
 			map.append_box(batches,Vector3(p.x,p.y-.09,p.z),Vector3(p.w+.04,.08,p.d+.04),amber)
 	for deck in map.doc.get("platforms",[]):
-		if deck.w<4 or deck.d<3:continue
+		if deck.has("yaw") or deck.w<4 or deck.d<3:continue
 		for side in [-1,1]:
 			map.append_box(batches,Vector3(deck.x+side*(deck.w*.5-.14),deck.y+.008,deck.z),Vector3(.09,.012,deck.d),amber)
 			map.append_box(batches,Vector3(deck.x,deck.y-.085,deck.z+side*deck.d*.5),Vector3(deck.w,.08,.026),ink)
@@ -368,7 +457,8 @@ func advance(base_pos,jump_y,vy,crouch,goal,dt):
 	var height=HEIGHT-crouch
 	feet=move_feet(feet,goal,height,grounded)
 	var floor_y=ground_y(feet)
-	var gap=ceiling(feet)-feet.y
+	var gap=headroom(feet)
+	if grounded and gap<CLEARANCE-.0001:crouch=maxf(crouch,.62)
 	crouch=maxf(crouch,HEIGHT-gap)
 	var falling=not grounded or feet.y>floor_y+.001
 	if falling:

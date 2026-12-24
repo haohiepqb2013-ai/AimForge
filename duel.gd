@@ -929,6 +929,9 @@ func follow(dt):
 	var was_sliding=glide.remaining>0
 	var fast=field.posture(self,dt)
 	var low=field.low
+	if g.terrain and g.terrain.forced_low(Vector3(p.x,floor_y,p.y)):
+		low=true
+		fast=false
 	if was_sliding and glide.remaining<=0 and not route.is_empty():plan(route[-1])
 	var vmax=fight.walk_speed(fight.enemy,fast and not low)
 	if low:vmax*=.5
@@ -1267,6 +1270,10 @@ func animate(dt):
 	turn=field.look(self,turn,running)
 	root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*TURN_GAIN[skill],0,1))
 	var low=field.low or visual_jump>0 or phase==Phase.HIDE or (phase==Phase.HOLD_SILENT and corner) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
+	if g.terrain and g.terrain.forced_low(Vector3(feet.x,floor_y,feet.y)):
+		low=true
+		crouched=1.
+		sprinting=false
 	crouched=move_toward(crouched,maxf(fight.enemy.fold(),1. if low or glide.remaining>0 else 0.),dt*7.)
 	if sprinting:load_pose=minf(.54,move_toward(load_pose,.54,dt*8.))
 	else:load_pose=move_toward(load_pose,1.0 if phase==Phase.AIM or (running and since_seen<.25) else (.54 if phase==Phase.SWING else 0.0),dt*8.0)
