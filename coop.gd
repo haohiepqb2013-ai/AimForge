@@ -136,7 +136,7 @@ func bot_frame():
 		var p=c.actor.position
 		var r=c.actor.rotation
 		var b=c.fight.enemy
-		var flags=int(c.blade.drawn) | int(c.sprinting)<<1 | int(b.backup)<<2 | int(b.brace)<<3
+		var flags=int(c.blade.drawn) | int(c.sprinting)<<1 | int(b.backup)<<2 | int(b.brace)<<3 | roundi(c.climb_weight*255.)<<4
 		rows.append(PackedFloat32Array([p.x,p.y,p.z,r.x,r.y,r.z,c.floor_y,c.phase,c.age,c.fight.active_id,
 			c.fight.active_scope,b.hp,b.buckle,b.drop,b.heal,b.flinch,b.clutch,c.fight.bot_reload,c.crouched,
 			c.visual_jump,c.glide.remaining,c.blade.time,flags,c.load_pose,c.gait,c.moving_weight,
@@ -169,6 +169,7 @@ func replicate(c,s,dt):
 	c.actor.rotation=Vector3(s[3],lerp_angle(c.actor.rotation.y,s[4],alpha),s[5])
 	c.floor_y=lerpf(c.floor_y,s[6],alpha)
 	var flags=int(s[22])
+	c.climb_weight=((flags>>4)&255)/255.
 	b.backup=bool(flags&4)
 	b.left=b.backup
 	b.brace=bool(flags&8)
@@ -220,6 +221,7 @@ func sound_contact(id,kind):
 func emit_sound(id,sound,_gun=0,_target=0,_zone=-1):
 	sound_contact(id,sound)
 	var msg=["cue",g.room.epoch,id,sound]
+	if sound=="land":msg.append(_gun)
 	g.room.broadcast(msg,sound in ["step","sprint","sneak"])
 	receive_state(msg)
 
@@ -252,7 +254,9 @@ func receive_state(p):
 			var c=actor_for(p[2])
 			if not c:return
 			if p[2]==g.room.uid and p[3] in ["sprint","step","sneak"]:return
-			g.radio.foley(g.cam if p[2]==g.room.uid else c.actor,p[3],.92)
+			var listener=g.cam if p[2]==g.room.uid else c.actor
+			if p[3]=="land" and p.size()>4:preload("res://fall.gd").sound(listener,g.radio,clampi(p[4],0,2))
+			else:g.radio.foley(listener,p[3],.92)
 		"blast":show_blast(p)
 		"impact":
 			last_hit={"source":p[2],"victim":p[3],"zone":p[4],"hp":p[5]}
@@ -389,5 +393,5 @@ func show_blast(p):
 		var dir=pellet_dirs[i]
 		var length=p[8][i]
 		var start=minf(length,.65)
-		var basis=Basis(Quaternion(Vector3.BACK,dir)).scaled_local(Vector3(.008,.008,maxf(.001,length-start)))
+		var basis=Basis(Quaternion(Vector3.BACK,dir)) * Basis.from_scale(Vector3(.008,.008,maxf(.001,length-start)))
 		trail[0].multimesh.set_instance_transform(i,Transform3D(basis,p[5]+dir*(length+start)*.5))

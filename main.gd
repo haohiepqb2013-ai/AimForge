@@ -27,7 +27,24 @@ const Blade=preload("res://blade.gd")
 var blade=Blade.new()
 var travel=Travel.new()
 var velocity=Vector3.ZERO
+const Vault=preload("res://vault.gd")
+var climb
+var climb_weight=0.
+var climb_pitch=0.
+
+func stop_climb():
+	if is_instance_valid(cam) and climb:
+		cam.rotation.x-=climb_pitch
+		cam.rotation.z=0.
+	climb_pitch=0.
+	climb_weight=0.
+	climb=null
+
+var fall=preload("res://fall.gd").new()
+
 func reset_motion():
+	fall=preload("res://fall.gd").new()
+	stop_climb()
 	travel=Travel.new()
 	velocity=Vector3.ZERO
 	blade.time=0.
@@ -107,6 +124,7 @@ var move_speed=0.
 func combat():
 	return mode==4 and course!=null and course.fight!=null
 func unavailable():
+	if climb:return true
 	return combat() and (course.fight.player.busy() or (squad and squad.single() and course.phase==DuelCourse.Phase.DOWN))
 var ultra
 var gear
@@ -968,7 +986,6 @@ void fragment(){
 	vec2 edge=1.0-smoothstep(vec2(0.006),aa+0.006,g);
 	vec2 gap=limits.zw-abs(p-limits.xy);
 	float border=min(gap.x,gap.y);
-	if(hills && border<0.) discard;
 	float shade=0.72+0.065*variation+0.15*smoothstep(0.,3.,border);
 	shade-=max(edge.x,edge.y)*0.14;
 	shade-=0.21*(1.0-smoothstep(0.0,0.85,border));
@@ -1029,7 +1046,9 @@ void fragment(){
 		float slope=smoothstep(.015,.18,1.-n.y);
 		c=mix(c,vec3(.49,.38,.27),slope*.42);
 		c*=.48+.78*max(0.,dot(n,normalize(vec3(-.52,.78,.4))));
-		c=mix(c,ink,.65*stripe(border-.55,.036));
+		// Paint on the actual triangles. Fade the perimeter into the berm.
+		c=mix(c,ink,.58*stripe(border-.40,.04));
+		c=mix(c,vec3(.23,.26,.19),.66*(1.-smoothstep(-18.,0.,border)));
 	}else{
 		c=mix(c,ink,0.57*clamp(mark,0.,1.));
 	}
@@ -1316,7 +1335,11 @@ func start(m):
 	if m==3:lab.hud()
 	else:radio.fixture()
 	if combat() and not online():course.fight.hud()
-	bearing=label("",487,92,22,INK)
+	bearing=label("",554,93,22,INK)
+	bearing.add_theme_constant_override("outline_size",4)
+	bearing.add_theme_color_override("font_outline_color",BG)
+	bearing.size=Vector2(172,34)
+	bearing.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	reticle=Control.new()
 	reticle.z_index=-1
 	ui.add_child(reticle)
@@ -1450,6 +1473,11 @@ func pose_weapon(dt):
 		blade.show_on(cam,true)
 		blade.model.visible=opt("Gun")
 	elif is_instance_valid(blade.model):blade.model.visible=false
+	if climb_weight>0.:
+		var held_model=blade.model if blade.active() and is_instance_valid(blade.model) else weapon
+		held_model.position+=Vector3(.035,-.16,.08)*climb_weight
+		held_model.rotation+=Vector3(-.46,.13,.28)*climb_weight
+		hands.position.z-=.075*climb_weight
 func pose_bot(dt):
 	if mode==4:
 		if not squad:return
@@ -1584,17 +1612,67 @@ func ground_y(pos):
 
 # base_pos is the support under the player. Keep world height when leaving a ledge.
 func terrain_step(goal,dt,low):
-	var state=terrain.advance(base_pos,jump_y,vy,crouch,goal,dt)
+	var state=terrain.advance(base_pos,jump_y,vy,crouch,goal,dt,fall)
 	base_pos=state[0]
 	jump_y=state[1]
 	vy=state[2]
 	crouch=state[3]
-	if state[4] and travel.landed(low):radio.foley(cam,"land",.94)
+	if state[4]:touchdown(low)
+
+func touchdown(low):
+	if travel.landed(low) or fall.tier>0:fall.sound(cam,radio,fall.tier)
+	if combat() and fall.tier==2:
+		var loss=fall.apply(course.fight.player,low,not opt("Damage"))
+		if loss>0:
+			for unit in squad.units:
+				unit.fight.say("Rơi -%d HP"%loss+("" if opt("Damage") else " (miễn)"))
+		if course.fight.player.hp<=0:course.fight.fall_death(course,true,fall.distance)
+
+func start_climb():
+	if not terrain or not custom or online() or gear.busy() or blade.time>0 or vy!=0.:return false
+	climb=Vault.try_vault(terrain,custom.bounds,base_pos,-cam.global_basis.z)
+	if not climb:return false
+	fall=preload("res://fall.gd").new()
+	lower_scope()
+	lean=Vector2.ZERO
+	velocity=Vector3.ZERO
+	move_speed=0.
+	reticle_offset=Vector2.ZERO
+	if cue.text=="Trần thấp":cue.text=""
+	sprinting=false
+	travel.quiet_jump=false
+	radio.foley(cam,"swing",.48)
+	return true
+
+func step_climb(dt,quiet):
+	var feet=climb.advance(dt)
+	base_pos=climb.support(terrain,feet)
+	jump_y=maxf(0.,feet.y-base_pos.y)
+	climb_weight=climb.weight()
+	crouch=.44*climb_weight
+	cam.position=feet+Vector3.UP*(1.65-crouch)
+	cam.rotation.x-=climb_pitch
+	climb_pitch=-.092*sin(TAU*climb.progress())*climb_weight
+	cam.rotation.x+=climb_pitch
+	cam.rotation.z=-.078*climb_weight
+	radio.last_walk=base_pos
+	if climb.progress()>=1.:
+		base_pos=climb.settle(terrain)
+		jump_y=0.
+		crouch=0.
+		cam.rotation.z=0.
+		stop_climb()
+		if not quiet:radio.foley(cam,"land",.84)
+
 func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	if motion.locked_center():
 		motion.anchor()
 		return
 	if combat() and (course.fight.player.hp<=0 or (squad.single() and course.phase==DuelCourse.Phase.DOWN)):return
+	if climb:
+		step_climb(dt,requested_low)
+		return
+	fall.tick(dt)
 	var before=base_pos
 	var run=held(14)
 	var low=Travel.wants_low(requested_low,run,terrain,base_pos+Vector3.UP*jump_y)
@@ -1608,21 +1686,21 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 		radio.foley(cam,"skid",.92)
 	var sliding=travel.remaining>0
 	crouch=move_toward(crouch,maxf(.86*fold,.78 if sliding else (.62 if low else 0.)),dt*7)
-	if not terrain:
-		var airborne=jump_y>0 or vy>0
-		vy-=19*dt
-		jump_y=max(0.0,jump_y+vy*dt)
-		if jump_y<=0:
-			if airborne and travel.landed(low):
-				radio.foley(cam,"land",.94)
-			vy=0
+	var airborne=jump_y>0 or vy>0
+	if not terrain and airborne:
+		var state=fall.step(jump_y,vy,0.,INF,dt)
+		jump_y=state[0]
+		vy=state[1]
+		if state[2]:touchdown(low)
 	var goal=base_pos
-	if (sliding or not ctrl) and (free_zone() or opt("WASD") or mode==4):
+	if (sliding or not ctrl or airborne) and (free_zone() or opt("WASD") or mode==4):
 		var fast=run and not low and not sliding
 		var max_speed=course.fight.walk_speed(course.fight.player,fast) if combat() else (Travel.RUN if fast else Travel.WALK)
 		move_speed=course.fight.accelerate(move_speed,max_speed,dt) if combat() and axes.length_squared()>0 else (0. if combat() else max_speed)
 		goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(.5 if low else 1.)*move_speed
+		if ctrl and not sliding:goal=base_pos
 		if sliding:goal=base_pos+travel.velocity()*dt
+		goal=fall.steer(base_pos,goal,velocity,airborne,dt)
 		if custom:
 			var limited=custom.bounds.grow(-.46)
 			goal.x=clampf(goal.x,limited.position.x,limited.end.x)
@@ -1631,17 +1709,24 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 			goal.x=clamp(goal.x,-19.4,19.4)
 			goal.z=clamp(goal.z,(-36.4 if mode==4 else -42.7) if free_zone() else .62,5.7 if mode==4 else 9.6)
 		if not terrain:base_pos=course.slide(base_pos,goal,.40) if mode==4 else goal
-	if terrain:terrain_step(goal,dt,low)
-	var eye=base_pos+Vector3(lean.x*0.7,1.65-crouch+jump_y+lean.y*0.46,0).rotated(Vector3.UP,cam.rotation.y)
 	if terrain:
-		var head=base_pos+Vector3.UP*(1.65-crouch+jump_y)
-		cam.position=terrain.lean(head,eye)
+		terrain_step(goal,dt,low)
+		if jump_y<=0 and terrain.forced_low(base_pos):
+			low=true
+			if run:cue.text="Trần thấp"
+			elif cue.text=="Trần thấp":cue.text=""
+		elif cue.text=="Trần thấp":cue.text=""
+	var offset=Vector3(lean.x*.7,lean.y*.46,0).rotated(Vector3.UP,cam.rotation.y)
+	var eye=base_pos+Vector3.UP*(1.65-crouch+jump_y)+offset
+	if terrain:
+		cam.position=terrain.eye_position(base_pos,jump_y,crouch,offset)
 	else:cam.position=course.slide(base_pos,eye,.21) if mode==4 else eye
+	if fall.remaining>0.:cam.position.y=maxf(base_pos.y+1.03,cam.position.y-fall.dip())
 	if casings and casings.crossed(0,before,base_pos,jump_y<=0 and (sliding or (run and not low))):
 		radio.foley(cam,"casing",1.)
 	velocity=(base_pos-before)/maxf(.0001,dt)
 	if terrain:velocity.y=0.
-	cam.rotation.z=-lean.x*.19-.12*travel.remaining/Travel.SLIDE-.16*fold
+	cam.rotation.z=-lean.x*.19-.12*travel.remaining/Travel.SLIDE-.16*fold+fall.shake()
 	if mode==4:aim_motion(velocity.length()*maxf(.0001,dt))
 func melee():
 	if not squad or online():return
@@ -1671,6 +1756,7 @@ func melee():
 	reticle.queue_redraw()
 
 func fire():
+	if climb:return
 	if not playing or online() or respawn_time>0. or (mode==4 and not squad):return
 	if mode==4 and blade.active():
 		if blade.drawn:melee()
@@ -1765,9 +1851,10 @@ func _input(e):
 				blade.drawn=not blade.drawn
 				lower_scope()
 				radio.play("switch",.55)
-		if i==13 and combat() and elapsed>=0 and (not squad.single() or course.phase!=DuelCourse.Phase.DOWN):
+		if i==13 and not climb and combat() and elapsed>=0 and (not squad.single() or course.phase!=DuelCourse.Phase.DOWN):
 			course.fight.start_heal(course.fight.player)
-		if i==4 and mode!=3 and elapsed>=0 and jump_y<=0 and travel.remaining<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
+		if i==4 and mode!=3 and elapsed>=0 and jump_y<=0 and vy<=0 and travel.remaining<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
+			if start_climb():return
 			travel.quiet_jump=held(5)
 			vy=5.6
 		if i==9:

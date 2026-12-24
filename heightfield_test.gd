@@ -46,6 +46,7 @@ func run():
 	assert(is_equal_approx(field.ground_y(12,0),-1.4))
 	assert(is_equal_approx(field.ground_y(0,0),4.2))
 	check_schema(site)
+	check_edges(site)
 	lib.current=site
 	g.start(4)
 	assert(g.entrance and not g.entrance.temporary)
@@ -90,6 +91,8 @@ func check_schema(site):
 	assert(resolved and is_equal_approx(resolved.doc.speaker[1],3.2))
 	assert(resolved.surfaces[0][1]=="stone" and resolved.surfaces[2][1]=="grass")
 	data.stairs=[]
+	assert(g.maps.parse(JSON.stringify(data)))
+	data.stairs=[{}]
 	assert(not g.maps.parse(JSON.stringify(data)))
 	print("HEIGHTFIELD_SCHEMA_SURFACES_OK")
 
@@ -181,3 +184,41 @@ func check_layers():
 	assert(is_equal_approx(map.terrain.ground_y(Vector3(-5,1.8,8.5)),1.8))
 	assert(not map.terrain.path(Vector3(-5,0,15),Vector3(-5,3.6,2)).is_empty())
 	print("HEIGHTFIELD_DECK_RAMP_OK")
+
+func check_edges(site):
+	var doc=site.doc.duplicate(true)
+	doc.terrain={"cell":.75,"base":0.,"ops":[{"op":"slope","rect":[-16,-20,32,40],"y0":-1.,"y1":3.,"toward":"e"}]}
+	doc.speaker=[0,5,0]
+	doc.props=[{"kind":"jersey","x":0,"z":0,"yaw":34}]
+	var hill=g.maps.parse(JSON.stringify(doc))
+	assert(hill,g.maps.report)
+	var hf=hill.terrain.heightfield
+	for gate in hill.gates:
+		for offset in [-1.69,0.,1.69]:
+			for depth in [0.,.4,.68,.96,1.5]:
+				var p=gate.point+gate.direction.orthogonal()*offset+gate.direction*depth
+				assert(absf(hf.ground_y(p.x,p.y)-gate.y)<.0001)
+		assert(is_equal_approx(gate.y,gate.entry_y))
+	for box in hill.solids:
+		for i in 8:
+			var v=box.get_endpoint(i)
+			assert(box.position.y<hf.ground_y(v.x,v.z))
+	var grounded=false
+	for part in hill.terrain.geo.nearby(Vector3.ZERO):
+		if not part.contains(Vector3.ZERO):continue
+		grounded=true
+		for i in 8:
+			var v=part.frame*part.local.get_endpoint(i)
+			assert(part.bounds.position.y<hf.ground_y(v.x,v.z))
+	assert(grounded)
+	var vertices=hf.apron_mesh().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var rim={}
+	for v in vertices:
+		assert(not hill.bounds.grow(-.001).has_point(Vector2(v.x,v.z)))
+		rim[v]=true
+	for j in hf.rows:
+		for i in hf.cols:
+			if i not in [0,hf.cols-1] and j not in [0,hf.rows-1]:continue
+			var q=hf.origin+Vector2(i,j)*hf.cell
+			assert(rim.has(Vector3(q.x,hf.at(i,j),q.y)))
+	print("HILL_SLOPED_GATES_FOUNDATIONS_PARTIAL_GRID_OK")

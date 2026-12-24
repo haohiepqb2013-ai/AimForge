@@ -226,3 +226,102 @@ func build_mesh(ci: int, cj: int, chunk := 16) -> ArrayMesh:
 				st.set_uv(Vector2(x, z) * 0.25)
 				st.add_vertex(Vector3(x, at(i + q.x, j + q.y), z))
 	return st.commit()
+
+# Merge overlapping vertex rectangles so adjacent shutters never disagree
+# about the height of a shared triangle. Work on the original lattice.
+var lowest=0.
+func grade_gates(gates):
+	var pads=[]
+	for gate in gates:
+		if not _nums(gate,3) or gate[2] not in [0.,90.,-90.,180.]:continue
+		var p=Vector2(gate[0],gate[1])
+		if not bounds_rect.grow(.02).has_point(p):continue
+		var yaw=deg_to_rad(gate[2])
+		var inward=Vector2(sin(yaw),cos(yaw)).round()
+		var side=inward.orthogonal()
+		var patch=Rect2(p,Vector2.ZERO)
+		var level=-INF
+		for width in [-1.72,1.72]:
+			for depth in [-.12,1.6]:
+				var q=p+side*width+inward*depth
+				patch=patch.expand(q)
+				level=maxf(level,ground_y(q.x,q.y))
+		var lo=((patch.position-origin)/cell).floor().max(Vector2.ZERO)
+		var hi=((patch.end-origin)/cell).ceil().min(Vector2(cols-1,rows-1))
+		var area=Rect2(lo,hi-lo)
+		pads.append([area,level])
+	# Adjacent plates share a height, not a bounding rectangle: a pair of
+	# perpendicular banks must never flatten the terrain between them.
+	var owners={}
+	var levels=[]
+	for pad in pads:
+		var box=pad[0]
+		var group=levels.size()
+		levels.append(pad[1])
+		for j in range(int(box.position.y),int(box.end.y)+1):
+			for i in range(int(box.position.x),int(box.end.x)+1):
+				var idx=j*cols+i
+				if owners.has(idx):
+					var other=owners[idx]
+					if group!=other:
+						levels[group]=maxf(levels[group],levels[other])
+						for key in owners:
+							if owners[key]==other:owners[key]=group
+				owners[idx]=group
+	var weights={}
+	var blend=maxf(2.5,cell*1.5)
+	var extra=ceili(blend/cell)
+	for pad in pads:
+		var box=pad[0]
+		var level=levels[owners[int(box.position.y)*cols+int(box.position.x)]]
+		for j in range(maxi(0,int(box.position.y)-extra),mini(rows,int(box.end.y)+extra+1)):
+			for i in range(maxi(0,int(box.position.x)-extra),mini(cols,int(box.end.x)+extra+1)):
+				var q=Vector2(i,j)
+				var dist=q.distance_to(q.clamp(box.position,box.end))*cell
+				var w=1.-smoothstep(0.,blend,dist)
+				var idx=j*cols+i
+				if w>0. and (not weights.has(idx) or w>weights[idx][0]):weights[idx]=[w,level]
+	for idx in weights:h[idx]=lerpf(h[idx],weights[idx][1],weights[idx][0])
+	peak=-INF
+	lowest=INF
+	for y in h:
+		peak=maxf(peak,y)
+		lowest=minf(lowest,y)
+
+# Use the corners of every intersected grid cell as a conservative lower
+# bound. This includes internal dips and rotated footprints.
+func footing(frame,size):
+	var aabb=frame*AABB(-size*.5,size)
+	var lo=((Vector2(aabb.position.x,aabb.position.z)-origin)/cell).floor().max(Vector2.ZERO)
+	var hi=((Vector2(aabb.end.x,aabb.end.z)-origin)/cell).ceil().min(Vector2(cols-1,rows-1))
+	var bottom=frame.origin.y-size.y*.5
+	if (hi.x-lo.x+1)*(hi.y-lo.y+1)>1024:return minf(bottom,lowest-.12)
+	for j in range(int(lo.y),int(hi.y)+1):
+		for i in range(int(lo.x),int(hi.x)+1):bottom=minf(bottom,at(i,j)-.12)
+	return bottom
+
+# Start at the actual outermost mesh vertices, even for a partial last cell.
+# Extrude the closed perimeter in order, sharing the corner spokes.
+func apron_mesh():
+	var loop=[]
+	for i in cols:loop.append(Vector2i(i,0))
+	for j in range(1,rows):loop.append(Vector2i(cols-1,j))
+	for i in range(cols-2,-1,-1):loop.append(Vector2i(i,rows-1))
+	for j in range(rows-2,0,-1):loop.append(Vector2i(0,j))
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ring=[]
+	for ij in loop:
+		var q=origin+Vector2(ij)*cell
+		var edge=Vector3(q.x,at(ij.x,ij.y),q.y)
+		var out=Vector3(int(ij.x==cols-1)-int(ij.x==0),0,int(ij.y==rows-1)-int(ij.y==0))
+		ring.append([edge,edge+out*2.,edge+out*6.+Vector3.UP*.65,edge+out*64.+Vector3.UP*5.])
+	for i in ring.size():
+		var a=ring[i]
+		var b=ring[(i+1)%ring.size()]
+		for k in 3:
+			for v in [a[k],a[k+1],b[k],b[k],a[k+1],b[k+1]]:
+				st.set_normal(normal(v.x,v.z))
+				st.set_uv(Vector2(v.x,v.z)*.25)
+				st.add_vertex(v)
+	return st.commit()

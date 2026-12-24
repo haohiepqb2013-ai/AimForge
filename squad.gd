@@ -172,7 +172,7 @@ func down(c,human):
 	if human:
 		loss_timer=1.68
 		misses=0
-		queue_taunt(c)
+		if not c.fight.player.fell:queue_taunt(c)
 		focus(c)
 		return
 	progress+=1
@@ -200,6 +200,7 @@ func pick(firing=false):
 	return chosen
 
 func trigger():
+	if g.climb:return
 	if units[0].fight.player.hp<=0:return
 	g.fire_dir=g.shot_direction()
 	var c=pick(true)
@@ -249,7 +250,7 @@ func tick(dt):
 	if g.mission.active and (loss_timer>0. or progress>=quota):return
 	if loss_timer>0.:
 		loss_timer=maxf(0.,loss_timer-dt)
-		g.cue.text="Bạn bị hạ   /   %.1f s"%loss_timer
+		g.cue.text=("Rơi từ độ cao" if lead.player.fell else "Bạn bị hạ")+"   /   %.1f s"%loss_timer
 		g.course.fight.render(g.course)
 		if loss_timer<=0.:
 			if not single():lead.reset_player()

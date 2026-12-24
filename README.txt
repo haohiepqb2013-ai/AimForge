@@ -1,3 +1,19 @@
+AIM FORGE · MAP V2 CHẶNG 2 · KIỆN HÀNG VÀ SÁT THƯƠNG RƠI
+Bản vá từ 6b2a0c1. Thoát game, giải nén vào thư mục có project.godot và main.gd.
+Giữ profile.cfg, maps và music. Cập nhật đồng bộ các máy khi chơi online.
+
+• Space để leo qua lại thùng gỗ và khối thép. Nẹp và pallet chỉ là trang trí.
+• Rơi từ 2,2 m luôn gây ồn và khựng nhẹ. Trên 3,5 m mất HP theo tốc độ đáp.
+• Giữ C khi đáp giảm 15% nếu cú rơi không chí mạng. Nhảy ngồi trên nền phẳng vẫn im.
+• Bật Miễn sát thương để xem HP giả định. Thử mép trống cuối sàn cao map Cầu thang.
+
+• Map tùy chỉnh → Cầu thang → Chọn cho Duel. Nhìn về vật chắn ở cách mặt trước tối đa 1,05 m.
+• Space vượt vật mỏng hoặc leo bệ cao 0,45–1,55 m khi đủ chỗ. Nếu không leo được, Space vẫn nhảy.
+• Khi đang leo sẽ hạ súng và khóa bắn. Bám phát tiếng Khẽ, đáp đứng phát tiếng Ồn. Giữ C trước khi đáp để đáp im.
+• Bot Lv 4–5 cũng có thể vượt vật cản. Shift giúp đứng dậy sau khi rời gầm, Shift khi đang chạy rồi nhấn C để trượt.
+• Map tùy chỉnh → Đồi thử. Kiểm tra cổng, viền sân và rãnh phía đông. Xem HANDOFF.md để biết chi tiết.
+
+Ghi chú các phiên bản trước
 AIM FORGE  •  DUEL ELITE • MVP 1 + MỞ RỘNG CHIẾN ĐẤU  •  Windows x64  •  Giao thức LAN 13
 
 Bản thử trên nền MVP 1 (PR #11, 6452764). Đã thử với Godot 4.8.

@@ -178,11 +178,15 @@ func check_jump():
 		place(Vector3(-1.8,3.6,3.89))
 		g.travel.quiet_jump=quiet
 		var initial=m.loud
-		for i in 55:
+		var departed=false
+		for i in 75:
 			g.move_player(.02,Vector2.UP,false,quiet,0)
-			if i==12:assert(g.jump_y>2.5 and g.jump_y<3.6)
+			if not departed and g.jump_y>0.:
+				assert(g.base_pos.z>=4.+terrain.RADIUS-.001 and g.jump_y>3.5 and g.jump_y<3.6)
+				departed=true
+		assert(departed)
 		assert(g.base_pos.y==0. and g.jump_y==0.)
-		assert(m.loud==initial+int(not quiet))
+		assert(m.loud==initial+1)
 	print("TERRAIN_JUMP_CEILING_LANDING_OK")
 
 func check_brass():

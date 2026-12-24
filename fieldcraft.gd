@@ -208,13 +208,10 @@ func handle(c,dt):
 	jump_cd=maxf(0.,jump_cd-dt)
 	check_gap=maxf(0.,check_gap-dt)
 	stalk=false
+	if c.phase not in [c.Phase.DOWN,c.Phase.OPEN]:
+		c.gravity_step(dt)
+		if c.phase==c.Phase.DOWN:return
 	low=false
-	if c.visual_jump>0 or jump_speed>0:
-		jump_speed-=19.*dt
-		c.visual_jump=maxf(0.,c.visual_jump+jump_speed*dt)
-		if c.visual_jump<=0:
-			jump_speed=0.
-			if c.glide.landed(true):c.bot_sound("land",.94)
 	if attention<=0:
 		pending=""
 		priority=0

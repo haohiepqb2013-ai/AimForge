@@ -313,6 +313,20 @@ func coop_checks(h,a,b,others):
 	pump(35)
 	h.g.casings.clear()
 	print("COOP_SPRINT_CANCEL_CASINGS_SLIDE_OK")
+	# Real client command. The host computes the target and sends only the pose.
+	guest.base=Vector3(6,0,12.2)
+	a.g.cam.rotation=Vector3.ZERO
+	pump(6)
+	var rounds=guest.clip[guest.gun]
+	a.game.action("jump")
+	pump(10)
+	assert(guest.climb and guest.climb.mantle and a.game.me.climb_weight>.2)
+	a.game.action("fire")
+	pump(5)
+	assert(guest.clip[guest.gun]==rounds and b.game.units[a.uid].climb_weight>.2)
+	pump(17)
+	assert(not guest.climb and is_equal_approx(guest.base.y,.58) and a.game.me.climb_weight==0.)
+	print("COOP_MANTLE_HOST_SNAPSHOT_NO_SHOT_OK")
 	guest.base=Vector3(-5,0,13.3)
 	a.g.cam.rotation=Vector3.ZERO
 	a.g.actions[0]=true
