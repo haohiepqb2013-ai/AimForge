@@ -8,7 +8,7 @@ const MODES=["Flick","Tracking","Peek","Sensitivity","Duel"]
 const GAMES=["Valorant","CS2 / Apex","Overwatch 2","Custom","Minecraft Java"]
 const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
-const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7","Shotgun • SG8"]
+const GUNS=["Pistol • 9mm","SMG • V12","Carbine • Colt M4A1","DMR • L40","Sniper • S7","Shotgun • Mossberg 590"]
 const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
 const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội"]
 const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T]
@@ -190,6 +190,7 @@ var last_help=""
 
 const SAVE="res://profile.cfg"
 const DuelCourse=preload("res://duel.gd")
+const CombatGeometry=preload("res://combat.gd")
 var course
 var squad
 var timer_strip
@@ -203,6 +204,7 @@ var cfg=ConfigFile.new()
 const VisualOptions=preload("res://visual_options.gd")
 const VisualAssets=preload("res://visual_assets.gd")
 var target_visual
+var inspection
 var view_warm_keys={}
 var effects_pool
 func visual(key):
@@ -406,6 +408,9 @@ func btn(t,x,y,w,fn,active=false,h=44):
 		tip(b,"Lần lượt thử năm mức độ nhạy. Bắn nhanh và chính xác, giữ nguyên DPI giữa các lượt.")
 	return b
 func shell(page,title):
+	if inspection:
+		inspection=null
+		cam.make_current()
 	reset_motion()
 	if page!=7 and room and room.active():room.close()
 	commit_numbers()
@@ -473,6 +478,7 @@ func choose(k,v):
 	put(k,v)
 	home()
 func free_zone():
+	if inspection:return true
 	if online():return true
 	return (opt("Zone")==1 or (mode==4 and maps and maps.current!=null)) and mode!=3
 func home():
@@ -550,6 +556,7 @@ func home():
 	if mode==4:
 		label(("Bot %d ms   •   100 HP   •   3 ống hồi"%effective_ms()) if opt("Damage") else "Bot %d ms   •   Bạn miễn sát thương"%effective_ms(),910,402,15,accent)
 	tip(btn("BẮT ĐẦU     →",907,432,307,start.bind(mode),true,60),tips[steps.find(mode)])
+	tip(btn("Kiểm tra   /   Góc nhìn thứ ba",907,498,307,start_inspection,false,33),"Xem chuyển động của nhân vật SWAT và thử bắn địch đứng yên.")
 	label("BỐI CẢNH",44,551,14,DIM)
 	tip(btn("Chơi Online   /   Phòng",762,539,228,room.open,true,38),"Duel hoặc Vượt ải Co-op qua LAN hoặc mạng ảo. Tối đa 5 người chơi và 5 khán giả.")
 	tip(btn("Tạo & quản lý map    ↗",1005,539,228,maps.open,custom!=null,38),"Tạo, nhập, lưu và chọn bản đồ JSON cho Duel 360°.")
@@ -1271,7 +1278,7 @@ func build():
 	actor_joints=model[1]
 	target_visual=null
 	if mode!=4 and not actor_joints.is_empty() and visual("Models"):
-		target_visual=VisualAssets.instance("characters/operator")
+		target_visual=VisualAssets.character(visual("GLB skin"))
 		if target_visual:
 			for legacy in bot.get_children():
 				if legacy is Node3D:legacy.visible=false
@@ -1284,6 +1291,8 @@ func build():
 				anim.add_animation_library("",VisualAssets.clips(target_visual.get_path_to(sks[0])))
 				if anim.has_animation("idle"):anim.play("idle")
 				target_visual.set_meta("motion_player",anim)
+				if target_visual.find_child("SWAT_Body",true,false):
+					target_visual.set_meta("hit_skeleton",sks[0])
 	if mode==4:
 		course=DuelCourse.new(self)
 	cam.keep_aspect=Camera3D.KEEP_WIDTH
@@ -1333,6 +1342,11 @@ func warm_round_view():
 	pose_weapon(0.)
 	view_warm_keys[key]=true
 
+func start_inspection():
+	inspection=preload("res://inspection_range.gd").new(self)
+	start(0)
+	inspection.begin()
+
 func start(m):
 	if review:review.active=false
 	if m==4 and not online() and not mission.active and maps.current and maps.current.opposing_gates().is_empty():
@@ -1363,7 +1377,7 @@ func start(m):
 	if m==3:
 		sens=lab.current[0]
 		clock=lab.seconds
-	elapsed=-2.0
+	elapsed=0.0 if inspection else -2.0
 	hits=0
 	shots=0
 	reaction=0
@@ -1426,7 +1440,7 @@ func start(m):
 	spawn()
 	previous_bot=bot.position
 	pose_bot(0.0)
-	if m!=3:
+	if m!=3 and not inspection:
 		enter_round()
 	if m==4 and review and squad and not mission.active:review.begin()
 func draw_cross():
@@ -1437,7 +1451,8 @@ func draw_cross():
 			reticle.draw_line(arm*9,arm*17,Color.WHITE,2,true)
 	if gear.pulse() and gear.lock:
 		reticle.draw_arc(Vector2.ZERO,13.,0.,TAU,32,Color("53ffd1"),2,true)
-	if ads>=0.9:
+	if ads>=0.9 and (not inspection or inspection.view==2):
+		if gear.embedded_sights() and opt("Gun"):return
 		reticle.draw_circle(Vector2.ZERO,3.2,Color("ff4343"))
 		if last_scope==4:
 			reticle.draw_arc(Vector2.ZERO,19.,0.,TAU,60,Color("ff5537"),1.7,true)
@@ -1516,7 +1531,8 @@ func pose_weapon(dt):
 	var iron_pitch=0.
 	var ads_pose=Vector3(0,-AIM_HEIGHT[last_scope],-0.39)
 	if gear.embedded_sights():
-		var line=gear.visual_weapon.iron_pose()
+		var line=gear.visual_weapon.iron_pose(Vector3(ratio,ratio,1))
+		gear.visual_weapon.set_ads_view(ads>=.9)
 		iron_pitch=line.rotation.x
 		ads_pose=line.origin
 	pose=pose.lerp(ads_pose,ease)
@@ -1538,7 +1554,6 @@ func pose_weapon(dt):
 		weapon_mat.set_shader_parameter("flash_strength",fire_light)
 	gear.animate()
 	if combat():course.fight.pose_player()
-	gear.update_arms()
 	if blade.active() and (not combat() or not course.fight.player.busy()):
 		weapon.visible=false
 		blade.show_on(cam,true)
@@ -1549,6 +1564,7 @@ func pose_weapon(dt):
 		held_model.position+=Vector3(.035,-.16,.08)*climb_weight
 		held_model.rotation+=Vector3(-.46,.13,.28)*climb_weight
 		hands.position.z-=.075*climb_weight
+	gear.update_arms()
 func pose_bot(dt):
 	if mode==4:
 		if not squad:return
@@ -1608,6 +1624,9 @@ func sign3d(t,p,sz):
 	l.modulate=accent
 	arena.add_child(l)
 func spawn():
+	if inspection:
+		bot.visible=false
+		return
 	bot.visible=true
 	if mode==3:
 		lab.target()
@@ -1671,6 +1690,13 @@ func on_target(direction=null):
 		return false
 	var origin=cam.position
 	var dir=direction if direction!=null else -cam.global_basis.z
+	if is_instance_valid(target_visual) and target_visual.has_meta("hit_skeleton"):
+		var head_only=mode in [1,3] or opt("Head only")
+		var closest=INF
+		for part in CombatGeometry.rig_volumes(target_visual.get_meta("hit_skeleton")):
+			if head_only and part[0]!=0:continue
+			closest=minf(closest,CombatGeometry.capsule(origin,dir,part[1],part[2],part[3]))
+		return is_finite(closest) and not hidden_by_box(origin+dir*closest)
 	var d=bot.position-origin
 	var t=d.dot(dir)
 	if t<0:
@@ -1855,6 +1881,13 @@ func fire():
 	if mode==3 and lab.measured:
 		lab.shoot()
 		return
+	if inspection:
+		if inspection.record_hit():
+			hits+=1
+			hit_mark=.105
+			reticle.queue_redraw()
+			radio.play("hit")
+		return
 	if practice_hit():
 		var head_hit=not actor_joints.is_empty() and (bot.position-cam.position).cross(-cam.global_basis.z).length()<.24*bot.scale.x
 		hits+=1
@@ -1888,6 +1921,10 @@ func _input(e):
 		room.game.input(e,code)
 		return
 	if not playing:
+		return
+	if inspection and e is InputEventKey and e.pressed and inspection.handle(code):
+		return
+	if inspection and inspection.preview_open():
 		return
 	if e is InputEventKey and e.pressed and code in [KEY_F7,KEY_F8]:
 		if radio.shortcut(e):return
@@ -1970,6 +2007,8 @@ func _process(dt):
 		return
 	if not playing or (mode==4 and not squad):
 		return
+	if inspection and inspection.preview_open():
+		return
 	if mission.active and mission.check_end():return
 	if review and review.active:review.fade_card(dt)
 	if casings:casings.tick(dt)
@@ -2008,7 +2047,7 @@ func _process(dt):
 	if mode==3:
 		lab.step(dt)
 		return
-	if not mission.active:clock-=dt
+	if not mission.active and not inspection:clock-=dt
 	age+=dt
 	cooldown-=dt
 	if mode!=3:
@@ -2022,6 +2061,9 @@ func _process(dt):
 		if not blade.active() and held(9) and active_weapon in [1,2] and mode in [0,2,4]:
 			fire()
 	pose_weapon(dt)
+	if inspection:
+		inspection.update(dt)
+		return
 	if mode in [1,2]:motion.step(dt)
 	if not fair() and (free_zone() or mode==4) and bot.visible:
 		var local=cam.to_local(bot.position)

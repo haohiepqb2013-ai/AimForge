@@ -9,6 +9,7 @@ var ammo=[]
 var mag
 var visual_weapon
 var first_person
+var first_person_skin=-1
 var visual_pool
 var pooled={}
 const GunRig=preload("res://weapon_rig.gd")
@@ -24,8 +25,14 @@ func prepare_visuals():
 		if not pooled.has(id):
 			var model=GunRig.mount(visual_pool,id)
 			if model:pooled[id]=model
-	if not is_instance_valid(first_person):
-		first_person=ViewArms.create(visual_pool)
+	if g.visual("Models"):
+		var skin_id: int = g.visual("GLB skin")
+		if is_instance_valid(first_person) and first_person_skin!=skin_id:
+			first_person.free()
+			first_person=null
+		if not is_instance_valid(first_person):
+			first_person=ViewArms.create(visual_pool,skin_id)
+			first_person_skin=skin_id
 
 func park_visuals():
 	if not is_instance_valid(visual_pool):return
@@ -45,7 +52,7 @@ func equip_visual(id):
 	return node
 
 func embedded_sights():
-	return is_instance_valid(visual_weapon) and g.active_weapon in [0,1,2]
+	return is_instance_valid(visual_weapon) and (g.active_weapon in [0,1,2] or visual_weapon.sketchfab)
 
 func attach_arms():
 	if not g.visual("Models"):return

@@ -7,3 +7,9 @@ profile.cfg
 *.tmp
 
 /maps/
+/Sketchfab/
+/input/
+/art/characters/skins/
+/art/weapons/sketchfab/
+/art/visual_bc7/
+/art/characters/native.glb

@@ -1,6 +1,34 @@
 # AimForge — TRANSFER.md
 
-Bàn giao ngày 25/12/2026. Đọc tài liệu này trước khi tiếp tục dự án.
+Điểm vào cho tài khoản mới: mở `TRANSFER.md` trên nhánh `handoff/native-rig-20261225` của `haohiepqb2013-ai/AimForge`. Đối chiếu HEAD trên GitHub trước khi sửa. Phần dưới mô tả bản đang được đại ka chơi, các mục lịch sử giữ thông tin để khôi phục NativeRig.
+
+## Bản hiện tại
+
+- AimForge chạy bằng Godot 4.8, OpenGL Compatibility. Giao tiếp tiếng Việt, xưng đệ và gọi người dùng là đại ka.
+- Máy Windows chạy trực tiếp `E:/đại ka test/AimForge/AimForge.exe`. Launcher đọc project tại thư mục đó, hiện là thư mục triển khai không có `.git`. Bản Git riêng có thể nằm tại `C:/Users/HaoHiep/AimForge-Git` và chứa sửa đổi chưa commit từ thử nghiệm trước. Dùng bản chạy tại ổ E làm nguồn đối chiếu khi đại ka yêu cầu đồng bộ bản đang chơi. Kiểm tra diff, không ghi đè thay đổi cục bộ.
+- Từ mốc `caffc06`, nhánh đã có khu **Kiểm tra**. F4 luân phiên qua vai, góc trước và góc nhìn thứ nhất. F6 thêm tối đa năm địch đứng yên, F5 xóa địch, Esc thoát. Tia thử báo vùng trúng. F3 xem ba mẫu súng tối ưu, F4/Esc quay lại khu.
+- Bia người và bot Duel offline dùng vùng nhận đạn bám các khớp NativeRig, gồm cẳng chân và bàn chân. Bài tập có tùy chọn chỉ tính đầu. Luồng hitbox online vẫn dùng cơ chế trước đó.
+- Ba mẫu súng thay trong trận: ô 1 **9mm Pistol**, ô 3 **Colt M4A1**, ô 6 **Mossberg 590 Mariner**. GLB tối ưu dùng chung cho gameplay và F3; tổng dung lượng khoảng 11,1 MB, texture màu tối đa 1K, các map còn lại tối đa 512 px. Số liệu đạn và cơ chế bắn giữ theo ô cũ. Khi ADS dùng sight trên model và ẩn reticle đỏ cũ. Bản mẫu trên GitHub có thể dùng model dự phòng nếu chưa lắp GLB cục bộ.
+- **Cài đặt → Đồ họa → Nhân vật & chiến đấu → Trang phục GLB** có tám mẫu. Mặc định Black Division, sau đó Shturman, Umbrella, Velikan, Polish Soldier, SWAT Operator, SWAT Remastered và SWAT 4K Remaster. Áp dụng ở trận mới cho tay góc nhìn thứ nhất, nhân vật của khu Kiểm tra và bot GLB. Chế độ nhân vật/vũ khí cổ điển dùng đường xử lý cũ. Tám skin dùng chung rig NativeRig 78 xương và khoảng 41 MB dữ liệu dựng sẵn.
+- Không đổi hoặc xóa `art/characters/native.glb` hoặc bản SWAT gốc `input/s.w.a.t._operator-_remastered.glb`. Không chuyển về rig 17 xương. Giữ `radio.gd`, `youtube.gd` và phần đồng bộ co-op trừ khi đại ka giao việc liên quan.
+
+## Mở bản đầy đủ từ GitHub
+
+1. Checkout nhánh bàn giao vào một bản Git riêng. Đọc `NATIVE_SETUP.md` và các mục lịch sử bên dưới nếu cần khôi phục gói NativeRig.
+2. Từ thư mục chạy ổ E của đại ka hoặc bản sao do đại ka cung cấp, lấy đúng đường dẫn của 24 tệp trong `visual_assets.sha256.json` và 11 GLB tối ưu trong `local_visual_assets.sha256.json`. So SHA-256 từng tệp trước khi chép. Bản trên máy tại thời điểm bàn giao khớp cả hai danh sách. Giữ `art/animations/tactical.glb` cùng bản mã nguồn.
+3. Đặt các tệp đúng đường dẫn tương đối rồi mở project bằng Godot 4.8 hoặc launcher cục bộ. GitHub có mã, công cụ và các GLB mẫu đã có từ trước. Các GLB tải từ Sketchfab, bản đã xử lý và tài nguyên NativeRig đầy đủ cần lấy từ tệp của đại ka. Không commit profile, cache, tài liệu cá nhân, nhạc hoặc tài sản chưa xác minh quyền phân phối.
+4. Nếu cần dựng GLB tối ưu lại, chạy `python tools/prepare_soldier_skins.py` với NumPy và Pillow từ tám tệp trong `Sketchfab/soldier/`. Chạy `python tools/prepare_sketchfab_weapons.py` với Pillow và ba nguồn `Sketchfab/9mm_pistol.glb`, `Sketchfab/colt_m4a1_carbine.glb`, `Sketchfab/mossberg_590_mariner.glb`. Ba nguồn súng không còn trong thư mục Sketchfab đang quan sát ở ổ E. Các bản tối ưu đã có ở `art/weapons/sketchfab/`, nên không cần tải lại nếu các hash khớp. Tệp tạo lại bằng phiên bản thư viện khác có thể có hash khác, khi đó cần xác minh lại hình ảnh và cập nhật manifest.
+
+## Kiểm tra và phần còn mở
+
+- Đã chạy `native_test.gd` ở bản ổ E với tài nguyên đầy đủ sau khi thay súng, thấy `BONES 78`, `SWAP_OK 0/1/2`, `BC7_ACTIVE 19`, `VISUAL_FIX_OK`. Kiểm tra riêng xác nhận ba mẫu mới nạp được và vào ADS. Các mốc trên là kết quả của bản có dữ liệu cục bộ, không suy ra bản GitHub trần có đủ dữ liệu.
+- Đã kiểm tra riêng khu Kiểm tra và tám skin: vòng camera, địch đứng yên, nhận vùng chân, tay góc nhìn thứ nhất, tư thế ngồi, render Velikan sau khi sửa bind và sự tách biệt với AFM. Chưa rà hết reload, đi ngồi trên mặt dốc, xuyên mesh tay, độ bám chân trong toàn bộ chu kỳ, hoặc co-op. Ống nhòm chưa được tích hợp.
+- Sửa đổi đang dở trên nhánh Git cục bộ `work/native-rig-fixes-20261226` không phải nguồn của bản đang chơi ở ổ E. Nếu cần tiếp tục tính năng đi khập khiễng hoặc đổi tay khi bị thương, đọc diff và kiểm tra hiện trạng trước khi chuyển các thay đổi đó.
+- Mỗi lần chốt một thay đổi mới, cập nhật mục bản hiện tại, cách khôi phục, kết quả đã kiểm tra và phần còn mở ngay trong `TRANSFER.md` tại cùng commit đưa mã lên GitHub. Giữ nhánh bàn giao làm địa chỉ đọc cố định.
+
+---
+
+## Lịch sử trước khu Kiểm tra
 
 ## 1. Mốc mã nguồn để tiếp tục
 

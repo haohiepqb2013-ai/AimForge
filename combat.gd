@@ -215,7 +215,7 @@ func mirror_weapon(c,scope=-1):
 		g.art(gun_holder,prefix+part+str(2 if active_id==5 else active_id))
 	if active_id==5:g.gear.shotgun_parts(gun_holder)
 	c.actor.set_meta("gun_id",active_id)
-	if not (active_id in [0,1,2] and g.visual("Weapons") and preload("res://visual_assets.gd").scene("weapons/"+str(active_id))):
+	if not (active_id in [0,1,2,5] and g.visual("Weapons") and preload("res://visual_assets.gd").scene("weapons/"+str(active_id))):
 		g.art(gun_holder,"lens"+str(active_scope))
 	c.muzzle.position.z=g.MUZZLES[active_id]*.9+.04
 	c.aim_dot.position.z=.12
@@ -488,13 +488,13 @@ func tick(c,dt):
 	return true
 # A ray is tested against the head sphere, torso and articulated limb capsules.
 # Return the nearest surface, clipped by cover, for either actor.
-func sphere(o,d,point,r):
+static func sphere(o,d,point,r):
 	var delta=point-o
 	var t=d.dot(delta)
 	var discr=r*r-delta.length_squared()+t*t
 	if discr<0. or t<=0.:return INF
 	return maxf(0.,t-sqrt(discr))
-func capsule(o,d,a,b,r):
+static func capsule(o,d,a,b,r):
 	var axis=b-a
 	var n=axis.length_squared()
 	var best=minf(sphere(o,d,a,r),sphere(o,d,b,r))
@@ -511,8 +511,39 @@ func capsule(o,d,a,b,r):
 		var extent=(start+dist*d).dot(axis)/n
 		if dist>0. and extent>=0. and extent<=1.:best=minf(best,dist)
 	return best
+static func rig_point(sk: Skeleton3D, bone: String) -> Vector3:
+	return sk.to_global(sk.get_bone_global_pose(sk.find_bone(bone)).origin)
+
+static func rig_volumes(sk: Skeleton3D) -> Array:
+	var parts=[]
+	var scale_factor=absf(sk.global_basis.get_scale().x)
+	var head=rig_point(sk,"Head")
+	var neck=rig_point(sk,"Neck")
+	var chest=rig_point(sk,"Chest")
+	var hips=rig_point(sk,"Hips")
+	var head_center=head+(head-neck).normalized()*.09*scale_factor
+	parts.append([0,head,head_center,.115*scale_factor])
+	parts.append([1,hips,chest.lerp(neck,.68),.185*scale_factor])
+	for j in 2:
+		var side="Right" if j==0 else "Left"
+		var shoulder=rig_point(sk,side+"UpperArm")
+		var elbow=rig_point(sk,side+"LowerArm")
+		var palm=rig_point(sk,side+"Hand")
+		var hip=rig_point(sk,side+"UpperLeg")
+		var knee=rig_point(sk,side+"LowerLeg")
+		var ankle=rig_point(sk,side+"Foot")
+		var toe=rig_point(sk,side+"ToeBase")
+		parts.append([2+j,shoulder,elbow,.086*scale_factor])
+		parts.append([2+j,elbow,palm,.073*scale_factor])
+		parts.append([4+j,hip,knee,.105*scale_factor])
+		parts.append([4+j,knee,ankle,.086*scale_factor])
+		parts.append([4+j,ankle,toe,.072*scale_factor])
+	return parts
+
 func volumes(c,human):
 	if human and c.opponent:return c.opponent.c.fight.volumes(c.opponent.c,false)
+	if not human and not g.online() and c.visual_rig and c.visual_rig.skinned:
+		return rig_volumes(c.visual_rig.skeleton)
 	var parts=[]
 	var head=g.cam.position if human else c.actor.position
 	var spine=c.torso()+Vector3.UP*.036 if human else c.actor.to_global(Vector3(0,-.382,0))

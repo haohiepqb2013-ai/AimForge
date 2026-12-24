@@ -11,7 +11,6 @@ func _process_modification_with_delta(_delta: float) -> void:
 	solve()
 func solve() -> void:
 	var sk=get_skeleton()
-	if sk and sk.find_bone("RightHandIndex1")<0:return
 	if not is_instance_valid(sk) or not is_instance_valid(character):return
 	var gun=character.gun
 	if not is_instance_valid(gun) or not gun.visible:return
