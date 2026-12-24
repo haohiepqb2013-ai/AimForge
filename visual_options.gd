@@ -1,12 +1,8 @@
 extends RefCounted
 
 const ITEMS={
-	"Models":["Nhân vật",1,"AFM cổ điển","GLB tiêu chuẩn","GLB cao"],
 	"Skin":["Trang phục",0,"Đặc nhiệm","Dân quân","Thiết giáp","Băng đảng"],
-	"GLB skin":["Trang phục GLB",0,"Black Division","Shturman","Umbrella","Velikan","Polish Soldier","SWAT Operator","SWAT Remastered","SWAT 4K Remaster"],
 	"Bot skins":["Trang phục bot",0,"Theo ải","Ngẫu nhiên"],
-	"Weapons":["Vũ khí",1,"Cổ điển","GLB"],
-	"Animation":["Hoạt ảnh",1,"Đơn giản","Đầy đủ"],
 	"Blood":["Máu",2,"Tắt","Thấp","Vừa","Cao"],
 	"Decals":["Vết bắn",1,"Tắt","Bật"],
 	"Marks":["Giới hạn vết",1,"20","50","100"],
@@ -16,12 +12,14 @@ const ITEMS={
 }
 
 static func read(g,key):
+	# Existing callers and saved profiles still use these visual keys.
+	if key in ["Models","Weapons","GLB skin","Animation"]:return 0
 	var item=ITEMS[key]
 	return clampi(int(g.cfg.get_value("visuals",key,item[1])),0,item.size()-3)
 
 static func show(g):
 	g.shell(5,"")
-	g.label("Đồ họa   /   Nhân vật & chiến đấu",80,100,30)
+	g.label("Đồ họa cổ điển   /   Nhân vật & chiến đấu",80,100,30)
 	var i=0
 	for key in ITEMS:
 		var row=ITEMS[key]

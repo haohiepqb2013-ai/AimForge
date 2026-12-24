@@ -8,7 +8,7 @@ const MODES=["Flick","Tracking","Peek","Sensitivity","Duel"]
 const GAMES=["Valorant","CS2 / Apex","Overwatch 2","Custom","Minecraft Java"]
 const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
-const GUNS=["Pistol • 9mm","SMG • V12","Carbine • Colt M4A1","DMR • L40","Sniper • S7","Shotgun • Mossberg 590"]
+const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7","Shotgun • SG8"]
 const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
 const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội"]
 const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T]
@@ -204,7 +204,6 @@ var cfg=ConfigFile.new()
 const VisualOptions=preload("res://visual_options.gd")
 const VisualAssets=preload("res://visual_assets.gd")
 var target_visual
-var inspection
 var view_warm_keys={}
 var effects_pool
 func visual(key):
@@ -408,9 +407,6 @@ func btn(t,x,y,w,fn,active=false,h=44):
 		tip(b,"Lần lượt thử năm mức độ nhạy. Bắn nhanh và chính xác, giữ nguyên DPI giữa các lượt.")
 	return b
 func shell(page,title):
-	if inspection:
-		inspection=null
-		cam.make_current()
 	reset_motion()
 	if page!=7 and room and room.active():room.close()
 	commit_numbers()
@@ -478,7 +474,6 @@ func choose(k,v):
 	put(k,v)
 	home()
 func free_zone():
-	if inspection:return true
 	if online():return true
 	return (opt("Zone")==1 or (mode==4 and maps and maps.current!=null)) and mode!=3
 func home():
@@ -556,7 +551,6 @@ func home():
 	if mode==4:
 		label(("Bot %d ms   •   100 HP   •   3 ống hồi"%effective_ms()) if opt("Damage") else "Bot %d ms   •   Bạn miễn sát thương"%effective_ms(),910,402,15,accent)
 	tip(btn("BẮT ĐẦU     →",907,432,307,start.bind(mode),true,60),tips[steps.find(mode)])
-	tip(btn("Kiểm tra   /   Góc nhìn thứ ba",907,498,307,start_inspection,false,33),"Xem chuyển động của nhân vật SWAT và thử bắn địch đứng yên.")
 	label("BỐI CẢNH",44,551,14,DIM)
 	tip(btn("Chơi Online   /   Phòng",762,539,228,room.open,true,38),"Duel hoặc Vượt ải Co-op qua LAN hoặc mạng ảo. Tối đa 5 người chơi và 5 khán giả.")
 	tip(btn("Tạo & quản lý map    ↗",1005,539,228,maps.open,custom!=null,38),"Tạo, nhập, lưu và chọn bản đồ JSON cho Duel 360°.")
@@ -1342,11 +1336,6 @@ func warm_round_view():
 	pose_weapon(0.)
 	view_warm_keys[key]=true
 
-func start_inspection():
-	inspection=preload("res://inspection_range.gd").new(self)
-	start(0)
-	inspection.begin()
-
 func start(m):
 	if review:review.active=false
 	if m==4 and not online() and not mission.active and maps.current and maps.current.opposing_gates().is_empty():
@@ -1377,7 +1366,7 @@ func start(m):
 	if m==3:
 		sens=lab.current[0]
 		clock=lab.seconds
-	elapsed=0.0 if inspection else -2.0
+	elapsed=-2.0
 	hits=0
 	shots=0
 	reaction=0
@@ -1440,7 +1429,7 @@ func start(m):
 	spawn()
 	previous_bot=bot.position
 	pose_bot(0.0)
-	if m!=3 and not inspection:
+	if m!=3:
 		enter_round()
 	if m==4 and review and squad and not mission.active:review.begin()
 func draw_cross():
@@ -1451,7 +1440,7 @@ func draw_cross():
 			reticle.draw_line(arm*9,arm*17,Color.WHITE,2,true)
 	if gear.pulse() and gear.lock:
 		reticle.draw_arc(Vector2.ZERO,13.,0.,TAU,32,Color("53ffd1"),2,true)
-	if ads>=0.9 and (not inspection or inspection.view==2):
+	if ads>=0.9:
 		if gear.embedded_sights() and opt("Gun"):return
 		reticle.draw_circle(Vector2.ZERO,3.2,Color("ff4343"))
 		if last_scope==4:
@@ -1624,9 +1613,6 @@ func sign3d(t,p,sz):
 	l.modulate=accent
 	arena.add_child(l)
 func spawn():
-	if inspection:
-		bot.visible=false
-		return
 	bot.visible=true
 	if mode==3:
 		lab.target()
@@ -1881,13 +1867,6 @@ func fire():
 	if mode==3 and lab.measured:
 		lab.shoot()
 		return
-	if inspection:
-		if inspection.record_hit():
-			hits+=1
-			hit_mark=.105
-			reticle.queue_redraw()
-			radio.play("hit")
-		return
 	if practice_hit():
 		var head_hit=not actor_joints.is_empty() and (bot.position-cam.position).cross(-cam.global_basis.z).length()<.24*bot.scale.x
 		hits+=1
@@ -1921,10 +1900,6 @@ func _input(e):
 		room.game.input(e,code)
 		return
 	if not playing:
-		return
-	if inspection and e is InputEventKey and e.pressed and inspection.handle(code):
-		return
-	if inspection and inspection.preview_open():
 		return
 	if e is InputEventKey and e.pressed and code in [KEY_F7,KEY_F8]:
 		if radio.shortcut(e):return
@@ -2007,8 +1982,6 @@ func _process(dt):
 		return
 	if not playing or (mode==4 and not squad):
 		return
-	if inspection and inspection.preview_open():
-		return
 	if mission.active and mission.check_end():return
 	if review and review.active:review.fade_card(dt)
 	if casings:casings.tick(dt)
@@ -2047,7 +2020,7 @@ func _process(dt):
 	if mode==3:
 		lab.step(dt)
 		return
-	if not mission.active and not inspection:clock-=dt
+	if not mission.active:clock-=dt
 	age+=dt
 	cooldown-=dt
 	if mode!=3:
@@ -2061,9 +2034,6 @@ func _process(dt):
 		if not blade.active() and held(9) and active_weapon in [1,2] and mode in [0,2,4]:
 			fire()
 	pose_weapon(dt)
-	if inspection:
-		inspection.update(dt)
-		return
 	if mode in [1,2]:motion.step(dt)
 	if not fair() and (free_zone() or mode==4) and bot.visible:
 		var local=cam.to_local(bot.position)
