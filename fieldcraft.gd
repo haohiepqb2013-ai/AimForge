@@ -112,7 +112,7 @@ func hear(kind,distance):
 	var rank=1
 	if kind in ["out","seat","rack"]:rank=5
 	elif kind=="land" or (kind=="sprint" and distance<=10.):rank=4
-	elif kind in ["shot","skid","sprint"]:rank=3
+	elif kind in ["shot","skid","sprint","casing"]:rank=3
 	if attention>0 and rank<priority:return false
 	if rank>=4 and rank>priority:next_plan=0.
 	priority=rank
@@ -268,6 +268,7 @@ func posture(c,dt):
 	var fast=c.fight.recovering or c.pursuing or c.phase in [c.Phase.RUN,c.Phase.CLOSE] or (c.skill>=2 and c.phase==c.Phase.STRAFE)
 	if c.skill==1 and near:fast=false
 	if role==DECOY or fake:fast=true
+	var breach=c.skill>=2 and c.fight.active_id==5 and c.phase==c.Phase.CLOSE and near and not sneaking
 	if check_gap<=0:
 		check_gap=.16
 		gap=false
@@ -281,7 +282,7 @@ func posture(c,dt):
 		c.glide.quiet_jump=true
 		jump_cd=4.
 	if c.visual_jump>0 or jump_speed>0:low=true
-	var slide_now=c.skill>=2 and not sneaking and not fake and not c.fight.recovering and (cross_gap or (c.phase==c.Phase.RUN and c.route.size()<3) or (c.duck and c.dodge>0))
+	var slide_now=c.skill>=2 and not sneaking and not fake and not c.fight.recovering and (breach or cross_gap or (c.phase==c.Phase.RUN and c.route.size()<3) or (c.duck and c.dodge>0))
 	var velocity=Vector3(c.last_step.x,0,c.last_step.y)*c.momentum
 	if c.glide.step(dt,slide_now,velocity,c.visual_jump<=0 and jump_speed<=0,fit and fast):
 		c.g.radio.foley(c.actor,"skid",.92)

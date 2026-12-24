@@ -11,6 +11,32 @@ var progress=0
 var growing=false
 var badge
 var loss_timer=0.
+var taunt_wait=0.
+var talker=-1
+var next_joke={}
+var joke_clock=0.
+var misses=0
+var last_shot=-10.
+
+func queue_taunt(c):
+	if g.opt("Polite") or talker!=-1 or c.fight.enemy.hp<=0:return
+	if next_joke.get(c.slot,0.)>joke_clock:return
+	talker=c.slot
+	taunt_wait=randf_range(.6,1.2)
+
+func joke_tick(dt):
+	joke_clock+=dt
+	if talker<0:return
+	taunt_wait-=dt
+	if taunt_wait>0:return
+	var slot=talker
+	talker=-1
+	if g.opt("Polite") or slot>=units.size():return
+	var c=units[slot]
+	if c.fight.enemy.hp<=0:return
+	g.radio.foley(c.actor,"taunt",1.)
+	next_joke[slot]=joke_clock+8.
+
 var selected
 var linger=0.
 
@@ -40,9 +66,13 @@ func coordinate():
 			var c=ready[i]
 			c.field.role=c.field.DECOY if i==0 else c.field.FLANK
 
-func noise(kind,origin):
+func noise(kind,origin,source=null):
 	if not g.playing or g.elapsed<0:return
 	for c in units:
+		if source!=null:
+			# A friendly footfall can turn a head, never create a player contact.
+			if c.actor!=source:director.friendly_cue(c,kind,origin)
+			continue
 		if director.hear(c,kind,origin) and kind=="shot" and c.can_see():c.evade()
 
 var soft_nav
@@ -110,6 +140,8 @@ func single():
 func down(c,human):
 	if human:
 		loss_timer=1.68
+		misses=0
+		queue_taunt(c)
 		focus(c)
 		return
 	progress+=1
@@ -143,12 +175,22 @@ func trigger():
 	if not c:return
 	focus(c)
 	var before=g.shots
+	var prior_hits=g.hits
 	c.trigger()
 	if g.shots==before:return
 	if c.fight.player.hp<=0:return
+	noise("shot",g.cam.position)
+	if joke_clock-last_shot>1.25:misses=0
+	last_shot=joke_clock
+	misses=misses+1 if prior_hits==g.hits else 0
+	if misses>=3:
+		for candidate in units:
+			if candidate.can_see() or (candidate.field.pending=="shot" and candidate.memory>0.):
+				queue_taunt(candidate)
+				if talker>=0:break
+		misses=0
 	selected=c
 	linger=.55
-	noise("shot",g.cam.position)
 	check_pass(g.cam.position,g.fire_dir,c.shot_stop,c.hit_surface)
 
 # Local fly-by, bounded by the first victim and by cover. Expose only a bearing.
@@ -171,6 +213,7 @@ func check_pass(origin,dir,stop,hit_surface=false):
 		unit.field.threat(unit,-dir)
 
 func tick(dt):
+	joke_tick(dt)
 	var lead=units[0].fight
 	if loss_timer>0.:
 		loss_timer=maxf(0.,loss_timer-dt)

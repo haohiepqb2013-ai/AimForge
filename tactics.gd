@@ -1,7 +1,9 @@
 extends RefCounted
 # The director receives IDs, not opponent transforms. A future roster can supply
 # human IDs here. Only a unit's own sight/hearing updates its local contact.
-const RADIUS={"sprint":32.,"step":3.,"sneak":.85,"land":19.,"skid":22.,"swing":6.,"slash":9.,"shot":52.,"out":12.,"seat":10.,"rack":13.}
+const LOUD={"step":1,"sneak":1,"swing":1,"sprint":2,"skid":2,"land":2,
+	"drop":2,"out":2,"seat":2,"rack":2,"casing":2,"shot":2}
+const RADIUS={"casing":24.,"taunt":28.,"drop":12.,"sprint":32.,"step":3.,"sneak":.85,"land":19.,"skid":22.,"swing":6.,"slash":9.,"shot":52.,"out":12.,"seat":10.,"rack":13.}
 var opponents=[0]
 var orders={}
 var roster=[]
@@ -35,9 +37,18 @@ func cost(c,point):
 		penalty+=maxf(0.,3.6-pos.distance_to(point))*3.
 	return penalty
 
+func friendly_cue(c,kind,source):
+	if c.phase==c.Phase.DOWN or c.tracking or c.memory>0:return
+	var radius=audible(c.g,kind,source)*c.g.radio.hearing_scale(c.actor.global_position)
+	if c.blocked(c.actor.position,source):radius*=.55
+	if c.actor.position.distance_to(source)>radius:return
+	var delta=source-c.actor.position
+	c.field.bearing=atan2(delta.x,delta.z)
+	c.field.turn_time=.18
+
 func hear(c,kind,source):
 	if c.phase==c.Phase.DOWN or not RADIUS.has(kind):return false
-	var range_m=audible(c.g,kind,source)
+	var range_m=audible(c.g,kind,source)*c.g.radio.hearing_scale(c.actor.global_position)
 	if c.actor.position.distance_to(source)>range_m:return false
 	if c.blocked(c.actor.position,source):range_m*=.55
 	var distance=c.actor.position.distance_to(source)

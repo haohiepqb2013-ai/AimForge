@@ -36,3 +36,138 @@ static func surface(theme,point,zones):
 
 static func ground(game,point):
 	return surface(game.custom.theme if game.custom else game.current_map,point,game.custom.surfaces if game.custom else [])
+
+# One arena-local spatial hash. Only occupied cells and cooldowns are retained.
+class Casings:
+	const CELL=1.5
+	const LIMIT=6
+	const LIFE=45.
+	var cells={}
+	var ready={}
+	var now=0.
+	var mesh
+	var dirty=false
+	var expires=INF
+
+	func _init(arena):
+		mesh=MultiMeshInstance3D.new()
+		mesh.name="VoDan"
+		arena.add_child(mesh)
+		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var batch=MultiMesh.new()
+		batch.transform_format=MultiMesh.TRANSFORM_3D
+		batch.use_colors=true
+		var shell=CylinderMesh.new()
+		shell.top_radius=.021
+		shell.bottom_radius=.021
+		shell.height=.103
+		shell.radial_segments=8
+		var brass=StandardMaterial3D.new()
+		brass.vertex_color_use_as_albedo=true
+		brass.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		shell.material=brass
+		batch.mesh=shell
+		mesh.multimesh=batch
+
+	func cell(p):
+		return Vector2i(floori(p.x/CELL),floori(p.z/CELL))
+
+	func clear():
+		cells.clear()
+		ready.clear()
+		expires=INF
+		dirty=false
+		mesh.multimesh.visible_instance_count=0
+
+	func drop(p):
+		var key=cell(p)
+		var item=cells.get(key,Vector2(0,0))
+		item.x=minf(12.,item.x+1.)
+		item.y=now+LIFE
+		cells[key]=item
+		expires=minf(expires,item.y)
+		dirty=true
+
+	func crossed(who,a,b,rushing):
+		if not rushing or cells.is_empty() or ready.get(who,0.)>now or a.distance_squared_to(b)<.0000001:return false
+		var steps=maxi(1,ceili(a.distance_to(b)/.25))
+		for i in steps+1:
+			var item=cells.get(cell(a.lerp(b,float(i)/steps)),Vector2.ZERO)
+			if item.x>=LIMIT and item.y>now:
+				ready[who]=now+.6
+				return true
+		return false
+
+	func tick(dt):
+		now+=dt
+		if now>=expires:
+			expires=INF
+			for key in cells.keys():
+				if cells[key].y<=now:
+					cells.erase(key)
+					dirty=true
+				else:expires=minf(expires,cells[key].y)
+		if not dirty:return
+		dirty=false
+		var batch=mesh.multimesh
+		var count=0
+		for item in cells.values():count+=int(item.x)
+		if batch.instance_count<count:batch.instance_count=maxi(48,count*2)
+		batch.visible_instance_count=count
+		var idx=0
+		for key in cells:
+			var item=cells[key]
+			for j in int(item.x):
+				var theta=2.39996*j
+				var local=Vector2(.75,.75)+Vector2.from_angle(theta)*(.18+.038*j)
+				var p=Vector2(key)*CELL+local
+				var axis=Basis(Vector3.UP,theta)*Basis(Vector3.RIGHT,PI*.5)
+				batch.set_instance_transform(idx,Transform3D(axis,Vector3(p.x,.028,p.y)))
+				batch.set_instance_color(idx,Color("ffb52e") if item.x>=LIMIT else Color("b69254"))
+				idx+=1
+
+# The host and clients evaluate the same path from the verified spawn and yaw.
+class Entry:
+	var gate
+	var start
+	var end
+	var temporary=false
+	var done=false
+	func _init(g,point,yaw):
+		end=point
+		var back=Vector3.BACK.rotated(Vector3.UP,yaw)
+		var dist=2.6
+		if g.mode==4:
+			for leaf in g.course.doors:
+				var delta=leaf.position-point
+				delta.y=0.
+				if delta.dot(back)<.5 or delta.length()>5.1 or delta.cross(back).length()>.12:continue
+				if leaf.basis.z.dot(back)>-.95 or not free_path(g,point,back,delta.length()):continue
+				gate=leaf
+				dist=delta.length()+1.22
+				break
+		if not gate:
+			if g.mode==4:
+				while dist>.2 and not free_path(g,point,back,dist):dist-=.15
+			temporary=true
+			gate=g.art(g.arena,"gate")
+			gate.position=point+back*dist*.52
+			gate.rotation.y=yaw+PI
+		start=point+back*dist
+		gate.position.y=0.
+
+	func free_path(g,p,back,d):
+		for i in range(1,ceili(d/.15)+1):
+			if not g.course.player_safe(p+back*minf(d,.15*i),.36):return false
+		return true
+
+	func sample(t):
+		if done:return end
+		gate.position.y=2.98*smoothstep(.02,.43,t)
+		if t>=1.:
+			done=true
+			if temporary:gate.queue_free()
+			else:gate.position.y=0.
+			return end
+		var k=smoothstep(.29,1.,t)
+		return start.lerp(end,k)+Vector3.UP*.035*sin(k*TAU*3.)*sin(k*PI)

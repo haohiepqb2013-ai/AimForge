@@ -1,3 +1,37 @@
+# AimForge · MVP 1 + Mở rộng chiến đấu · 24/12/2026
+
+Nhánh `aimforge-mvp1-sound-combat` từ `main` tại `98d3a1566c69623ee89e5bcd1fe52842bfffc49c` (Duel Fix, PR #10). Bản thử cho Windows x64, Godot 4.8. Giữ Lab v2, lịch sử và schema map. Không dùng bản vá này trên nền trước PR #10. Giữ riêng profile.cfg, maps/ và music/. Các mục dưới đường phân cách là ghi chép lịch sử.
+
+## Sáu điểm kiểm tra
+
+| Hạng mục | Hàm và tệp chính | Cách thử |
+| --- | --- | --- |
+| HUD | tactics.gd LOUD, radio.gd foley / note_noise, combat.gd shell | Tắt SFX. Đứng yên, đáp ngồi → Im. Đi bộ, đi ngồi, vung dao → Khẽ. Chạy, trượt, đáp đứng, nạp, bắn, dẫm vỏ → Ồn. Mức ồn gần nhất lưu ngắn để dễ đọc. |
+| Vỏ đạn | stealth.gd Casings, main.gd move_player, duel.gd follow, net_pawn.gd simulate | Bắn 6 lần cùng ô 1,5 m. So đi bộ với chạy và trượt. Mỗi nhân vật chờ 0,6 s giữa hai tiếng. Ô hết hạn 45 s sau phát cuối. Một MultiMesh vẽ tối đa 12 vỏ/ô. Hồi sinh người chơi hoặc đổi trận xóa bẫy. |
+| Loa và bot | radio.gd hearing_scale, tactics.gd hear, squad.gd queue_taunt / joke_tick | So tầm nghe khi bật/tạm dừng loa 3D trong 12 m (×0,6). Trượt 3 phát liên tiếp cách nhau tối đa 1,25 s hoặc bị hạ. Một bot phát tiếng tại vị trí thật sau 0,6–1,2 s, nghỉ ít nhất 8 s. Bật Bớt láo để tắt. Dùng confirm khi thiếu taunt.wav. |
+| Cổng | stealth.gd Entry, main.gd entry_pose, net_match.gd spawns / tick, net_pawn.gd entry_offset | Thử Duel, hồi sinh, sân JSON, Flick/Peek/Tracking và phòng LAN. Camera đi qua cổng trong đếm ngược, khóa súng và chuột. Ưu tiên cửa có sẵn, dựng cổng tạm theo điểm xuất phát nếu thiếu. Giữ vị trí đo của Lab v2. |
+| SG8 | gear.gd pattern / pellet / equip, combat.gd volley, duel.gd trigger / discharge, net_pawn.gd shoot | Chọn 6 trong bảng súng, bắn gần, xa, sau chắn và vào chân. Kiểm tra 8 viên, 9 tia/phát, một vỏ, một lần trừ đạn. Mỗi tia thử mục tiêu gần nhất, xét chắn trước khi cộng sát thương. Dùng khung ARC có thêm cụm nòng và tay bơm, biến đổi cao độ hiệu ứng bắn/nạp sẵn có. |
+| AI | duel.gd weapon_for_range / try_vault / vault_step / knife_range, fieldcraft.gd posture | So Lv 1 với Lv 3–5 khi đổi cự ly, ép góc và hết đạn gần mục tiêu. Đặt vật cản thấp và tường cao trên đường. Bot chỉ nhảy khi toàn bộ cung và điểm đáp hợp lệ. Thử khuất sau tường, tiếng chân trên cỏ và nghi binh. |
+
+## Bảo trì và tương thích
+
+- main.gd close_cleanly và radio.gd shutdown dừng và gỡ luồng âm thanh, nhường thời gian cho bộ trộn trước khi thoát. Kiểm tra log verbose, không bỏ qua ObjectDB. Bot ms dùng duel.gd adjusted_ms cho menu, trận và CSV. Thử mức gốc 500 ms, kết quả Lv 1–5 là 675 / 500 / 450 / 400 / 360 ms.
+- radio.gd fetch / pick và youtube.gd lookup nhận URL video để tra ID. Nếu chưa khớp, chọn một tệp được phép dùng. Thư viện lưu ID với tệp để lần sau dán URL là phát. Không mở localhost hoặc phát trực tiếp từ YouTube.
+- room.gd chuyển sang giao thức 13. net_match.gd và net_pawn.gd đồng bộ 43 số mỗi người, vị trí vỏ theo sự kiện bắn của chủ phòng. Không trộn với giao thức 12. Người xem vào sau chưa có lịch sử vỏ trước khi kết nối.
+- Kiểm thử dùng Godot debug với --test trong thư mục tách biệt. Đọc cả stderr, lỗi assertion ở hàm con có thể không ngăn dòng OK cuối.
+
+```powershell
+godot --headless --verbose --path . -- --test
+godot --headless --verbose --path . --script res://mvp_test.gd -- --test
+godot --headless --verbose --path . --script res://ai_test.gd -- --test
+godot --headless --verbose --path . --script res://awareness_test.gd -- --test
+godot --headless --verbose --path . --script res://online_test.gd -- --test
+```
+
+Kiểm thử mục tiêu trên Windows bằng Godot 4.8 headless. Cần kiểm tra hình ảnh, tai nghe, FPS thật và LAN hai máy. Chưa kiểm chứng riêng Godot 4.4.
+
+---
+
 # AimForge · Sửa Duel 360° sau AI 5 cấp · 24/12/2026
 
 Nhánh `aimforge-duel-spawn-awareness` nối tiếp `aimforge-ai-five-levels` tại `b7342ca`. Patch này dành cho bản đã cài AI 5 cấp. Thoát game, giải nén đè vào thư mục có AimForge.exe. Không đổi phím, hồ sơ hay giao thức Online.

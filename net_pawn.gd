@@ -4,6 +4,7 @@ var g
 var id
 var c
 var body
+var entry
 var base=Vector3.ZERO
 var dest=Vector3.ZERO
 var yaw=0.
@@ -48,6 +49,12 @@ func _init(owner,number,pos):
 	var mid=g.custom.bounds.get_center() if g.custom else Vector2(0,-15)
 	var d=Vector3(mid.x,0,mid.y)-pos
 	yaw=g.cam.rotation.y if id==1 else atan2(-d.x,-d.z)
+	var forward=Vector3.FORWARD.rotated(Vector3.UP,g.cam.rotation.y)
+	if absf((pos-g.base_pos).dot(forward))<.5:yaw=g.cam.rotation.y
+	for gate in g.course.doors:
+		if pos.distance_to(gate.position+gate.basis.z*2.3)<.1:
+			yaw=gate.rotation.y+PI
+			break
 	c.actor.visible=false
 
 func eye():
@@ -76,13 +83,13 @@ func command(cmd,arg):
 		if cmd=="knife":c.blade.drawn=not c.blade.drawn
 		else:quick=true
 		return
-	if cmd=="gun" and arg>=0 and arg<5:c.blade.drawn=false
+	if cmd=="gun" and arg>=0 and arg<g.GUNS.size():c.blade.drawn=false
 	if c.blade.active() and cmd=="reload":return
 	if busy():return
 	if cmd=="heal" and body.can_heal():
 		body.heal=c.fight.DRESS
 		g.room.game.emit_sound(id,"wrap")
-	if cmd=="gun" and not body.backup and arg>=0 and arg<5 and gun!=arg:
+	if cmd=="gun" and not body.backup and arg>=0 and arg<g.GUNS.size() and gun!=arg:
 		target=arg
 		swap_time=g.gear.CHANGE[arg]
 		g.room.game.emit_sound(id,"switch")
@@ -142,6 +149,7 @@ func simulate(dt):
 	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
 	var before=base
 	base=c.slide(base,goal,.40)
+	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")
 	velocity=(base-before)/maxf(.0001,dt)
 	stride=fmod(stride+before.distance_to(base)*2.48,TAU)
 
@@ -165,6 +173,34 @@ func shoot(others):
 		var err=c.fight.run_error(stride)
 		angles+=Vector3(-err.y,-err.x,0)
 	var dir=-Basis.from_euler(angles).z
+	if not melee and gun==5:
+		var hits={}
+		for ray in g.gear.pattern(dir):
+			var closest=INF
+			var target_unit=null
+			var part=-1
+			for unit in others:
+				if unit==self or unit.body.hp<=0:continue
+				var contact=unit.c.fight.ray(unit.c,false,o,ray)
+				if contact[1]<closest:
+					closest=contact[1]
+					target_unit=unit
+					part=contact[0]
+			if target_unit:c.fight.record_hit(hits,target_unit,part,g.gear.pellet(part,closest))
+		var feedback_id=0
+		var hit_zone=-1
+		for unit in hits:
+			for part in [4,5,2,3,1,0]:
+				if hits[unit][part]>0:
+					unit.body.hurt(part,gun,hits[unit][part])
+					hit_zone=part
+					if unit.body.hp<=0:
+						kills+=1
+						break
+			if feedback_id==0:feedback_id=unit.id
+			else:g.room.game.emit_sound(unit.id,"hurt")
+		g.room.game.emit_sound(id,"shot",gun,feedback_id,hit_zone)
+		return
 	var best=INF
 	var victim=null
 	var zone=-1
@@ -183,17 +219,25 @@ func shoot(others):
 		if victim.body.hp==0:kills+=1
 	if not melee:g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
 
+func entry_offset(t):
+	if not entry:
+		entry=g.Travel.Entry.new(g,base,yaw)
+	return entry.sample(t)-base
+
 func pose(dt):
 	if body.hp<=0:
 		c.actor.visible=false
 		return
 	if not g.room.host:base=base.lerp(dest,1.-exp(-dt*38.))
 	var motion=base-last_pos
+	if g.room.game.elapsed<0.:
+		var k=smoothstep(.29,1.,1.+g.room.game.elapsed/3.)
+		motion=Vector3.FORWARD.rotated(Vector3.UP,yaw)*sin(k*PI)*dt*2.1
 	last_pos=base
 	if motion.length()>.00001:
 		c.last_step=Vector2(motion.x,motion.z).normalized()
 		c.gait+=motion.length()*4.3
-		if jump<=0 and travel.remaining<=0 and id!=g.room.uid:
+		if g.room.game.elapsed>=0 and jump<=0 and travel.remaining<=0 and id!=g.room.uid:
 			steps+=motion.length()
 			if steps>=(1.27 if fast else .92):
 				steps=0.
@@ -240,9 +284,9 @@ func apply(s):
 	body.left=body.backup
 	body.brace=bool(flags&8)
 	c.blade.drawn=bool(flags&16)
-	body.buckle=s[39]
-	travel.remaining=s[40]
-	c.blade.time=s[41]
+	body.buckle=s[40]
+	travel.remaining=s[41]
+	c.blade.time=s[42]
 	stride=s[11]
 	gun=int(s[12])
 	scope=int(s[13])
@@ -261,4 +305,4 @@ func apply(s):
 	body.wound=s[26]
 	body.slow=s[27]
 	for i in 6:body.damage[i]=int(s[28+i])
-	for i in 5:clip[i]=int(s[34+i])
+	for i in clip.size():clip[i]=int(s[34+i])
