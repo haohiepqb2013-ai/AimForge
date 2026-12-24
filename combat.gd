@@ -288,11 +288,11 @@ func strike(c,human,zone,melee=0):
 			g.locked[10]=false
 			g.zoomed=false
 		else:bot_reload=0.
-	if not human and not recovering and (enemy.drop>0 or (enemy.hp<=58 and backoff<=0)):
+	if not human and not recovering and (enemy.drop>0 or (c.skill>0 and enemy.hp<=58 and backoff<=0)):
 		retreat(c)
 	return ("Bạn  •  " if human else "Bot  •  ")+LABELS[zone]+"  −%d HP"%amount
 func reload_enemy(c):
-	if bot_reload<=0 and bot_ammo[active_id]==0 and not enemy.busy() and bot_lockout<=0.:
+	if c.phase!=c.Phase.HOLD_SILENT and bot_reload<=0 and bot_ammo[active_id]==0 and not enemy.busy() and bot_lockout<=0.:
 		bot_reload=g.gear.SECS[active_id]
 		c.locked_at=-1
 		burst_count=0
@@ -336,7 +336,7 @@ func tick(c,dt):
 		return true
 	c.walking=false
 	if c.shift.length()>.05:return true
-	if not c.route.is_empty() and recover_time<5.:
+	if not c.route.is_empty() and recover_time<(14. if c.skill==4 else 5.):
 		c.follow(dt)
 		return true
 	if enemy.drop>0 or bot_reload>0:return true

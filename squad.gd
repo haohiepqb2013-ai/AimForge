@@ -27,13 +27,53 @@ func coordinate():
 	for unit in units:
 		if unit.phase!=unit.Phase.DOWN:ids.append(unit.slot)
 	director.assign(ids,director.opponents)
+	# Coordinate roles only. Never exchange enemy coordinates.
+	var ready=[]
+	for c in units:
+		c.field.role=c.field.NORMAL
+		if c.skill==4 and c.phase not in [c.Phase.OPEN,c.Phase.DOWN] and not c.fight.recovering and c.fight.enemy.hp>40:
+			ready.append(c)
+	if ready.size()>1:
+		for i in ready.size():
+			var c=ready[i]
+			c.field.role=c.field.DECOY if i==0 else c.field.FLANK
 
 func noise(kind,origin):
-	if not g.fair() or not g.playing or g.elapsed<0:return
+	if not g.playing or g.elapsed<0:return
 	for c in units:
 		if director.hear(c,kind,origin) and kind=="shot":c.evade()
 
+var soft_nav
+func build_soft_nav(c):
+	# One shared grid per squad. Never mutate the map's navigation or the Online grid.
+	var theme=g.custom.theme if g.custom else g.current_map
+	var zones=g.custom.surfaces if g.custom else []
+	if c.skill<3 or (theme not in [1,4] and zones.is_empty()):return
+	soft_nav=AStarGrid2D.new()
+	var area=c.nav.region
+	soft_nav.region=area
+	soft_nav.cell_size=c.nav.cell_size
+	soft_nav.diagonal_mode=c.nav.diagonal_mode
+	soft_nav.default_compute_heuristic=c.nav.default_compute_heuristic
+	soft_nav.default_estimate_heuristic=c.nav.default_estimate_heuristic
+	soft_nav.update()
+	for box in c.solids:
+		var lo=Vector2i(((c.pos2(box.position)-Vector2.ONE*.54)*2.).ceil())
+		var hi=Vector2i(((c.pos2(box.end)+Vector2.ONE*.54)*2.).floor())
+		var rect=Rect2i(lo,hi-lo+Vector2i.ONE).intersection(area)
+		if rect.has_area():soft_nav.fill_solid_region(rect,true)
+	var hard=area
+	if theme in [1,4]:hard=area.intersection(Rect2i(-8,area.position.y,17,area.size.y))
+	if hard.has_area():soft_nav.fill_weight_scale_region(hard,1.55)
+	for i in range(zones.size()-1,-1,-1):
+		var zone=zones[i]
+		var start=Vector2i((zone[0].position*2.).ceil())
+		var end=Vector2i((zone[0].end*2.).ceil())
+		var patch=Rect2i(start,end-start).intersection(area)
+		if patch.has_area():soft_nav.fill_weight_scale_region(patch,1. if zone[1]=="grass" else 1.55)
+
 func begin():
+	build_soft_nav(g.course)
 	director.assign(range(quota),[0])
 	units.append(g.course)
 	g.course.enter()
@@ -106,10 +146,7 @@ func trigger():
 	if c.fight.player.hp<=0:return
 	selected=c
 	linger=.55
-	if g.fair():noise("shot",g.cam.position)
-	else:
-		for other in units:
-			if other.phase!=other.Phase.DOWN:other.evade()
+	noise("shot",g.cam.position)
 
 func tick(dt):
 	var lead=units[0].fight

@@ -227,6 +227,9 @@ func _ready():
 	testing=OS.get_cmdline_user_args().has("--test")
 	if not testing:
 		cfg.load(SAVE)
+		if not cfg.has_section_key("options","AI tiers"):
+			if opt("Bot level")==3:cfg.set_value("options","Bot level",4)
+			cfg.set_value("options","AI tiers",5)
 		if not cfg.has_section("optics") and cfg.has_section_key("options","Scope"):
 			cfg.set_value("optics",str(int(opt("Weapon"))),int(cfg.get_value("options","Scope")))
 			cfg.erase_section_key("options","Scope")
@@ -479,7 +482,7 @@ func bounded(v):
 func cm():
 	return 914.4/(opt("DPI")*rate(opt("Game"),opt("Sensitivity")))
 const NAMES={"Enemy quality":"Đồ họa kẻ địch","Bots":"Số bot ban đầu","Waves":"Tăng dần   /   n + 1","Damage":"Duel  •  Người chơi nhận sát thương","Bot level":"AI đối thủ","Auto reload":"Tự nạp đạn","Atmosphere":"Hiệu ứng môi trường","Quality":"Đồ họa","Motion":"Chuyển động tay","Flash":"Chớp đầu nòng","Game":"Trò chơi","Sensitivity":"Độ nhạy","Custom yaw":"Yaw riêng","Invert Y":"Đảo trục dọc","Seconds":"Thời gian (s)","Speed":"Tốc độ","Size":"Kích thước","Bot ms":"Bot ms","Target":"Mục tiêu","Adaptive":"Tự điều chỉnh","Head only":"Chỉ tính đầu","Color":"Màu nhấn","Crosshair":"Tâm ngắm","Fullscreen":"Toàn màn hình","Gun":"Hiện súng","Weapon":"Loại súng","Scope":"Ống của súng","Laser scope":"Ống laser","Recoil":"Độ giật","Volume":"Âm lượng","WASD":"Di chuyển"}
-const HELP={"Enemy quality":"Thấp dùng mẫu gốc. Vừa dùng Sentinel nhẹ. Cao thêm vật liệu. Ultra dùng giáp chi tiết, độc lập với môi trường.","Bots":"Chọn từ 1 đến 5 đối thủ cùng lúc. Bot bị hạ xuất hiện lại sau một khoảng nghỉ.","Waves":"Hạ đủ n bot để tăng lên n + 1. Đếm lại từ 0 mỗi khi tăng, tối đa 5 bot.","Damage":"Bật để bạn và bot cùng có 100 HP và 3 ống. Tắt để miễn sát thương cho bạn. Bot vẫn có máu và biết băng bó.","Bot level":"Thay đổi độ lệch khi bot bắn và tốc độ cập nhật vị trí. Ác mộng giảm 28% thời gian phản ứng đã đặt, tối thiểu 80 ms.","Auto reload":"Nạp băng mới khi hết đạn. Bạn cũng có thể bấm phím Nạp đạn trong lúc chơi.","Atmosphere":"Tuyết, hạt bụi, đốm sáng hoặc mưa tùy sân. Tự tắt ở chế độ Tốc độ và khi đo độ nhạy.","Quality":"Tốc độ 80%. Cân bằng 2×. Đẹp 4×. Ultra 8× thêm bóng động, địa hình và vật liệu chi tiết, có thể giảm FPS.","Flash":"Tắt chớp khi bắn mà vẫn giữ chuyển động của súng.","Motion":"Bật chuyển động tay khi đi và khi đứng yên. Khi ngắm, chuyển động được giảm dần.","Game":"Chọn game để tự đổi độ nhạy theo cm/360°. Minecraft Java dùng thang 0–200%.","Sensitivity":"Nhập con số trong game. Chọn đúng trò chơi trước khi nhập.","DPI":"DPI thực của chuột, dùng để tính cm/360°. Ứng dụng không đổi DPI phần cứng.","Custom yaw":"Số độ quay trên một count ở độ nhạy 1, chỉ dùng cho Custom.","Invert Y":"Đảo hướng nhìn khi đưa chuột lên hoặc xuống.","Seconds":"Thời lượng một lượt. Bài đo độ nhạy có thời gian riêng.","Speed":"Tốc độ bài tập. Duel có HP cố định cùng tốc độ tối đa cho cả hai bên.","Size":"Hệ số kích thước mục tiêu. Duel và bài đo giữ kích thước chuẩn.","Bot ms":"100–2000 ms từ khi bot kê súng và thấy bạn đến khi nó bắn. Gõ số để lưu ngay, không cần Enter.","Target":"Chọn bia cầu hoặc hình người. Duel dùng robot.","Adaptive":"Dựa vào tỉ lệ của lượt trước để điều chỉnh bài tiếp theo.","Head only":"Chỉ tính đầu ở bài tập thường. Duel bật sát thương luôn tính riêng từng bộ phận.","Color":"Đổi màu nhấn, tâm ngắm và đèn trong sân.","Crosshair":"Chiều dài mỗi vạch tâm ngắm.","Fullscreen":"Bật chế độ toàn màn hình. Tắt để trở lại kích thước cũ.","Gun":"Ẩn hoặc hiện mô hình súng trong góc nhìn thứ nhất.","Weapon":"Mỗi dòng có ngoại hình, độ giật và nhịp bắn khác nhau. SMG và Carbine bắn liên tục.","Laser scope":"Chọn kính cho súng laser trong Tracking. Bài đo giữ cùng thước ngắm cho mọi mức thử.","Scope":"Lưu riêng cho súng vừa chọn. Độ nhạy khi ngắm thay đổi theo mức phóng đại.","Recoil":"Sau mỗi phát, tâm ngắm sẽ nhích lên. Tắt khi cần đo độ nhạy.","Volume":"Âm lượng tiếng súng, trúng đích, bước chân và hiệu ứng. Âm lượng nhạc nằm trong Âm thanh.","WASD":"Cho phép đi lại trong trường bắn. Trong Tracking 360° bạn đứng cố định tại tâm sân.","FOV":"Góc nhìn ngang khi không ngắm, tính theo độ.","FPS":"Giới hạn khung hình mỗi giây. Đặt 0 để bỏ giới hạn."}
+const HELP={"Enemy quality":"Thấp dùng mẫu gốc. Vừa dùng Sentinel nhẹ. Cao thêm vật liệu. Ultra dùng giáp chi tiết, độc lập với môi trường.","Bots":"Chọn từ 1 đến 5 đối thủ cùng lúc. Bot bị hạ xuất hiện lại sau một khoảng nghỉ.","Waves":"Hạ đủ n bot để tăng lên n + 1. Đếm lại từ 0 mỗi khi tăng, tối đa 5 bot.","Damage":"Bật để bạn và bot cùng có 100 HP và 3 ống. Tắt để miễn sát thương cho bạn. Bot vẫn có máu và biết băng bó.","Bot level":"Từ truy đuổi, nấp, nghe và trượt đến đi vòng, dùng dao và nghi binh. Bot ms lần lượt ×1,35 / 1 / 0,9 / 0,8 / 0,72.","Auto reload":"Nạp băng mới khi hết đạn. Bạn cũng có thể bấm phím Nạp đạn trong lúc chơi.","Atmosphere":"Tuyết, hạt bụi, đốm sáng hoặc mưa tùy sân. Tự tắt ở chế độ Tốc độ và khi đo độ nhạy.","Quality":"Tốc độ 80%. Cân bằng 2×. Đẹp 4×. Ultra 8× thêm bóng động, địa hình và vật liệu chi tiết, có thể giảm FPS.","Flash":"Tắt chớp khi bắn mà vẫn giữ chuyển động của súng.","Motion":"Bật chuyển động tay khi đi và khi đứng yên. Khi ngắm, chuyển động được giảm dần.","Game":"Chọn game để tự đổi độ nhạy theo cm/360°. Minecraft Java dùng thang 0–200%.","Sensitivity":"Nhập con số trong game. Chọn đúng trò chơi trước khi nhập.","DPI":"DPI thực của chuột, dùng để tính cm/360°. Ứng dụng không đổi DPI phần cứng.","Custom yaw":"Số độ quay trên một count ở độ nhạy 1, chỉ dùng cho Custom.","Invert Y":"Đảo hướng nhìn khi đưa chuột lên hoặc xuống.","Seconds":"Thời lượng một lượt. Bài đo độ nhạy có thời gian riêng.","Speed":"Tốc độ bài tập. Duel có HP cố định cùng tốc độ tối đa cho cả hai bên.","Size":"Hệ số kích thước mục tiêu. Duel và bài đo giữ kích thước chuẩn.","Bot ms":"100–2000 ms từ khi bot kê súng và thấy bạn đến khi nó bắn. Gõ số để lưu ngay, không cần Enter.","Target":"Chọn bia cầu hoặc hình người. Duel dùng robot.","Adaptive":"Dựa vào tỉ lệ của lượt trước để điều chỉnh bài tiếp theo.","Head only":"Chỉ tính đầu ở bài tập thường. Duel bật sát thương luôn tính riêng từng bộ phận.","Color":"Đổi màu nhấn, tâm ngắm và đèn trong sân.","Crosshair":"Chiều dài mỗi vạch tâm ngắm.","Fullscreen":"Bật chế độ toàn màn hình. Tắt để trở lại kích thước cũ.","Gun":"Ẩn hoặc hiện mô hình súng trong góc nhìn thứ nhất.","Weapon":"Mỗi dòng có ngoại hình, độ giật và nhịp bắn khác nhau. SMG và Carbine bắn liên tục.","Laser scope":"Chọn kính cho súng laser trong Tracking. Bài đo giữ cùng thước ngắm cho mọi mức thử.","Scope":"Lưu riêng cho súng vừa chọn. Độ nhạy khi ngắm thay đổi theo mức phóng đại.","Recoil":"Sau mỗi phát, tâm ngắm sẽ nhích lên. Tắt khi cần đo độ nhạy.","Volume":"Âm lượng tiếng súng, trúng đích, bước chân và hiệu ứng. Âm lượng nhạc nằm trong Âm thanh.","WASD":"Cho phép đi lại trong trường bắn. Trong Tracking 360° bạn đứng cố định tại tâm sân.","FOV":"Góc nhìn ngang khi không ngắm, tính theo độ.","FPS":"Giới hạn khung hình mỗi giây. Đặt 0 để bỏ giới hạn."}
 func field(k,i,values):
 	var x=80+int(i/4.0)*603
 	var y=236+(i%4)*76
@@ -593,7 +596,7 @@ func settings():
 		{"Color":["Mint","Violet","Crimson","Sky","Lime","Amber"],"FOV":[60,130,1],"Crosshair":[2,25,1],"FPS":[0,1000,10],"Fullscreen":[],"Quality":["Tốc độ","Cân bằng","Đẹp","Ultra  •  Chân thực"],"Atmosphere":[],"Enemy quality":["Thấp","Vừa   •   Sentinel","Cao","Ultra","Theo môi trường"]},
 		{},
 		{"Weapon":GUNS,"Scope":LENSES,"Gun":[],"Recoil":[],"Volume":[0,1,0.05],"Motion":[],"Flash":[],"Auto reload":[],"Laser scope":LENSES},{},
-		{"Bots":[1,5,1],"Waves":[],"Bot level":["Dễ","Cân bằng","Khó","Ác mộng"],"Damage":[]}]
+		{"Bots":[1,5,1],"Waves":[],"Bot level":["Lv 1 • Tân binh","Lv 2 • Cân bằng","Lv 3 • Chiến thuật","Lv 4 • Tinh nhuệ","Lv 5 • Ác mộng"],"Damage":[]}]
 	var group=groups[active_tab]
 	var i=0
 	for k in group:
@@ -2450,7 +2453,7 @@ func verify_preview():
 	put("Damage",true)
 	put("Scene",0)
 	put("Zone",1)
-	put("Bot level",3)
+	put("Bot level",4)
 	put("Bot ms",500)
 	put("Weapon",2)
 	tab(6)
@@ -2519,7 +2522,7 @@ func verify_preview():
 	put("Waves",false)
 	put("Bots",1)
 	put("Damage",false)
-	for level in 4:
+	for level in 5:
 		put("Bot level",level)
 		start(4)
 		var c=course
@@ -2531,7 +2534,7 @@ func verify_preview():
 		c.load_pose=1.
 		c.animate(0.)
 		c.tick(.01,1000000)
-		c.tick(.01,1600000)
+		c.tick(.01,1800000)
 		assert(c.walking and c.enemy_shots==1 and c.phase==c.Phase.STRAFE)
 		c.fight.enemy.hp=30
 		c.fight.enemy.drop=.01
@@ -2689,7 +2692,7 @@ func verify_ten():
 	print("TEN_ADS_MOVEMENT_MAP_IO_ROLES_OK")
 
 func verify_room_menu():
-	put("Bot level",3)
+	put("Bot level",4)
 	for id in [1,6]:
 		tab(id)
 		var count=0
@@ -2697,9 +2700,9 @@ func verify_room_menu():
 			if item is Label and item.text=="AI đối thủ":count+=1
 		assert(count==int(id==6))
 		if id==1:restore_tab({"Seconds":[],"Speed":[],"Size":[],"Bot ms":[],"Target":[],"Head only":[],"Adaptive":[],"WASD":[]})
-	assert(opt("Bot level")==3)
+	assert(opt("Bot level")==4)
 	start(4)
-	assert(course.skill==3)
+	assert(course.skill==4)
 	room.open()
 	assert(not room.active())
 	print("ROOM_SETTINGS_011_OK")

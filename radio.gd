@@ -139,13 +139,14 @@ func foley(owner,n,gain):
 		snd.panning_strength=1.12 if owner!=g.cam else .3
 		snd.attenuation_filter_cutoff_hz=10500.
 	if owner!=g.cam:
-		snd.max_distance=preload("res://tactics.gd").RADIUS.get(n,16.)
+		snd.max_distance=preload("res://tactics.gd").audible(g,n,owner.global_position)
 		if g.course and g.course.blocked(owner.position,g.cam.position):snd.max_distance*=.55
 	else:snd.max_distance=0.
 	if not step:duck=.17
 	var point=g.base_pos if owner==g.cam else owner.global_position
-	var clip=preload("res://stealth.gd").surface(g.custom.theme if g.custom else g.current_map,point,g.custom.surfaces if g.custom else []) if step else n
+	var clip=preload("res://stealth.gd").ground(g,point) if step else n
 	snd.stream=effects[clip]
+	if clip=="grass":gain*=.72
 	snd.volume_db=linear_to_db(volume*gain*.75)
 	snd.pitch_scale=rng.randf_range(.925,1.062)*(1.12 if n=="sprint" else 1.)
 	snd.play()

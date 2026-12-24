@@ -33,3 +33,6 @@ static func surface(theme,point,zones):
 		if zone[0].has_point(Vector2(point.x,point.z)):return zone[1]
 	if theme in [1,4] and absf(point.x)>4.:return "grass"
 	return "stone"
+
+static func ground(game,point):
+	return surface(game.custom.theme if game.custom else game.current_map,point,game.custom.surfaces if game.custom else [])
