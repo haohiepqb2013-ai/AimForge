@@ -162,7 +162,7 @@ func simulate(dt):
 		crouch=.44*climb_weight
 		velocity=Vector3.ZERO
 		if climb.progress()>=1.:
-			base=climb.finish
+			base=climb.settle(g.terrain)
 			jump=0.
 			crouch=0.
 			climb=null

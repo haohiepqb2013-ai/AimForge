@@ -132,9 +132,9 @@ func put(row,terrain,map):
 					geo.box(Transform3D(basis,frame*Vector3(x*w,0,z*d)),Vector3(0,h*.5,0),Vector3(w*.29,h,d*.32),tint,tag)
 				for y in [.2,.8]:add(x,y,z,.3,.048,.33,DARK,geo.DRAW)
 		"crate_stack":
-			for p in [Vector2(-.25,.25),Vector2(.25,.25),Vector2(-.19,.75)]:
-				add(p.x,p.y,0,.49,.5,1,tint)
-				for side in [-1,1]:add(p.x+side*.16,p.y,0,.032,.5,1.01,DARK,geo.DRAW)
+			# One continuous base and a separate upper load. Keep the right ledge.
+			geo.cargo(frame,Vector3(0,h*.25,0),Vector3(w,h*.5,d),tint,tag,true)
+			geo.cargo(frame,Vector3(-w*.19,h*.75,0),Vector3(w*.49,h*.5,d),tint,tag,true)
 		"truck","pickup":
 			geo.assets.append(["vehicle",frame,Vector3(w,h,d)])
 			add(0,.28,0,.96,.56,1,tint,geo.WALK|geo.SHOT)

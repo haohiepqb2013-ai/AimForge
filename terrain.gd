@@ -45,6 +45,16 @@ func parse(d,map):
 			box.size.y+=box.position.y-y
 			box.position.y=y
 			map.solids[i]=box
+	for i in map.cargo_indices:
+		var b=map.solids[i]
+		var size=map.cargo_indices[i]
+		var c=map.colors[i]
+		var center=b.get_center()
+		var depth=b.size.y-size.y
+		center.y+=depth*.5
+		preload("res://cargo.gd").new().draw(geo.cargo_batches,Transform3D(Basis.IDENTITY,center),size,c,c.r>c.b+.07)
+		if depth>.001:
+			geo.box(Transform3D.IDENTITY,Vector3(center.x,b.position.y+depth*.5,center.z),Vector3(size.x,depth,size.z),c.darkened(.45),"concrete",geo.DRAW)
 	boxes=map.solids
 	var count=boxes.size()
 	for group in ["obstacles","platforms","ramps","stairs","props"]:
@@ -133,6 +143,11 @@ func add_feature(map,group,row):
 	if group=="platforms" and not row.has("y"):return "Thiếu y."
 	var ink=Color(row.get("color",COLORS[kind]))
 	if rail!="none" and kind!="platform":return "Lan can cần sàn, dốc hoặc cầu thang."
+	var cargo=group=="obstacles" and row.h>=.45 and row.h<=1.55 and minf(row.w,row.d)>=.4
+	if (kind=="crate" or cargo) and row.get("openings",[])==[]:
+		t.origin.y=top-row.h
+		geo.cargo(t,Vector3(0,row.h*.5,0),Vector3(row.w,row.h,row.d),ink,tag,tag=="wood" or ink.r>ink.b+.07)
+		return ""
 	if group!="obstacles" and not row.has("yaw") and not row.has("openings") and not row.has("surface") and rail=="none" and row.has("y"):
 		var base=top-row.h
 		if geo.foundation:
@@ -151,6 +166,10 @@ func add_feature(map,group,row):
 	return ""
 
 static func inside(b,p,pad=0.):
+	if pad>0.:
+		var dx=p.x-clampf(p.x,b.position.x,b.end.x)
+		var dz=p.z-clampf(p.z,b.position.z,b.end.z)
+		return dx*dx+dz*dz<=pad*pad
 	return p.x>=b.position.x-pad and p.x<=b.end.x+pad and p.z>=b.position.z-pad and p.z<=b.end.z+pad
 
 func slope_at(p):
@@ -201,10 +220,10 @@ func forced_low(p):
 
 # Support the footprint on the lip during descent. A centre-only query can
 # drop feet through the side of the same box that clear_body just tested.
-func landing_y(p,previous):
+func landing_y(p,_previous):
 	var y=ground_y(p)
-	# Walking off a deck releases it immediately. Only catch a new lip on descent.
-	if slope_at(p) or ground_y(previous)>y+.001:return y
+	# Release only when the entire foot disk clears the lip.
+	if slope_at(p):return y
 	for b in boxes:
 		if b.end.y>y and b.end.y<=p.y+.0001 and inside(b,p,RADIUS):y=b.end.y
 	if advanced:
@@ -252,6 +271,27 @@ func clear_body(p,height=HEIGHT,pad=.38):
 		if p.y<r.top(Vector2(p.x,p.z))-.001:return false
 	return true
 
+# Resolve in box-local space. Reject deep corrections, narrow gaps or an
+# invalid final position instead of snapping through an adjacent wall.
+static func push_out(p,b,pad):
+	if p.y>=b.end.y-.001:return p
+	var q=Vector3(clampf(p.x,b.position.x,b.end.x),p.y,clampf(p.z,b.position.z,b.end.z))
+	var d=p-q
+	if d.length_squared()>=pad*pad or d.is_zero_approx():return p
+	return q+d.normalized()*pad
+
+func separate(p,height=HEIGHT,pad=RADIUS+.003):
+	var q=p
+	for i in 4:
+		if clear_body(q,height,pad-.001):return q
+		for b in boxes:
+			if q.y+height>b.position.y+.001:q=push_out(q,b,pad)
+		for part in geo.nearby(q):
+			if q.y+height<=part.bounds.position.y+.001 or not part.contains(q,pad):continue
+			q=part.frame*push_out(part.inverse*q,part.local,pad)
+		if q.distance_to(p)>.12:return null
+	return q if clear_body(q,height,pad-.001) else null
+
 # Traverse in small axis-separated increments. A drop leaves feet at the previous
 # world height for gravity. Bots follow connected surfaces only.
 func move_feet(start,goal,height,grounded,allow_fall=true):
@@ -265,11 +305,18 @@ func move_feet(start,goal,height,grounded,allow_fall=true):
 			var q=p
 			q[axis]+=delta[axis]/steps
 			var floor_y=ground_y(q,STEP if grounded else 0.)
+			if grounded and floor_y<p.y-STEP:
+				floor_y=landing_y(q,p)
 			if grounded and absf(p.y-floor_y)<=STEP:q.y=floor_y
 			elif heightfield and not grounded and floor_y>q.y and floor_y-q.y<=STEP:
 				q.y=floor_y
 			elif not allow_fall:continue
 			var clear=walk_clear(q,height,.38) if grounded else clear_body(q,height)
+			if not clear and advanced:
+				var slide=separate(q,height)
+				if slide!=null and slide.distance_to(p)<=absf(delta[axis]/steps)+.005 and absf(ground_y(slide,STEP)-floor_y)<.001:
+					q=slide
+					clear=true
 			if clear:
 				p=q
 				if floor_y<q.y-.001:grounded=false
@@ -471,11 +518,6 @@ func markings(g,map,batches):
 		if p.kind=="pillar" and p.h>1.6:
 			for j in 4:
 				map.append_box(batches,Vector3(p.x,p.y-p.h+.22+j*.28,p.z),Vector3(p.w+.026,.14,p.d+.026),ink if j%2==0 else amber)
-		if p.kind=="crate":
-			for s in [-1,1]:
-				map.append_box(batches,center+Vector3.RIGHT*s*p.w*.34,Vector3(.048,p.h+.014,p.d+.014),ink)
-				map.append_box(batches,center+Vector3.BACK*s*p.d*.34,Vector3(p.w+.014,p.h+.014,.048),ink)
-			map.append_box(batches,center+Vector3(0,.13*p.h,p.d*.5+.012),Vector3(.28*p.w,.17*p.h,.015),paint)
 		if p.kind=="wall" and p.w>2.:
 			map.append_box(batches,Vector3(p.x,p.y-.09,p.z),Vector3(p.w+.008,.05,p.d+.022),paint)
 		if p.kind=="roof" and p.w>5. and p.d>5.:

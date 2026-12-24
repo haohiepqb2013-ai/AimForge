@@ -1643,7 +1643,7 @@ func step_climb(dt,quiet):
 	cam.rotation.z=-.078*climb_weight
 	radio.last_walk=base_pos
 	if climb.progress()>=1.:
-		base_pos=climb.finish
+		base_pos=climb.settle(terrain)
 		jump_y=0.
 		crouch=0.
 		cam.rotation.z=0.

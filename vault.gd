@@ -18,6 +18,12 @@ class Arc:
 	var elapsed=0.
 	var grip:Vector3
 
+	func settle(world):
+		var q=world.separate(finish)
+		if q!=null and q.distance_to(finish)<.02 and absf(world.ground_y(q)-finish.y)<.001:
+			return q
+		return finish
+
 	func weight():
 		return sin(PI*progress())
 
@@ -65,8 +71,8 @@ static func stable(world,p):
 				var dz=hf.ground_y(x,z+.001)-hf.ground_y(x,z-.001)
 				if Vector2(dx,dz).length()>.00201:return false
 	# Check the landing patch, including cliffs smaller than a heightfield cell.
-	for v in [Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
-		var q=p+v*.18
+	for i in 12:
+		var q=p+Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12.)*world.RADIUS
 		if absf(world.ground_y(q,.18)-p.y)>.1801:return false
 	return true
 
@@ -96,14 +102,17 @@ static func try_vault(world,bounds,feet,forward):
 	arc.crest=top+.055
 	var safe=bounds.grow(-PAD)
 	var advance=near+.5 if arc.mantle else far+PAD
-	for i in range(1 if arc.mantle else 10):
+	for i in range(13 if arc.mantle else 10):
 		var end=feet+dir*(advance+i*.05)
 		if not safe.has_point(Vector2(end.x,end.z)):return null
 		end.y=top
 		end.y=world.ground_y(end)
 		if arc.mantle and absf(end.y-top)>.01:return null
 		if not arc.mantle and (end.y>top-.15 or end.y<feet.y-MAX_VAULT_H):continue
-		if not stable(world,end):continue
+		var resolved=world.separate(end)
+		if resolved==null or not safe.has_point(Vector2(resolved.x,resolved.z)):continue
+		end=resolved
+		if absf(world.ground_y(end)-end.y)>.001 or not stable(world,end):continue
 		arc.finish=end
 		if clear_arc(world,safe,arc):return arc
 	return null

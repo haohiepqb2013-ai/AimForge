@@ -10,6 +10,7 @@ var spawn=Vector3.ZERO
 var heading=0.
 var gates=[]
 var cover=[]
+var cargo_indices={}
 var solids=[]
 var shaped=[]
 var colors=[]
@@ -124,6 +125,8 @@ func validate(source):
 		budget-=area.get_area()+350
 		if budget<0:return "Bố cục quá phức tạp. Hãy gộp các vật cản trùng nhau."
 		if area.has_area():nav.fill_solid_region(area,true)
+		if d.version==2 and size.y>=.45 and size.y<=1.55 and minf(size.x,size.z)>=.4:
+			cargo_indices[solids.size()]=size
 		solids.append(box)
 		colors.append(Color(row[5] if row.size()==6 else "#657483"))
 	if d.version==2:
@@ -210,6 +213,7 @@ func build(g):
 	for i in solids.size():
 		var box=solids[i]
 		var c=colors[i]
+		if cargo_indices.has(i):continue
 		append_box(batches,box.get_center(),box.size,c)
 		if (not terrain or box.position.y<.01) and box.size.y>1.5 and minf(box.size.x,box.size.z)>.45:
 			for x in [-1,1]:

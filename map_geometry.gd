@@ -10,6 +10,7 @@ var bins={}
 var targets=[]
 var ray_cells={}
 var batches={}
+var cargo_batches={}
 var assets=[]
 var count=0
 var error=""
@@ -40,6 +41,10 @@ class Piece:
 
 	func contains(p,pad=0.):
 		var q=inverse*p
+		if pad>0.:
+			var dx=maxf(0.,absf(q.x)-local.end.x)
+			var dz=maxf(0.,absf(q.z)-local.end.z)
+			return dx*dx+dz*dz<=pad*pad
 		return absf(q.x)<=local.end.x+pad+.00001 and absf(q.z)<=local.end.z+pad+.00001
 
 	func hit(a,b):
@@ -166,23 +171,16 @@ func rail(t,width,height,kind,mesh=false,rise=0.):
 		frame.origin.y+=height*i/rows-thickness*.5
 		box(frame,Vector3.ZERO,Vector3(length,thickness,thickness),ink,"metal",SHOT|DRAW)
 
+func cargo(t,center,size,ink,tag,wood):
+	box(t,center,size,ink,tag,WALK|SHOT)
+	preload("res://cargo.gd").new().draw(cargo_batches,t.translated_local(center),size,ink,wood)
+
 func build(g):
+	for key in cargo_batches:
+		render_batch(g,cargo_batches[key],.39 if key else .91)
 	for entries in batches.values():
-		var batch=MultiMesh.new()
-		batch.transform_format=MultiMesh.TRANSFORM_3D
-		batch.use_colors=true
-		batch.mesh=BoxMesh.new()
-		batch.instance_count=entries.size()
-		var mat=StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo=true
-		mat.roughness=.79
-		batch.mesh.material=mat
-		for i in entries.size():
-			batch.set_instance_transform(i,entries[i][0])
-			batch.set_instance_color(i,entries[i][1])
-		var node=MultiMeshInstance3D.new()
-		node.multimesh=batch
-		g.arena.add_child(node)
+		render_batch(g,entries,.79)
+
 	for item in assets:
 		var node=g.art(g.arena,item[0])
 		var bounds=node.mesh.get_aabb()
@@ -190,3 +188,20 @@ func build(g):
 		var anchor=bounds.get_center()
 		anchor.y=bounds.position.y
 		node.transform=item[1]*Transform3D(Basis.IDENTITY.scaled(scale_by),-anchor*scale_by)
+
+func render_batch(g,entries,roughness):
+	var batch=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.use_colors=true
+	batch.mesh=BoxMesh.new()
+	batch.instance_count=entries.size()
+	var mat=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.roughness=roughness
+	batch.mesh.material=mat
+	for i in entries.size():
+		batch.set_instance_transform(i,entries[i][0])
+		batch.set_instance_color(i,entries[i][1])
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=batch
+	g.arena.add_child(node)

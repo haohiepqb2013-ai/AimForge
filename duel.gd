@@ -485,6 +485,7 @@ func try_vault(dest):
 func vault_step(dt):
 	if climb:
 		var feet=climb.advance(dt)
+		if climb.progress()>=1.:feet=climb.settle(g.terrain)
 		vault_left=maxf(0.,climb.duration-climb.elapsed)
 		climb_weight=climb.weight()
 		floor_y=g.terrain.ground_y(feet)
