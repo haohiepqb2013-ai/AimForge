@@ -1,7 +1,7 @@
 AIM FORGE 0.11   •   LAB V2   •   Windows x64   •   Godot 4.8   •   Ngoại tuyến + Phòng Online
 
-BẢN THỬ DAO VÀ TRƯỢT • GIAO THỨC 12
-Dùng toàn bộ mã nguồn nhánh aimforge-stealth-melee, mở project.godot bằng Godot 4.8.
+BẢN THỬ AI 5 CẤP • DAO VÀ TRƯỢT • GIAO THỨC 12
+Dùng toàn bộ mã nguồn nhánh aimforge-ai-five-levels, mở project.godot bằng Godot 4.8.
 Các gói ZIP Lab v2 cũ chưa có cập nhật này. Giữ riêng profile.cfg, maps/ và music/.
 
 THỬ NHANH 7 THAY ĐỔI
@@ -12,7 +12,7 @@ THỬ NHANH 7 THAY ĐỔI
 2. Vật liệu • Vào Nhà kính hoặc Hẻm đá đỏ. Từ trục giữa đi ngang quá 4 m
    để so tiếng nền cứng với đất/cỏ. Nghe lại khi bot đi qua hai vùng.
 3. Tiếng động • Đứng yên, đi, giữ Shift chạy rồi dừng. Đứng yên không có bước chân.
-   Đi 2,10 m/s, chạy 5,05 m/s, đi ngồi 1,05 m/s khi khỏe. Tầm nghe lần lượt 3 / 32 / 0,85 m.
+   Đi 2,10 m/s, chạy 5,05 m/s, đi ngồi 1,05 m/s khi khỏe. Tầm nghe trên đá là 3 / 32 / 0,85 m. Đất/cỏ giảm 28%.
 4. Tiếp đất • Nhảy Space bình thường, nhảy khi giữ C rồi thả C, cuối cùng nhảy đứng rồi giữ C
    tới lúc chạm đất. Chỉ lượt đầu phát tiếng tiếp đất. Thử C + WASD tiếp cận từ sau.
 5. Dao trong Duel và Online • Phím 3 rút hoặc cất dao, chuột trái chém, F chém nhanh một nhát.
@@ -78,7 +78,13 @@ DUEL
 • Chơi → Cài đặt → Duel. Chọn 1–5 bot. Tắt Tăng dần để duy trì quân số đã chọn.
   Nếu bật, mỗi lần hạ đủ số địch hiện tại sẽ tăng một bot, đếm lại từ đầu, tối đa 5.
 • Giữ Shift khi dùng WASD để chạy. Đổi phím ở Điều khiển. Tiếng bước chân và thay đạn có hướng.
-• Ác mộng giảm Bot ms còn 72% (tối thiểu 80 ms). HUD và CSV hiển thị giá trị thực tế.
+• Chọn AI đối thủ trong Cài đặt → Duel. Giữ nguyên Bot ms để so sánh các cấp.
+  Lv 1 • Tân binh — đuổi tiếng động, không đi ngồi, trượt hay dùng dao.
+  Lv 2 • Cân bằng — nấp, đi bộ gần địch, đổi góc.
+  Lv 3 • Chiến thuật — dừng nghe 0,95 giây, đi ngồi và trượt qua chỗ trống.
+  Lv 4 • Tinh nhuệ — nghe 1,55 giây, chọn nền mềm, nhảy ngồi, đẩy khi nghe nạp đạn và dùng dao.
+  Lv 5 • Ác mộng — nghe 2,15 giây, nghi binh, chia cánh, bắn chân rồi áp sát và rút lui kín.
+  Bot ms nhân lần lượt 1,35 / 1 / 0,9 / 0,8 / 0,72, tối thiểu 80 ms. HUD và CSV ghi thời gian thực tế.
 • Bot vừa di chuyển vừa bắn, đổi súng theo khoảng cách và có thể nghiêng, cúi hoặc rút lui.
 • Hạ cụm chắn kính V12 1,45×. Ultra có mũ, kính, túi đạn, áo giáp mới và dáng khập khiễng theo bên chân đau.
 
@@ -174,7 +180,7 @@ Quy đổi cm/360° tại cùng DPI áp dụng cho thao tác xoay ngang khi chư
 Chơi → Duel. Chọn Trường bắn để giữ vạch chắn hoặc Đấu súng 360° để di chuyển khắp sân.
 Mỗi sân Duel có sẵn có 20 chỗ nấp và 5 cửa mỗi đầu. Bot chọn đường theo A*, ghi nhớ vị trí cuối cùng đã thấy,
 nghiêng trái hoặc phải, chờ ở góc và thay đổi cự ly. AI theo luật chạy ngay trên máy, không cần dịch vụ mạng.
-Cài đặt → Duel → AI đối thủ thay đổi độ lệch và nhịp cập nhật điểm ngắm. Dễ, Cân bằng, Khó hoặc Ác mộng.
+Năm cấp AI thay đổi chiến thuật, độ lệch và nhịp cập nhật điểm ngắm.
 Bot ms từ 100 đến 2000 quyết định thời gian phản ứng sau khi bot kê súng và có đường ngắm.
 Bạn có thể đổi hướng để tránh đạn hoặc nấp kín để ngắt ngắm. Bot vẫn quan sát khi bạn quay lưng.
 Mỗi phát được kiểm tra theo đường đạn và vật chắn. Thời gian Bot ms tính tới phát đầu của loạt bắn.
