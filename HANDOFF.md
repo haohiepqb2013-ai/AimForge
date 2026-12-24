@@ -1,3 +1,24 @@
+# AimForge 0.11 · Lab v2
+
+Nhánh `aimforge-lab-v2` dựa trên `aimforge-0.11` tại `b396d65214595ee763c6133a801ad4d9478ed111`. Không thay đổi giao thức Online. Dùng bản đầy đủ hoặc chép Patch vào 0.11. Cách dùng và cách đọc điểm nằm trong `README.txt`.
+
+## Tích hợp
+
+- `lab.gd` giữ lớp RefCounted, HUD tiếng Việt, lịch sử, hoàn tác và bài tập thích nghi. Các tín hiệu block_started, view_changed, aim_changed, target_changed và finished được nối một lần khi khởi tạo. Không tạo vòng xử lý thứ hai.
+- `main.gd` chuyển độ dịch chuột, kiểm tra trúng và thao tác bắn trong bài đo tới Lab. Tái sử dụng camera, bia cầu 3D, laser, vũ khí và chuyển cảnh. Các bài ngoại tuyến khác và Online tiếp tục đi theo luồng cũ. Kiểm thử nằm tại verify_lab và verify_blocks.
+- Sáu nhóm gồm vẩy gần, vẩy vừa, xoay rộng, ngoại vi, bám mượt, bám đổi hướng. Tên micro_far là biến thể bia nhỏ trong vòng thử FOV. Không dùng bài ngoại vi khi không cần so góc nhìn. Chiến thuật và Tracking có trọng số riêng.
+- Chuyên sâu dùng các cỡ mẫu của tệp được cung cấp. Nhanh và Cân bằng rút ngắn vòng tìm sens và số mẫu. Cả ba giữ hai vòng đảo thứ tự, cùng hạt giống trong từng cặp và 2.000 mẫu bootstrap. Tách bộ sinh số cho xếp lịch khỏi bộ sinh mục tiêu. Lượt tạm dừng chạy lại cùng hạt giống và bỏ phần làm dở. Lượt thiếu được ghi lại theo chỉ số gốc trước khi ghép.
+- Tìm trên thang log của độ xoay mỗi count từ 0,6 đến 1,6 lần mức gốc, chặn theo giới hạn từng game. Dùng rate và inverse để hỗ trợ Minecraft Java kể cả ở 0%. Giữ thiên lệch mục tiêu −0,2 và ngưỡng thu hẹp 1,1 của bản tham khảo. Góc nhìn mới phải hơn góc gốc trên 2 điểm. Tự khóa FOV theo hồ sơ Valorant và CS2 / Apex, cho phép mở khóa. So lại từ lịch sử dùng trực tiếp hai cấu hình đã chọn.
+- `calibration/sessions` giữ 80 bản ghi, bổ sung v2, weight và locked. Kết quả có điểm từng bài, độ vẩy thừa và thiếu, độ rung, thời gian phản ứng nếu đo được, khoảng 95% và lý do. Vẫn đọc được bản ghi thiếu trường v2. Áp dụng và hoàn tác dùng khóa cũ. Khóa FOV giữ giá trị hiện tại trong game, không tự suy ra FOV từ độ phân giải ngoài game.
+
+## Kiểm thử
+
+Chạy `godot --headless --path . --log-file labv2.log --quit-after 85 -- --test` hoặc `.\AimForge.exe --test`. Kiểm tra không có ERROR hoặc assertion, có LAB_V2_ABBA_BOOTSTRAP_HISTORY_UI_OK, LAB_V2_UNCERTAIN_GAIN_REJECTED_OK, PAIRED_LAB_OK và AIMFORGE_TEST_OK. Thử bấm các nút tiếng Việt, đi qua FOV khóa và mở, khôi phục lượt dở, thử lại cặp thiếu, lưu đọc lịch sử, kiểm tra đề xuất và trường hợp tăng điểm nhưng khoảng tin cậy chứa 0.
+
+Đây là kiểm thử bằng dữ liệu mô phỏng. Cần thêm phiên đo bằng chuột thực để đánh giá độ ổn định. Khoảng bootstrap ghép cặp theo lượt trong từng bài không loại bỏ hoàn toàn ảnh hưởng luyện tập, mệt mỏi hay phụ thuộc giữa các đoạn bám liên tiếp.
+
+---
+
 # AIM FORGE 0.11 · Phòng Online
 
 Nhánh `aimforge-0.11` xuất phát từ `main` tại `9a9aa07e9ba0baa668877643f437a0b74f06c839`, cùng cây mã nguồn với 0.10. Dùng Godot 4.8 và GDScript. Giải nén Patch vào bản 0.10 khi đã đóng game hoặc giải nén Win64 vào thư mục mới. Giữ `profile.cfg`, `maps/` và kho nhạc cá nhân ngoài Git.
