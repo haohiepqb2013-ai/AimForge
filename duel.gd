@@ -136,6 +136,7 @@ func observe(dt):
 		var facing=-g.cam.global_basis.z.dot((actor.position-g.cam.position).normalized())>.965
 		holding=holding+dt if facing and steady else 0.
 		if holding>.27:keep_angle=2.1
+		field.seen(self,dt)
 		known=sight_point
 		since_seen=0
 		tracking=true
@@ -265,7 +266,7 @@ func flank():
 		return
 	# Reposition at fighting distance, occasionally breaking contact to reacquire an angle.
 	var p=anchor()
-	var enemy=pos2(known)
+	var enemy=field.predicted(self)
 	var range_now=p.distance_to(enemy)
 	if range_now>10.5 or (range_now>7. and strafe_count%3==0):
 		approach()
@@ -303,7 +304,7 @@ func take_cover():
 	held_angle=keep_angle>0 and skill>0
 	var wait=randf_range(.22,.49)*(1.36 if g.squad.director.order(slot).duel else .86)*(.6 if skill>=3 else 1.)
 	if held_angle:wait+=randf_range(.36,.77)
-	if not field.listen(self):set_phase(Phase.HIDE,wait)
+	if not field.listen(self):set_phase(Phase.HIDE,maxf(.44,wait) if skill>=2 else wait)
 func aim():
 	set_phase(Phase.AIM)
 	if corner:held_angle=keep_angle>0 and skill>0
@@ -428,9 +429,9 @@ func _init(game,lead=null,model=[]):
 		impact_fx.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		g.arena.add_child(impact_fx)
 
+var shot_stop=INF
+var hit_surface=false
 func impact():
-	if not impact_fx:
-		return
 	var origin=g.cam.position
 	var ray=g.fire_dir
 	var stop=origin+ray*(g.custom.bounds.size.length()+5. if g.custom else 80.)
@@ -453,6 +454,9 @@ func impact():
 		normal[plane]=-sign(ray[plane])
 	if nearest==INF:
 		return
+	shot_stop=nearest
+	hit_surface=true
+	if not impact_fx:return
 	impact_age=0.0
 	impact_fx.position=origin+ray*nearest+normal*.045
 	impact_fx.visible=true
@@ -543,6 +547,7 @@ func plan(dest):
 		route.remove_at(0)
 func enter():
 	field=Field.new()
+	rifle.visible=true
 	visual_jump=0.
 	foot_sound=0.
 	glide=preload("res://stealth.gd").new()
@@ -555,8 +560,7 @@ func enter():
 	decision=1.65+slot*.13
 	if door>=0:
 		doors[door].position.y=0
-	var bank=5 if not g.custom and g.free_zone() and (wave+slot)%2==1 else 0
-	door=g.squad.gate(self,bank)
+	door=g.squad.gate(self)
 	previous_gate=door
 	wave+=1
 	momentum=0.
@@ -629,7 +633,7 @@ func approach(short_move=false):
 		return false
 	corner=false
 	var p=anchor()
-	var target=pos2(known)
+	var target=field.predicted(self)
 	var distance=p.distance_to(target)
 	var score=INF
 	var best=-1
@@ -681,7 +685,7 @@ func approach(short_move=false):
 func close_in():
 	var p=anchor()
 	corner=false
-	var t=pos2(known)
+	var t=field.predicted(self)
 	var diff=(p-t).normalized()
 	if diff.length_squared()<0.1:
 		diff=Vector2.UP
@@ -811,7 +815,10 @@ func trigger():
 	g.shots+=1
 	g.cooldown=g.INTERVAL[g.active_weapon]
 	g.shoot_fx()
-	var zone=fight.ray(self,false,g.cam.position,g.fire_dir)[0]
+	var contact=fight.ray(self,false,g.cam.position,g.fire_dir)
+	var zone=contact[0]
+	shot_stop=contact[1]
+	hit_surface=false
 	if zone>=0:
 		var prefix=""
 		if seen_at>=0 and now>seen_at:
@@ -828,7 +835,7 @@ func trigger():
 		seen_at=-1
 	else:
 		impact()
-		if impact_age<=.001:g.radio.play("plate",.32,impact_fx.position)
+		if impact_fx and impact_age<=.001:g.radio.play("plate",.32,impact_fx.position)
 		if alert<=0:
 			feedback="Trượt"
 			alert=.24
@@ -968,6 +975,7 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	target.y+=moving_weight*lift*(.115 if limp else .187)
 	if fall>0:
 		target=target.lerp(root.to_global(Vector3(sign_x*.235,-1.52,.036)),fall)
+		target.y=maxf(.062,target.y)
 	var d=target-hip
 	var axis=d.normalized()
 	var dir=(forward-axis*forward.dot(axis)+right*.18*sign_x).normalized()
@@ -975,7 +983,57 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	var knee=(target+hip)*.5+dir*depth
 	bone(chain[1],hip,knee,root.rotation.y,.35)
 	bone(chain[2],knee,target,root.rotation.y,.35)
+var fall_start:Transform3D
+var settled=false
+
+func begin_fall():
+	glide=preload("res://stealth.gd").new()
+	field=Field.new()
+	momentum=0.
+	moving_weight=0.
+	walking=false
+	sprinting=false
+	visual_jump=0.
+	dodge=0.
+	duck=false
+	crouched=0.
+	shift=Vector2.ZERO
+	route.clear()
+	blade.time=0.
+	blade.drawn=false
+	rifle.visible=false
+	actor_flash=0.
+	load_pose=0.
+	settled=false
+	fall_start=actor.transform
+	pose_fall()
+
+# No dynamic body: DOWN disables hit tests. Seat the lowest visible mesh on Y=0.
+func mesh_bottom(node):
+	var bottom=INF
+	if not node.visible:return bottom
+	if node is MeshInstance3D and node.mesh:
+		bottom=(node.global_transform*node.get_aabb()).position.y
+	for child in node.get_children():
+		if child is Node3D:bottom=minf(bottom,mesh_bottom(child))
+	return bottom
+
+func pose_fall():
+	if settled:return
+	var f=smoothstep(0.,.42,age)
+	actor.transform=fall_start
+	var yaw=actor.rotation.y
+	actor.rotation=Vector3(lerpf(actor.rotation.x,-PI*.5,f),yaw,actor.rotation.z*(1.-f))
+	actor.position.y=maxf(.2,lerpf(.2,fall_start.origin.y,cos(f*PI*.5)))
+	articulate(actor,anchor(),Vector2(cos(yaw),-sin(yaw)),0.,f,-1.,actor.basis.z)
+	var bottom=mesh_bottom(actor)
+	if is_finite(bottom):actor.position.y=maxf(.01,actor.position.y+.004-bottom)
+	settled=f>=1.
+
 func animate(dt):
+	if phase==Phase.DOWN and not fight.last_loss:
+		pose_fall()
+		return
 	var root=actor
 	var feet=anchor()
 	var want=lean_out*LEAN if phase==Phase.AIM and corner and limit<=0 else Vector2.ZERO
@@ -992,12 +1050,12 @@ func animate(dt):
 	moving_weight=move_toward(moving_weight,1. if running else 0.,dt*7.8)
 	if running and since_seen>.2 and not fight.recovering:
 		turn=lerp_angle(turn,atan2(last_step.x,last_step.y),.6 if phase!=Phase.SWING else .18)
+	turn=field.look(self,turn,running)
 	root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*15,0,1))
 	var low=field.low or visual_jump>0 or phase==Phase.HIDE or (phase==Phase.HOLD_SILENT and corner) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
 	crouched=move_toward(crouched,maxf(fight.enemy.fold(),1. if low or glide.remaining>0 else 0.),dt*7.)
 	if sprinting:load_pose=minf(.54,move_toward(load_pose,.54,dt*8.))
 	else:load_pose=move_toward(load_pose,1.0 if phase==Phase.AIM or (running and since_seen<.25) else (.54 if phase==Phase.SWING else 0.0),dt*8.0)
-	var fall=smoothstep(.0,.42,age) if phase==Phase.DOWN and (not fight or not fight.last_loss) else 0.0
 	var limp=fight and fight.enemy.limp()
 	var bounce=(.039*sin(2.*gait-1.16)-.042)*moving_weight
 	var side=1. if fight.enemy.damage[4]>=fight.enemy.damage[5] else -1.
@@ -1012,14 +1070,14 @@ func animate(dt):
 	if fight:
 		bounce-=.045*sin(PI*fight.enemy.flinch/.31)
 		if fight.enemy.drop>0:bounce-=.22*sin(PI*fight.enemy.drop/fight.HANDOVER)
-	root.position.y=LOCK_HEIGHT+visual_jump-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-1.39*fall-.184*shift.length_squared()/(LEAN*LEAN)
-	root.rotation.x=.38*fight.enemy.fold()-1.49*fall+(.16+.035*cos(2.*gait))*moving_weight
+	root.position.y=LOCK_HEIGHT+visual_jump-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-.184*shift.length_squared()/(LEAN*LEAN)
+	root.rotation.x=.38*fight.enemy.fold()+(.16+.035*cos(2.*gait))*moving_weight
 	var lean_axis=Vector2(cos(root.rotation.y),-sin(root.rotation.y))
 	var signed_lean=shift.dot(lean_axis)
 	root.rotation.z=.16*fight.enemy.fold()+.12*glide.remaining/glide.SLIDE-asin(clampf(signed_lean/.98,-.64,.64))+(-side*(.041+.072*load_good) if limp else .042*sin(gait))*moving_weight
 	var shoulder_side=signf(signed_lean) if abs(signed_lean)>.03 else -1.
 	var brace=clampf(shift.length()/LEAN,0.,1.)
-	articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward)
+	articulate(root,feet,lean_axis,brace,0.,shoulder_side,toward)
 
 # Shared rig for offline AI and the authoritative poses of network players.
 func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):

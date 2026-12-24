@@ -25,7 +25,7 @@ Chỉ trả về một đối tượng JSON UTF-8 hoàn chỉnh. Bắt đầu b�
 | `bounds` | `[xMin,zMin,xMax,zMax]`. Mỗi chiều ít nhất 6 m. Tự chọn hình chữ nhật, có thể lệch khỏi gốc. |
 | `player` | `[x,z,yaw]`. Góc tính bằng độ. 0 nhìn về −Z, 90 về −X, −90 về +X, 180 về +Z. Chọn điểm trống trong sân. |
 | `speaker` | `[x,y,z]` theo thứ tự 3D. Chọn vị trí trong sân, cao khoảng 3–5 m, tránh tường. |
-| `gates` | Mảng ít nhất một cửa. Mỗi cửa là `[x,z,yaw]`. Cửa dùng hướng +Z cục bộ, theo bảng bên dưới. Số bot cùng lúc tối đa bằng số cửa và không vượt quá 5. Có thể tạo thêm cửa để đa dạng nơi xuất hiện. |
+| `gates` | Mảng ít nhất một cửa. Mỗi cửa là `[x,z,yaw]`. Cửa dùng hướng +Z cục bộ, theo bảng bên dưới. Duel chỉ dùng một biên đối diện theo hướng nhìn player, tối đa 5 bot và mỗi bot một cửa. Đặt player ở nửa sân gần và các điểm vào (sâu 1,5 m) cách player theo hướng nhìn ít nhất 30% chiều sâu sân, ngưỡng giới hạn từ 6 đến 12 m. |
 | `obstacles` | Mảng các hộp `[x,z,rộngX,caoY,sâuZ]` hoặc `[x,z,rộngX,caoY,sâuZ,"#RRGGBB"]`. X, Z là **tâm** đáy. Mỗi kích thước ≥ 0,1 m. Toàn bộ đáy phải nằm trong bounds. Có thể để mảng rỗng. |
 
 | Biên đặt cửa | yaw | Hướng đi vào |
@@ -81,8 +81,8 @@ Chỉ trả về một đối tượng JSON UTF-8 hoàn chỉnh. Bắt đầu b�
     [-18, -44, 0],
     [0, -44, 0],
     [18, -44, 0],
-    [-26, -27, 90],
-    [26, -27, -90]
+    [-9, -44, 0],
+    [9, -44, 0]
   ],
   "cover": [
     [-15, -19],
