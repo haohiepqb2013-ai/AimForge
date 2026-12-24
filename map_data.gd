@@ -1,6 +1,8 @@
 extends RefCounted
 # Data only. A map never loads code, paths or external resources.
 const MAX_BYTES=2097152
+const MATERIALS={"grass":"grass","stone":"stone","concrete":"stone","asphalt":"stone",
+	"dirt":"grass","mud":"grass","metal":"stone","wood":"stone"}
 const WEATHER={"clear":-1,"snow":0,"dust":1,"rain":2,"embers":3}
 var doc={}
 var bounds=Rect2()
@@ -8,12 +10,15 @@ var spawn=Vector3.ZERO
 var heading=0.
 var gates=[]
 var cover=[]
+var cargo_indices={}
 var solids=[]
+var shaped=[]
 var colors=[]
 var nav=AStarGrid2D.new()
 var weather=-1
 var theme=0
 var surfaces=[]
+var terrain
 
 static func number(v):
 	return (v is float or v is int) and is_finite(float(v))
@@ -35,8 +40,9 @@ func validate(source):
 	var reader=JSON.new()
 	if reader.parse(source)!=OK:return "Dòng %d • %s"%[reader.get_error_line()+1,reader.get_error_message()]
 	var d=reader.data
-	if not d is Dictionary or not number(d.get("version")) or d.version!=1:return "Cần đối tượng JSON có version = 1."
+	if not d is Dictionary or not number(d.get("version")) or d.version not in [1.,2.]:return "Cần đối tượng JSON có version = 1 hoặc 2."
 	for key in d:
+		if d.version==2 and key in ["platforms","ramps","stairs","props","terrain"]:continue
 		if not key in ["version","name","bounds","player","theme","weather","sun","ground","speaker","gates","cover","obstacles","backdrop","meta","surfaces"]:
 			return "Trường chưa hỗ trợ • "+str(key).left(35)
 	if not d.get("backdrop",true) is bool:return "backdrop phải là true hoặc false."
@@ -53,7 +59,12 @@ func validate(source):
 	if not vector(d.get("player"),3):return "player cần [x, z, yaw]."
 	spawn=Vector3(d.player[0],0,d.player[1])
 	heading=deg_to_rad(d.player[2])
-	if not vector(d.get("speaker"),3) or d.speaker[1]<0 or not bounds.has_point(Vector2(d.speaker[0],d.speaker[2])):return "speaker cần [x, y, z] trong sân."
+	var auto_height=d.has("terrain") and vector(d.get("speaker"),2)
+	if auto_height:d.speaker=[d.speaker[0],0.,d.speaker[1]]
+	elif d.has("terrain") and vector(d.get("speaker"),3) and d.speaker[1]==0.:
+		auto_height=true
+	if not vector(d.get("speaker"),3) or not bounds.has_point(Vector2(d.speaker[0],d.speaker[2])):return "speaker cần [x, y, z] trong sân."
+	if not d.has("terrain") and d.speaker[1]<0:return "Loa nằm dưới mặt sân."
 	var t=d.get("theme",0)
 	if not number(t) or t!=floor(t) or t<0 or t>4:return "theme phải là số nguyên từ 0 đến 4."
 	theme=int(t)
@@ -61,9 +72,9 @@ func validate(source):
 	var zones=d.get("surfaces",[])
 	if not zones is Array or zones.size()>64:return "Tối đa 64 vùng vật liệu."
 	for z in zones:
-		if not z is Array or z.size()!=5 or not vector(z.slice(0,4),4) or not z[4] in ["grass","stone"] or z[2]<=0 or z[3]<=0:
-			return "Vùng cần [x, z, rộng, sâu, grass hoặc stone]."
-		surfaces.append([Rect2(z[0],z[1],z[2],z[3]),z[4]])
+		if not z is Array or z.size()!=5 or not vector(z.slice(0,4),4) or not z[4] is String or not MATERIALS.has(z[4]) or z[2]<=0 or z[3]<=0:
+			return "Vùng cần [x, z, rộng, sâu, vật liệu]."
+		surfaces.append([Rect2(z[0],z[1],z[2],z[3]),MATERIALS[z[4]]])
 	var sky=d.get("weather","clear")
 	if not sky is String or not WEATHER.has(sky):return "Thời tiết gồm clear, snow, rain, dust hoặc embers."
 	weather=WEATHER[sky]
@@ -88,6 +99,19 @@ func validate(source):
 	for i in d.obstacles.size():
 		var row=d.obstacles[i]
 		var hint="Vật cản %d • "%(i+1)
+		if d.version==2:
+			if row is Dictionary:
+				shaped.append(row)
+				continue
+			# Keep [x,z,w,h,d,color], optionally append yaw or a settings object.
+			if row is Array and row.size() in [6,7] and (row.back() is Dictionary or number(row.back())):
+				if not vector(row.slice(0,5),5):return hint+"cần [x,z,w,h,d]."
+				var opts=row.back() if row.back() is Dictionary else {"yaw":row.back()}
+				var block={"x":row[0],"z":row[1],"w":row[2],"h":row[3],"d":row[4]}
+				if row.size()==7:block.color=row[5]
+				block.merge(opts)
+				shaped.append(block)
+				continue
 		if not row is Array or not row.size() in [5,6] or not vector(row.slice(0,5),5):return hint+"cần [x, z, rộng, cao, sâu] và màu tùy chọn."
 		if row.size()==6 and not color(row[5]):return hint+"màu cần #RRGGBB."
 		var size=Vector3(row[2],row[3],row[4])
@@ -101,8 +125,21 @@ func validate(source):
 		budget-=area.get_area()+350
 		if budget<0:return "Bố cục quá phức tạp. Hãy gộp các vật cản trùng nhau."
 		if area.has_area():nav.fill_solid_region(area,true)
+		if d.version==2 and size.y>=.45 and size.y<=1.55 and minf(size.x,size.z)>=.4:
+			cargo_indices[solids.size()]=size
 		solids.append(box)
 		colors.append(Color(row[5] if row.size()==6 else "#657483"))
+	if d.version==2:
+		terrain=preload("res://terrain.gd").new()
+		var error=terrain.parse(d,self)
+		if error!="":return error
+		if terrain.heightfield:
+			spawn.y=terrain.soil(spawn)
+			var surface=terrain.heightfield.ground_y(d.speaker[0],d.speaker[2])
+			if auto_height:d.speaker[1]=surface+4.6
+			elif d.speaker[1]<surface-.001:return "Loa nằm dưới mặt địa hình."
+		if (d.gates.size()+d.get("cover",[]).size())*region.get_area()>4000000:return "Quá nhiều lối cần kiểm tra."
+		if not terrain.build_graph(region,spawn):return "Quá nhiều lớp hoặc không có lối đi tại vị trí xuất phát."
 	var origin=Vector2(spawn.x,spawn.z)
 	if not open_point(origin):return "Vị trí người chơi sát tường, ngoài sân hoặc nằm trong vật cản."
 	for i in d.gates.size():
@@ -118,10 +155,14 @@ func validate(source):
 			if p.distance_to(other.point)<3.6:return hint+"hai cửa quá gần nhau."
 		var entry=p+direction*1.5
 		if not open_point(entry) or not bounds.has_point(entry+direction.orthogonal()*1.6) or not bounds.has_point(entry-direction.orthogonal()*1.6):return hint+"cửa bị chắn hoặc quá sát góc."
+		if terrain:
+			for j in 16:
+				var q=p+direction*j*.1
+				if not terrain.clear_body(ground_point(q),2.,.55):return hint+"địa hình chắn lối vào."
 		for box in solids:
-			if box.grow(.56).intersects_segment(Vector3(p.x,.05,p.y),Vector3(entry.x,.05,entry.y))!=null:return hint+"có vật cản chắn lối vào."
+			if box.grow(.56).intersects_segment(ground_point(p)+Vector3.UP*.05,ground_point(entry)+Vector3.UP*.05)!=null:return hint+"có vật cản chắn lối vào."
 		if not reachable(origin,entry):return hint+"không có lối đến người chơi."
-		gates.append({"point":p,"angle":angle,"direction":direction,"entry":entry})
+		gates.append({"point":p,"angle":angle,"direction":direction,"entry":entry,"y":ground_point(p).y,"entry_y":ground_point(entry).y})
 	for i in d.get("cover",[]).size():
 		var row=d.cover[i]
 		if not vector(row,2):return "Điểm nấp %d cần [x, z]."%(i+1)
@@ -131,15 +172,25 @@ func validate(source):
 	doc=d
 	return ""
 
+func ground_point(p):
+	var point=Vector3(p.x,0,p.y)
+	if terrain:point.y=terrain.soil(point)
+	return point
+
 func cell(p):
 	return Vector2i((p*2.).round())
 func open_point(p):
 	if not bounds.grow(-.46).has_point(p):return false
+	if terrain:
+		var feet=ground_point(p)
+		var id=terrain.nearest(feet)
+		return id>=0 and terrain.clear_body(feet,2.,.45) and terrain.graph.get_point_position(id).distance_to(feet)<.65
 	for box in solids:
 		if box.grow(.45).has_point(Vector3(p.x,0,p.y)):return false
 	var at=cell(p)
 	return nav.region.has_point(at) and not nav.is_point_solid(at)
 func reachable(a,b):
+	if terrain:return not terrain.path(ground_point(a),ground_point(b)).is_empty()
 	return not nav.get_id_path(cell(a),cell(b)).is_empty()
 func floor_box():
 	return AABB(Vector3(bounds.position.x,-.4,bounds.position.y),Vector3(bounds.size.x,.4,bounds.size.y))
@@ -157,12 +208,14 @@ func build(g):
 	env.fog_enabled=env.fog_density>0
 	env.fog_light_color=Color(g.HORIZON[theme])
 	g.cam.far=maxf(200.,bounds.size.length()*1.5)
+	if terrain:terrain.build(g)
 	var batches={}
 	for i in solids.size():
 		var box=solids[i]
 		var c=colors[i]
+		if cargo_indices.has(i):continue
 		append_box(batches,box.get_center(),box.size,c)
-		if box.size.y>1.5 and minf(box.size.x,box.size.z)>.45:
+		if (not terrain or box.position.y<.01) and box.size.y>1.5 and minf(box.size.x,box.size.z)>.45:
 			for x in [-1,1]:
 				for z in [-1,1]:
 					var edge=box.get_center()+Vector3(x*(box.size.x*.5-.048),0,z*(box.size.z*.5-.048))
@@ -171,22 +224,25 @@ func build(g):
 		if box.size.y>.7:
 			append_box(batches,box.get_center()+Vector3.UP*(box.size.y*.5-.15),Vector3(box.size.x+.008,.062,box.size.z+.008),c.lightened(.36))
 			append_box(batches,box.get_center()-Vector3.UP*(box.size.y*.5-.08),Vector3(box.size.x+.008,.156,box.size.z+.008),c.darkened(.45))
+	if terrain:terrain.markings(g,self,batches)
 	if doc.get("backdrop",true):build_skyline(batches)
 	var mid=bounds.get_center()
-	for sign_x in [-1,1]:
-		append_box(batches,Vector3(mid.x+sign_x*(bounds.size.x*.5+.1),.34,mid.y),Vector3(.2,.68,bounds.size.y),Color("263440"))
-		append_box(batches,Vector3(mid.x,.34,mid.y+sign_x*(bounds.size.y*.5+.1)),Vector3(bounds.size.x,.68,.2),Color("263440"))
+	if not terrain or not terrain.heightfield:
+		for sign_x in [-1,1]:
+			append_box(batches,Vector3(mid.x+sign_x*(bounds.size.x*.5+.1),.34,mid.y),Vector3(.2,.68,bounds.size.y),Color("263440"))
+			append_box(batches,Vector3(mid.x,.34,mid.y+sign_x*(bounds.size.y*.5+.1)),Vector3(bounds.size.x,.68,.2),Color("263440"))
 	for item in gates:
 		var p=item.point
 		var across=item.direction.orthogonal()
 		for side in [-1,1]:
 			var q=p+across*side*1.59
-			append_box(batches,Vector3(q.x,1.67,q.y),Vector3(.2,3.34,.2),Color("263440"))
-		append_box(batches,Vector3(p.x,3.41,p.y),Vector3(abs(across.x)*3.3+.12,.19,abs(across.y)*3.3+.12),g.accent)
+			var extra=1. if terrain and terrain.heightfield else 0.
+			append_box(batches,Vector3(q.x,item.y+1.67-extra*.5,q.y),Vector3(.2,3.34+extra,.2),Color("263440"))
+		append_box(batches,Vector3(p.x,item.y+3.41,p.y),Vector3(abs(across.x)*3.3+.12,.19,abs(across.y)*3.3+.12),g.accent)
 		# Threshold plates identify the usable side of a spawn door.
 		for i in 3:
 			var pos=p+item.direction*(.4+.28*i)
-			append_box(batches,Vector3(pos.x,.009,pos.y),Vector3(abs(across.x)*2.42+.075,.016,abs(across.y)*2.42+.075),g.accent)
+			append_box(batches,Vector3(pos.x,item.y+.009,pos.y),Vector3(abs(across.x)*2.42+.075,.016,abs(across.y)*2.42+.075),g.accent)
 	for key in batches:
 		var list=batches[key]
 		var mesh=MultiMesh.new()
@@ -224,7 +280,13 @@ func build_skyline(groups):
 			var height=rng.randf_range(4.5,13.)
 			var width=(length+18.)/n+.5
 			var span=Vector3(absf(side.x)*width+absf(normal.x)*7.,height,absf(side.y)*width+absf(normal.y)*7.)
-			var center=Vector3(pos.x,height*.5-1.,pos.y)
+			var bottom=-1.
+			if terrain and terrain.heightfield:
+				var hf=terrain.heightfield
+				bottom=hf.lowest-1.
+				height+=hf.ground_y(pos.x,pos.y)-bottom
+				span.y=height
+			var center=Vector3(pos.x,bottom+height*.5,pos.y)
 			var base=Color("394955").lerp(Color("829098"),rng.randf_range(.08,.74))
 			append_box(groups,center,span,base)
 			append_box(groups,center+Vector3.UP*(height*.5),Vector3(span.x+.3,.24,span.z+.3),base.darkened(.27))

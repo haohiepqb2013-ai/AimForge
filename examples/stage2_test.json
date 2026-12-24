@@ -1,0 +1,49 @@
+{
+  "version": 2,
+  "name": "Khu tập kết 02",
+  "bounds": [-18,-20,18,20],
+  "player": [0,17,0],
+  "theme": 2,
+  "ground": "#626f74",
+  "weather": "clear",
+  "sun": {"angles":[-47,128],"energy":1.38,"ambient":0.87,"color":"#fff0d4"},
+  "speaker": [-16,4.6,11],
+  "gates": [[-12,-20,0],[-6,-20,0],[0,-20,0],[6,-20,0],[12,-20,0],[0,20,180]],
+  "obstacles": [
+    {"x":-9,"z":-2,"w":7,"h":2.65,"d":0.35,"openings":[{"x":0,"y":1.05,"w":2.1,"h":0.78}],"color":"#90674c"},
+    [4,12,3,1.12,1.1,"#b17950",20],
+    [-4.6,12,3,1.1,1.2,"#a77654"],
+    [-5,-13,4,1.2,1.2,"#72818a"],[6,-14,4,1.35,1.2,"#72818a"]
+  ],
+  "platforms": [
+    {"x":0,"z":-4,"w":6,"d":6,"y":3.6,"h":0.25,"railing":"bars","surface":"metal"},
+    {"x":-9,"z":6,"w":5,"d":4,"y":1.82,"h":0.22,"color":"#778e9d"},
+    {"x":11,"z":-9,"w":5,"d":5,"y":1.2,"h":1.2,"yaw":-20}
+  ],
+  "ramps": [
+    {"x":9.46091,"z":-4.77138,"w":2.8,"d":4,"y_low":0,"y_high":1.2,"dir":"-z","yaw":-20,"surface":"concrete"}
+  ],
+  "stairs": [
+    {"at":[0,2.6],"w":3,"d":7.2,"y_low":0,"y_high":3.6,"steps":20,"yaw":0,"landing":1.2,"railing":"bars","open_under":true,"surface":"metal"}
+  ],
+  "props": [
+    {"kind":"container20","x":11,"z":10,"yaw":-24},
+    {"kind":"jersey","x":5.2,"z":6,"yaw":34},
+    {"kind":"crate_stack","x":-5,"z":2.6,"yaw":18},
+    {"kind":"fence_b40","x":8,"z":1,"w":7,"h":2.1},
+    {"kind":"sandbag_line","x":-5,"z":-7,"yaw":-28},
+    {"kind":"pickup","x":-12,"z":-11,"yaw":25},
+    {"kind":"carport","x":-12,"z":-11,"w":8,"d":7},
+    {"kind":"barrel_cluster","x":5.8,"z":-8},
+    {"kind":"pillar","x":-11.2,"z":4.25,"w":0.32,"d":0.32,"h":1.6},
+    {"kind":"pillar","x":-6.8,"z":4.25,"w":0.32,"d":0.32,"h":1.6},
+    {"kind":"pillar","x":-11.2,"z":7.75,"w":0.32,"d":0.32,"h":1.6},
+    {"kind":"pillar","x":-6.8,"z":7.75,"w":0.32,"d":0.32,"h":1.6},
+    {"kind":"lamp_post","x":-15,"z":-4},
+    {"kind":"paint_line","x":-2,"z":11,"d":8},
+    {"kind":"paint_line","x":2,"z":11,"d":8},
+    {"kind":"spruce","x":15.5,"z":-14},{"kind":"oak","x":-15,"z":14},
+    {"kind":"weeds","x":-14,"z":-3},{"kind":"grass","x":-14.6,"z":-3.5}
+  ],
+  "surfaces": [[-18,-20,36,40,"asphalt"]]
+}

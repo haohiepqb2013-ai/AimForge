@@ -1,0 +1,14 @@
+{
+  "mode": "character",
+  "reference": "art/characters/operator.glb",
+  "replacement": "input/operator_new.glb",
+  "output": "staging/characters/operator.glb",
+  "overwrite": false,
+  "alignment": {
+    "scale": 1.0,
+    "rotation_deg": [0, 0, 0],
+    "translation_m": [0, 0, 0]
+  },
+  "bindings": {},
+  "materials": {}
+}

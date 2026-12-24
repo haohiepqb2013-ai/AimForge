@@ -9,6 +9,12 @@ var delay=0.
 var low_before=false
 var quiet_jump=false
 
+# C is a physical edge for a slide, even when Shift overrides the stance.
+# A low ceiling keeps the stance low until the feet clear the overhang.
+static func wants_low(request,run,terrain,feet):
+	if terrain and terrain.forced_low(feet):return true
+	return request and not run
+
 func step(dt,low,previous,grounded,can_slide):
 	delay=maxf(0.,delay-dt)
 	remaining=maxf(0.,remaining-dt) if can_slide and grounded else 0.
@@ -35,6 +41,9 @@ static func surface(theme,point,zones):
 	return "stone"
 
 static func ground(game,point):
+	if game.terrain:
+		var material=game.terrain.surface_at(point)
+		if material!="":return game.custom.MATERIALS[material]
 	return surface(game.custom.theme if game.custom else game.current_map,point,game.custom.surfaces if game.custom else [])
 
 # One arena-local spatial hash. Only occupied cells and cooldowns are retained.
@@ -49,7 +58,11 @@ class Casings:
 	var dirty=false
 	var expires=INF
 
-	func _init(arena):
+	var terrain
+	var anchors={}
+
+	func _init(arena,site=null):
+		terrain=site
 		mesh=MultiMeshInstance3D.new()
 		mesh.name="VoDan"
 		arena.add_child(mesh)
@@ -70,10 +83,17 @@ class Casings:
 		mesh.multimesh=batch
 
 	func cell(p):
-		return Vector2i(floori(p.x/CELL),floori(p.z/CELL))
+		var tile=Vector2i(floori(p.x/CELL),floori(p.z/CELL))
+		if not terrain:return tile
+		var feet=Vector3(p.x,terrain.ground_y(p),p.z)
+		var slope=terrain.slope_at(feet)
+		var layer=-1-terrain.ramps.find(slope) if slope else roundi(feet.y*100.)
+		if terrain.heightfield and is_equal_approx(feet.y,terrain.soil(feet)):layer=-1000
+		return Vector3i(tile.x,tile.y,layer)
 
 	func clear():
 		cells.clear()
+		anchors.clear()
 		ready.clear()
 		expires=INF
 		dirty=false
@@ -81,6 +101,7 @@ class Casings:
 
 	func drop(p):
 		var key=cell(p)
+		if terrain:anchors[key]=Vector3(p.x,terrain.ground_y(p),p.z)
 		var item=cells.get(key,Vector2(0,0))
 		item.x=minf(12.,item.x+1.)
 		item.y=now+LIFE
@@ -105,6 +126,7 @@ class Casings:
 			for key in cells.keys():
 				if cells[key].y<=now:
 					cells.erase(key)
+					anchors.erase(key)
 					dirty=true
 				else:expires=minf(expires,cells[key].y)
 		if not dirty:return
@@ -120,20 +142,38 @@ class Casings:
 			for j in int(item.x):
 				var theta=2.39996*j
 				var local=Vector2(.75,.75)+Vector2.from_angle(theta)*(.18+.038*j)
-				var p=Vector2(key)*CELL+local
+				var p=Vector2(key.x,key.y)*CELL+local
+				var y=0.
+				if terrain:
+					var ref=anchors[key]
+					var slope=terrain.slope_at(ref)
+					var h=slope.top(p) if slope else ref.y
+					if key.z==-1000:h=terrain.heightfield.ground_y(p.x,p.y)
+					var candidate=Vector3(p.x,h,p.y)
+					if cell(candidate)!=key:
+						p=Vector2(ref.x,ref.z)+(local-Vector2(.75,.75))*.2
+						h=slope.top(p) if slope else ref.y
+						if key.z==-1000:h=terrain.heightfield.ground_y(p.x,p.y)
+						if cell(Vector3(p.x,h,p.y))!=key:
+							p=Vector2(ref.x,ref.z)
+							h=ref.y
+					y=h
 				var axis=Basis(Vector3.UP,theta)*Basis(Vector3.RIGHT,PI*.5)
-				batch.set_instance_transform(idx,Transform3D(axis,Vector3(p.x,.028,p.y)))
+				batch.set_instance_transform(idx,Transform3D(axis,Vector3(p.x,y+.028,p.y)))
 				batch.set_instance_color(idx,Color("ffb52e") if item.x>=LIMIT else Color("b69254"))
 				idx+=1
 
 # The host and clients evaluate the same path from the verified spawn and yaw.
 class Entry:
 	var gate
+	var gate_y=0.
+	var field
 	var start
 	var end
 	var temporary=false
 	var done=false
 	func _init(g,point,yaw):
+		field=g.terrain.heightfield if g.terrain else null
 		end=point
 		var back=Vector3.BACK.rotated(Vector3.UP,yaw)
 		var dist=2.6
@@ -154,7 +194,8 @@ class Entry:
 			gate.position=point+back*dist*.52
 			gate.rotation.y=yaw+PI
 		start=point+back*dist
-		gate.position.y=0.
+		if field:gate_y=field.ground_y(gate.position.x,gate.position.z)
+		gate.position.y=gate_y
 
 	func free_path(g,p,back,d):
 		for i in range(1,ceili(d/.15)+1):
@@ -163,11 +204,13 @@ class Entry:
 
 	func sample(t):
 		if done:return end
-		gate.position.y=2.98*smoothstep(.02,.43,t)
+		gate.position.y=gate_y+2.98*smoothstep(.02,.43,t)
 		if t>=1.:
 			done=true
 			if temporary:gate.queue_free()
-			else:gate.position.y=0.
+			else:gate.position.y=gate_y
 			return end
 		var k=smoothstep(.29,1.,t)
-		return start.lerp(end,k)+Vector3.UP*.035*sin(k*TAU*3.)*sin(k*PI)
+		var point=start.lerp(end,k)
+		if field:point.y=field.ground_y(point.x,point.z)
+		return point+Vector3.UP*.035*sin(k*TAU*3.)*sin(k*PI)

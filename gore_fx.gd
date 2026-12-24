@@ -1,0 +1,210 @@
+extends Node3D
+# Local-only effects. Analytic surfaces in AimForge have no PhysicsServer colliders.
+const CAPS=[5,10,16]
+const LIVES=[2.,4.,7.]
+var game
+var marks=[]
+var particles=[]
+var debris=[]
+var bleeding={}
+var rng=RandomNumberGenerator.new()
+var ink
+var splatter
+var brass
+
+func setup(g):
+	game=g
+	ink=StandardMaterial3D.new()
+	ink.albedo_color=Color("641221")
+	ink.cull_mode=BaseMaterial3D.CULL_DISABLED
+	# Compatibility renderer: one shared flat irregular mesh instead of Decal.
+	splatter=ArrayMesh.new()
+	var verts=PackedVector3Array()
+	var ring=PackedVector3Array()
+	for i in 17:
+		ring.append(Vector3.RIGHT.rotated(Vector3.UP,i*TAU/17.)*rng.randf_range(.28,.6))
+	for i in 17:verts.append_array(PackedVector3Array([Vector3.ZERO,ring[i-1],ring[i]]))
+	var attrs=[]
+	attrs.resize(Mesh.ARRAY_MAX)
+	attrs[Mesh.ARRAY_VERTEX]=verts
+	splatter.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,attrs)
+	brass=StandardMaterial3D.new()
+	brass.albedo_color=Color("ffc565")
+	brass.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	set_process(false)
+
+func ground(p):
+	var y=game.ground_y(p)
+	var n=Vector3.UP
+	if game.terrain:
+		var hit=game.terrain.surface_hit(p+Vector3.UP*.01,Vector3(p.x,y-.05,p.z))
+		if hit.size() and hit[1].y>.15:return hit
+		var slope=game.terrain.heightfield
+		if slope and absf(y-slope.ground_y(p.x,p.z))<.02:n=slope.normal(p.x,p.z)
+	return [Vector3(p.x,y,p.z),n]
+
+func wall(p,axis,c):
+	var end=p+axis*3.
+	var near=game.terrain.surface_hit(p,end) if game.terrain else []
+	for box in c.solids:
+		var q=box.intersects_segment(p,end)
+		if q==null or (near.size() and q.distance_to(p)>=near[0].distance_to(p)):continue
+		var diff=q-box.get_center()
+		var local=diff.abs()-box.size*.5
+		var k=local.max_axis_index()
+		var normal=Vector3.ZERO
+		normal[k]=signf(diff[k])
+		near=[q,normal]
+	return near
+
+func stain(hit,size):
+	if hit.is_empty() or not game.visual("Decals"):return
+	var cap=[20,50,100][game.visual("Marks")]
+	var node
+	if marks.size()>=cap:node=marks.pop_front()
+	else:
+		node=MeshInstance3D.new()
+		node.mesh=splatter
+		node.material_override=ink
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+	var n=hit[1].normalized()
+	node.position=hit[0]+n*.006
+	node.basis=Basis(Quaternion(Vector3.UP,n))*Basis(Vector3.UP,rng.randf_range(0,TAU))
+	node.scale=Vector3(size,.006,size*.68)
+	marks.append(node)
+
+func spray(p,dir,force,spark=false):
+	var level=game.visual("Blood")
+	if not spark and level==0:return
+	var node
+	if particles.size()>=12:node=particles.pop_front()
+	else:
+		node=GPUParticles3D.new()
+		node.one_shot=true
+		node.emitting=false
+		node.explosiveness=.95
+		node.lifetime=.36
+		node.process_material=ParticleProcessMaterial.new()
+		node.draw_pass_1=BoxMesh.new()
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+	node.amount=6 if spark else level*clampi(roundi(force/7.),3,14)
+	node.draw_pass_1.size=Vector3(.013,.017,.036)
+	node.material_override=brass if spark else ink
+	node.position=p
+	var pm=node.process_material
+	pm.direction=dir
+	pm.spread=32.
+	pm.initial_velocity_min=.75
+	pm.initial_velocity_max=clampf(force*.066,1.8,6.)
+	pm.gravity=Vector3.DOWN*9.8
+	node.restart()
+	node.emitting=true
+	particles.append(node)
+
+func throw_piece(c,zone,p,axis):
+	var quality=game.visual("Debris")
+	var item
+	if debris.size()>=CAPS[quality]:
+		item=debris.pop_front()
+	else:
+		var body=RigidBody3D.new()
+		body.collision_layer=0
+		body.collision_mask=0
+		body.can_sleep=false
+		var mesh=MeshInstance3D.new()
+		body.add_child(mesh)
+		add_child(body)
+		item={"body":body,"mesh":mesh}
+	var obj=item.body
+	var src=null
+	if c.visual_rig:
+		if zone==-1:src=c.visual_rig.helmet
+		elif c.visual_rig.parts.get(zone,[]).size():src=c.visual_rig.parts[zone][0]
+	item.mesh.material_override=null
+	if src and src.mesh:
+		item.mesh.mesh=src.mesh
+		item.mesh.material_override=src.material_override
+		item.mesh.scale=src.scale
+		if zone==-1:p=src.global_position
+	else:
+		var shape=BoxMesh.new()
+		shape.size=Vector3(.31,.16,.32) if zone==-1 else Vector3(.15,.31,.15)
+		item.mesh.mesh=shape
+		item.mesh.scale=Vector3.ONE
+		item.mesh.material_override=brass if zone==-1 else ink
+	obj.freeze=false
+	obj.visible=true
+	obj.position=p
+	obj.rotation=Vector3.ZERO
+	obj.linear_velocity=axis*2.8+Vector3.UP*2.3
+	obj.angular_velocity=Vector3(6.,3.,-5.)
+	item.time=LIVES[quality]
+	item.last=p
+	item.trail=.05 if zone!=-1 and game.visual("Blood")>=2 else -1.
+	item.bounces=0
+	debris.append(item)
+	set_process(true)
+
+func effect(c,zone,force,p,axis,normal,flags):
+	if c.visual_rig:c.visual_rig.react(axis)
+	if flags&1 and game.visual("Helmets"):
+		throw_piece(c,-1,p,axis)
+		spray(p,normal,force,true)
+		game.radio.play("plate",.48,p)
+	elif game.visual("Blood"):
+		spray(p,(axis-normal*.4).normalized(),force*(1.4 if zone==0 else 1.))
+	if game.visual("Decals"):
+		stain(ground(p),clampf(force*.004,.09,.37))
+		stain(wall(p,axis,c),.24)
+	if flags&2 and (game.visual("Parts")==2 or (flags&4 and game.visual("Parts")==1)):
+		throw_piece(c,zone,p,axis)
+	if game.visual("Blood")==3 and c.fight.enemy.injury and c.fight.enemy.hp>0:
+		bleeding[c.actor]=[weakref(c.fight.enemy),.52,5]
+		set_process(true)
+	if c.visual_rig:
+		c.visual_rig.mask(c.fight.enemy)
+		if c.visual_rig.helmet:c.visual_rig.helmet.visible=c.fight.enemy.has_helmet
+
+func _process(dt):
+	for actor in bleeding.keys():
+		var status=bleeding[actor]
+		var body=status[0].get_ref()
+		if not is_instance_valid(actor) or not body or body.hp<=0 or not body.injury or status[2]<=0:
+			bleeding.erase(actor)
+			continue
+		status[1]-=dt
+		if status[1]<=0:
+			status[1]=.72
+			status[2]-=1
+			spray(actor.position-Vector3.UP*.6,Vector3.DOWN,5.)
+			if game.visual("Decals"):stain(ground(actor.position),.07)
+	var active=false
+	for item in debris:
+		var obj=item.body
+		if not obj.visible:continue
+		item.time-=dt
+		if item.time<=0:
+			obj.freeze=true
+			obj.visible=false
+			continue
+		active=true
+		if obj.freeze:continue
+		var pos=obj.position
+		var surface=ground(Vector3(pos.x,item.last.y,pos.z))
+		var contact=game.terrain.surface_hit(item.last,pos) if game.terrain and item.last.distance_squared_to(pos)>.000001 else []
+		if contact.size():surface=contact
+		if contact.size() or pos.y<=surface[0].y+.09:
+			obj.position=surface[0]+surface[1]*.091
+			obj.linear_velocity=obj.linear_velocity.bounce(surface[1])*.42
+			obj.angular_velocity*=.55
+			item.bounces+=1
+			if item.bounces>=3 or obj.linear_velocity.length()<.45:obj.freeze=true
+		item.last=obj.position
+		if item.trail>0:
+			item.trail-=dt
+			if item.trail<=0 and item.bounces==0:
+				spray(pos,Vector3.DOWN,4.)
+				item.trail=.09
+	if not active and bleeding.is_empty():set_process(false)

@@ -4,6 +4,7 @@ var g
 var id
 var c
 var body
+var death_clock=0.
 var entry
 var base=Vector3.ZERO
 var dest=Vector3.ZERO
@@ -12,8 +13,12 @@ var pitch=0.
 var lean=Vector2.ZERO
 var crouch=0.
 var jump=0.
+var climb
+var climb_weight=0.
 var vy=0.
-var travel=preload("res://stealth.gd").new()
+var fall=preload("res://fall.gd").new()
+const Travel=preload("res://stealth.gd")
+var travel=Travel.new()
 var velocity=Vector3.ZERO
 var quick=false
 var fast=false
@@ -35,6 +40,12 @@ var synced=false
 var trigger=false
 var auto_load=true
 var seq=-1
+var command_seq=-1
+var noise=0
+var noise_time=0.
+var last_report=Vector3.ZERO
+var reported_pose=0
+var reported_noise=0
 
 func _init(owner,number,pos):
 	g=owner
@@ -42,6 +53,7 @@ func _init(owner,number,pos):
 	c=g.DuelCourse.new(g,g.course,g.make_actor())
 	c.phase=c.Phase.AIM
 	body=c.fight.enemy
+	body.dress(g.room.members.get(id,{}).get("skin",0))
 	clip=g.gear.CAP.duplicate()
 	base=pos
 	last_pos=pos
@@ -59,22 +71,38 @@ func _init(owner,number,pos):
 
 func eye():
 	var shift=Vector3(lean.x*.67,1.65+jump-crouch+.43*lean.y,0).rotated(Vector3.UP,yaw)
+	if g.terrain:return g.terrain.eye_position(base,jump,crouch,shift-Vector3.UP*(1.65+jump-crouch))
 	return c.slide(base,base+shift,.20)
 
 func view():
-	return Vector3(pitch,yaw,-lean.x*.19-.12*travel.remaining/travel.SLIDE-.16*body.fold())
+	return Vector3(pitch,yaw,-.078*climb_weight-lean.x*.19-.12*travel.remaining/travel.SLIDE-.16*body.fold())
 
 func busy():
-	return body.busy() or swap_time>0. or reload_time>0.
+	return climb!=null or climb_weight>0. or body.busy() or swap_time>0. or reload_time>0.
 
 func down(i):
 	return (keys & (1<<i))!=0
 
+func wants_low():
+	return Travel.wants_low(down(5),down(14),g.terrain,base+Vector3.UP*jump)
+
 func command(cmd,arg):
+	if climb:return
 	if body.hp<=0:return
 	if cmd=="fire":trigger=true
 	if cmd=="jump" and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
-		travel.quiet_jump=down(5)
+		if g.terrain and g.custom and not busy() and c.blade.time<=0.:
+			climb=preload("res://vault.gd").try_vault(g.terrain,g.custom.bounds,base,Vector3.FORWARD.rotated(Vector3.UP,yaw))
+			if climb:
+				lean=Vector2.ZERO
+				fast=false
+				ads=false
+				vy=0.
+				quick=false
+				trigger=false
+				g.room.game.emit_sound(id,"swing")
+				return
+		travel.quiet_jump=wants_low()
 		vy=5.6
 	if cmd in ["knife","quick"] and not body.busy() and c.blade.time<=0:
 		if cmd=="quick" and cooldown>0:return
@@ -98,7 +126,13 @@ func command(cmd,arg):
 		g.room.game.emit_sound(id,"out")
 
 func simulate(dt):
-	if body.hp<=0:return
+	fall.tick(dt)
+	if body.hp<=0:
+		climb=null
+		climb_weight=0.
+		return
+	noise_time=maxf(0.,noise_time-dt)
+	if noise_time<=0:noise=0
 	c.blade.step(dt)
 	stale+=dt
 	if stale>.38:keys=0
@@ -124,34 +158,79 @@ func simulate(dt):
 			var mark=t*g.gear.SECS[gun]
 			if prev>mark and reload_time<=mark:g.room.game.emit_sound(id,"seat" if t>.2 else "rack")
 		if reload_time<=0:clip[gun]=g.gear.CAP[gun]
+	if climb:
+		fall.fall_peak_y=-INF
+		var feet=climb.advance(dt)
+		base=climb.support(g.terrain,feet)
+		jump=maxf(0.,feet.y-base.y)
+		climb_weight=climb.weight()
+		crouch=.44*climb_weight
+		velocity=Vector3.ZERO
+		if climb.progress()>=1.:
+			base=climb.settle(g.terrain)
+			jump=0.
+			crouch=0.
+			climb=null
+			climb_weight=0.
+			if not down(5):g.room.game.emit_sound(id,"land")
+		return
 	if clip[gun]==0 and auto_load and cooldown<=0:command("reload",0)
 	var axes=Vector2(int(down(3))-int(down(2)),int(down(0))-int(down(1))).normalized()
-	var tilt=axes if down(8) else Vector2(int(down(7))-int(down(6)),0)
-	if down(8):axes=Vector2.ZERO
+	var low=wants_low()
+	var free_lean=down(8) and not down(14)
+	var tilt=axes if free_lean else Vector2(int(down(7))-int(down(6)),0)
+	if free_lean:axes=Vector2.ZERO
 	lean=lean.move_toward(tilt,dt*6.)
 	if travel.step(dt,down(5),velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
 		g.room.game.emit_sound(id,"skid")
 	var sliding=travel.remaining>0
-	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if down(5) else 0.)),dt*7.)
+	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if low else 0.)),dt*7.)
 	var airborne=jump>0 or vy>0
-	vy-=19.*dt
-	jump=maxf(0.,jump+vy*dt)
-	if jump==0:
-		if airborne and travel.landed(down(5)):g.room.game.emit_sound(id,"land")
-		vy=0.
-	fast=not sliding and down(14) and axes!=Vector2.ZERO and not down(5) and not body.busy()
+	if not g.terrain and airborne:
+		var state=fall.step(jump,vy,0.,INF,dt)
+		jump=state[0]
+		vy=state[1]
+		if state[2] and travel.landed(low):g.room.game.emit_sound(id,"land")
+	fast=not sliding and down(14) and axes!=Vector2.ZERO and not low and not body.busy()
 	ads=not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
-	var speed=c.fight.walk_speed(body,fast)*(.5 if down(5) else 1.)
+	var speed=c.fight.walk_speed(body,fast)*(.5 if low else 1.)
 	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
 	if sliding:goal=base+travel.velocity()*dt
+	goal=fall.steer(base,goal,velocity,airborne,dt)
 	var bounds=g.custom.bounds.grow(-.46) if g.custom else Rect2(-19.4,-36.4,38.8,42.1)
 	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
 	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
 	var before=base
-	base=c.slide(base,goal,.40)
+	if g.terrain:
+		var state=g.terrain.advance(base,jump,vy,crouch,goal,dt,fall)
+		base=state[0]
+		jump=state[1]
+		vy=state[2]
+		crouch=state[3]
+		if jump<=0 and g.terrain.forced_low(base):
+			fast=false
+			low=true
+		if state[4]:
+			if travel.landed(low) or fall.tier>0:g.room.game.emit_sound(id,"land",fall.tier)
+			fall.apply(body,low,false)
+			if body.hp<=0:
+				keys=0
+				trigger=false
+				quick=false
+				return
+	else:base=c.slide(base,goal,.40)
 	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")
 	velocity=(base-before)/maxf(.0001,dt)
+	velocity.y=0.
 	stride=fmod(stride+before.distance_to(base)*2.48,TAU)
+	if g.room.coop and jump<=0 and not sliding:
+		if fast and velocity.length_squared()>.0001:
+			noise=2
+			noise_time=.48
+		steps+=velocity.length()*dt
+		if steps>=(1.27 if fast else .92):
+			steps=0.
+			g.room.game.emit_sound(id,"sprint" if fast else ("sneak" if crouch>.25 else "step"))
 
 func shoot(others):
 	var melee=quick or c.blade.drawn
@@ -173,8 +252,12 @@ func shoot(others):
 		var err=c.fight.run_error(stride)
 		angles+=Vector3(-err.y,-err.x,0)
 	var dir=-Basis.from_euler(angles).z
+	if g.room.coop:
+		g.room.game.attack(id,gun,o,dir,melee)
+		return
 	if not melee and gun==5:
 		var hits={}
+		var points={}
 		for ray in g.gear.pattern(dir):
 			var closest=INF
 			var target_unit=null
@@ -186,13 +269,17 @@ func shoot(others):
 					closest=contact[1]
 					target_unit=unit
 					part=contact[0]
-			if target_unit:c.fight.record_hit(hits,target_unit,part,g.gear.pellet(part,closest))
+			if target_unit:
+				if not points.has(target_unit):points[target_unit]={}
+				points[target_unit][part]=[o+ray*closest,ray]
+				c.fight.record_hit(hits,target_unit,part,g.gear.pellet(part,closest))
 		var feedback_id=0
 		var hit_zone=-1
 		for unit in hits:
 			for part in [4,5,2,3,1,0]:
 				if hits[unit][part]>0:
-					unit.body.hurt(part,gun,hits[unit][part])
+					var dealt=unit.body.hurt(part,gun,hits[unit][part])
+					g.room.game.confirm_visual(unit.id,unit.c,part,gun,dealt,hits[unit][part],points[unit][part])
 					hit_zone=part
 					if unit.body.hp<=0:
 						kills+=1
@@ -214,15 +301,30 @@ func shoot(others):
 	if victim:
 		if melee and best>c.blade.REACH:return
 		var back=dir.dot(victim.c.actor.global_basis.z)>.45
-		victim.body.hurt(zone,gun,c.blade.power(zone,best,back) if melee else 0)
+		var dealt=victim.body.hurt(zone,gun,c.blade.power(zone,best,back) if melee else 0)
+		g.room.game.confirm_visual(victim.id,victim.c,zone,-1 if melee else gun,dealt,0,[o+dir*best,dir])
 		if melee:g.room.game.emit_sound(victim.id,"slash")
 		if victim.body.hp==0:kills+=1
 	if not melee:g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
 
 func entry_offset(t):
 	if not entry:
-		entry=g.Travel.Entry.new(g,base,yaw)
+		entry=g.Travel.Entry.new(g,g.room.game.home_gate if g.room.coop else base,yaw)
+	if g.room.coop:
+		var shift=base-entry.end
+		return entry.sample(t)+shift*lerpf(.32,1.,smoothstep(.58,1.,t))-base
 	return entry.sample(t)-base
+
+func show_death(dt):
+	if not c.visual_rig:return
+	if death_clock==0.:
+		c.age=0.
+		c.begin_fall()
+	death_clock+=dt
+	c.actor.visible=death_clock<[2.,4.,7.][g.visual("Debris")]
+	if not c.settled:
+		c.age=death_clock
+		c.pose_fall()
 
 func pose(dt):
 	if body.hp<=0:
@@ -237,7 +339,7 @@ func pose(dt):
 	if motion.length()>.00001:
 		c.last_step=Vector2(motion.x,motion.z).normalized()
 		c.gait+=motion.length()*4.3
-		if g.room.game.elapsed>=0 and jump<=0 and travel.remaining<=0 and id!=g.room.uid:
+		if not g.room.coop and g.room.game.elapsed>=0 and jump<=0 and travel.remaining<=0 and id!=g.room.uid:
 			steps+=motion.length()
 			if steps>=(1.27 if fast else .92):
 				steps=0.
@@ -253,7 +355,12 @@ func pose(dt):
 	c.sprinting=fast
 	c.stride_phase=stride
 	c.crouched=crouch/.62
+	c.floor_y=base.y
 	c.visual_jump=jump
+	c.climb_weight=climb_weight
+	c.glide.remaining=travel.remaining
+	if climb:c.rig_mantle=climb.mantle
+	c.actor.rotation.x+=.48*climb_weight
 	c.load_pose=move_toward(c.load_pose,0. if swap_time>0 else (1. if ads else (.32 if fast else .78)),dt*8.)
 	var r=c.actor.rotation.y
 	c.articulate(c.actor,Vector2(base.x,base.z),Vector2(cos(r),-sin(r)),absf(lean.x),0.,-1.,-Basis.from_euler(view()).z*25.)
@@ -261,10 +368,12 @@ func pose(dt):
 # Snapshot layout is versioned with the room. No client sends these to the host.
 func snapshot():
 	# Keep a full five-player frame below 1200 bytes, including all five magazines.
-	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3 | int(c.blade.drawn)<<4
+	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3 | int(c.blade.drawn)<<4 | noise<<5 | roundi(climb_weight*255.)<<7
+	# Bits 15..22 fit exactly in a float32, even for five peers.
+	flags|=fall.tier<<15 | roundi(fall.remaining*80.)<<17 | int(body.fell)<<22
 	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
-		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time])
+		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])
 
 func apply(s):
 	dest=Vector3(s[1],s[2],s[3])
@@ -278,6 +387,11 @@ func apply(s):
 	crouch=s[8]
 	jump=s[9]
 	var flags=int(s[10])
+	noise=(flags>>5)&3
+	fall.tier=mini(2,(flags>>15)&3)
+	fall.remaining=minf(fall.RECOVERY[fall.tier],((flags>>17)&31)/80.)
+	body.fell=bool(flags&(1<<22))
+	climb_weight=((flags>>7)&255)/255.
 	fast=bool(flags&1)
 	ads=bool(flags&2)
 	body.backup=bool(flags&4)
@@ -287,6 +401,8 @@ func apply(s):
 	body.buckle=s[40]
 	travel.remaining=s[41]
 	c.blade.time=s[42]
+	body.unpack_visual(int(s[43]))
+	c.rig_mantle=bool(int(s[43])&(1<<17))
 	stride=s[11]
 	gun=int(s[12])
 	scope=int(s[13])

@@ -1,6 +1,8 @@
 extends RefCounted
 const Layout=preload("res://map_data.gd")
 const EXAMPLE="res://examples/harbor.json"
+const STAGE2="res://examples/stage2_test.json"
+const HILL="res://examples/hill_test.json"
 var g
 var root="res://maps"
 var entries=[]
@@ -39,6 +41,12 @@ func parse(source):
 	var data=Layout.new()
 	report=data.validate(source)
 	return data if report=="" else null
+
+# Built-in missions use a fixed asset list, never a path supplied by JSON.
+const MISSION_MAPS={"garage":"res://examples/garage.json"}
+func mission_map(key):
+	if not MISSION_MAPS.has(key):return null
+	return parse(read(MISSION_MAPS[key]))
 
 func persist():
 	g.cfg.set_value("maps","list",entries)
@@ -90,14 +98,14 @@ func open():
 
 func show_entry(i):
 	row=i
-	draft=read_entry(row) if row>=0 else read(EXAMPLE)
+	draft=read_entry(row) if row>=0 else read(STAGE2 if i==-3 else (HILL if i==-2 else EXAMPLE))
 	draw()
 	check()
 
 func check():
 	var data=parse(edit.text)
 	if data:
-		report="%s    •    %.1f × %.1f m    /    %d vật cản    /    %d cửa    /    %d điểm nấp"%[data.doc.name,data.bounds.size.x,data.bounds.size.y,data.solids.size(),data.gates.size(),data.cover.size()]
+		report="%s    •    %.1f × %.1f m    /    %d vật cản    /    %d cửa    /    %d điểm nấp"%[data.doc.name,data.bounds.size.x,data.bounds.size.y,data.solids.size()+(data.terrain.features if data.terrain else 0),data.gates.size(),data.cover.size()]
 	update_report(data!=null)
 	return data
 
@@ -181,7 +189,8 @@ func file_action(path,exporting):
 func draw():
 	g.shell(6,"")
 	g.label("Map tùy chỉnh",65,100,30)
-	g.label("DUEL    /    360°",306,115,15,g.accent)
+	g.tip(g.btn("Cầu thang",402,104,128,show_entry.bind(-3),false,41),"Mở Khu tập kết 02 để thử cầu thang, khe bắn, song sắt và vật cản xoay.")
+	g.tip(g.btn("Đồi thử",542,104,126,show_entry.bind(-2),false,41),"Mở mẫu địa hình đồi, cao nguyên và rãnh. Chọn cho Duel để chạy thử.")
 	g.tip(g.btn("Mẫu mới",679,104,126,show_entry.bind(-1),false,41),"Mở lại mẫu Cảng Lam. Thay tên và chỉnh JSON để tạo sân riêng.")
 	g.btn("Nhập JSON",816,104,128,browse.bind(false),false,41)
 	g.btn("Xuất JSON",955,104,128,browse.bind(true),false,41)

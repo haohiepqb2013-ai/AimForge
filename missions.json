@@ -1,0 +1,38 @@
+[
+  {
+    "id": "warehouse",
+    "name": "Đột kích kho hàng",
+    "description": "Kiểm tra từng góc kho. Giữ bước chân nhẹ để tách hai tay súng và hạ từng người.",
+    "map": 2,
+    "enemies": {"count": 2, "weapons": ["ARC", "ARC"], "opposing_gates": [1, 3]},
+    "objective": {"type": "eliminate_all"},
+    "par_time": 60
+  },
+  {
+    "id": "shotgun_den",
+    "name": "Ổ Shotgun",
+    "description": "Giữ khoảng cách ở các lối hẹp. Nghe tiếng trượt và nạp đạn trước khi rời vật chắn.",
+    "map": 3,
+    "enemies": {"count": 3, "weapons": ["SG8", "SG8", "SG8"], "opposing_gates": [1, 2, 3]},
+    "objective": {"type": "eliminate_all"},
+    "par_time": 90
+  },
+  {
+    "id": "stronghold",
+    "name": "Sào huyệt",
+    "description": "Cắt đường ngắm của xạ thủ. Chặn hai cánh áp sát rồi tiến từ vật chắn này sang vật chắn khác.",
+    "map": 1,
+    "enemies": {"count": 5, "weapons": ["SG8", "ARC", "S7", "L40", "SG8"], "opposing_gates": [0, 1, 2, 3, 4]},
+    "objective": {"type": "eliminate_all"},
+    "par_time": 150
+  },
+  {
+    "id": "garage",
+    "name": "Phong tỏa nhà xe",
+    "description": "Kiểm soát hai dốc lên tầng lửng. Dùng cột trụ để vượt sân và kiểm tra gầm sàn trước khi tiến vào.",
+    "map": "garage",
+    "enemies": {"count": 4, "weapons": ["ARC", "SG8", "S7", "SG8"], "opposing_gates": [0, 1, 3, 4]},
+    "objective": {"type": "eliminate_all"},
+    "par_time": 135
+  }
+]

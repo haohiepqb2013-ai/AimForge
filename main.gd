@@ -10,8 +10,9 @@ const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
 const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7","Shotgun • SG8"]
 const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
-const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh"]
-const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F]
+const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội"]
+const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T]
+const HELMET_KEY=17
 const INTERVAL=[.23,.075,.105,.35,.82,.86]
 var radio
 var room
@@ -20,12 +21,30 @@ func online():
 
 var maps
 var custom
+var terrain
 const Travel=preload("res://stealth.gd")
 const Blade=preload("res://blade.gd")
 var blade=Blade.new()
 var travel=Travel.new()
 var velocity=Vector3.ZERO
+const Vault=preload("res://vault.gd")
+var climb
+var climb_weight=0.
+var climb_pitch=0.
+
+func stop_climb():
+	if is_instance_valid(cam) and climb:
+		cam.rotation.x-=climb_pitch
+		cam.rotation.z=0.
+	climb_pitch=0.
+	climb_weight=0.
+	climb=null
+
+var fall=preload("res://fall.gd").new()
+
 func reset_motion():
+	fall=preload("res://fall.gd").new()
+	stop_climb()
 	travel=Travel.new()
 	velocity=Vector3.ZERO
 	blade.time=0.
@@ -82,6 +101,7 @@ var entrance
 var respawn_time=0.
 
 func enter_round(revive=false):
+	if revive and review and review.active:review.reset_life()
 	if casings:casings.clear()
 	radio.noise_left=0.
 	radio.set_noise(0)
@@ -104,10 +124,14 @@ var move_speed=0.
 func combat():
 	return mode==4 and course!=null and course.fight!=null
 func unavailable():
+	if climb:return true
 	return combat() and (course.fight.player.busy() or (squad and squad.single() and course.phase==DuelCourse.Phase.DOWN))
 var ultra
 var gear
 var lab
+var review
+var training
+var mission
 var locked={}
 var capture=-1
 var active_tab=0
@@ -176,6 +200,27 @@ var grain_map
 var sky_program
 var motes_program
 var cfg=ConfigFile.new()
+const VisualOptions=preload("res://visual_options.gd")
+const VisualAssets=preload("res://visual_assets.gd")
+var target_visual
+var view_warm_keys={}
+var effects_pool
+func visual(key):
+	return VisualOptions.read(self,key)
+
+func show_visuals():
+	VisualOptions.show(self)
+
+func show_contact(c,zone,force,point,axis,normal,flags):
+	if not visual("Blood") and not visual("Decals") and not (flags&1 and visual("Helmets")) and not (flags&2 and visual("Parts")):
+		if c.visual_rig:c.visual_rig.react(axis)
+		return
+	if not is_instance_valid(effects_pool):
+		effects_pool=preload("res://gore_fx.gd").new()
+		arena.add_child(effects_pool)
+		effects_pool.setup(self)
+	effects_pool.effect(c,zone,force,point,axis,normal,flags)
+
 var ui=CanvasLayer.new()
 var cam=Camera3D.new()
 var arena=Node3D.new()
@@ -208,6 +253,8 @@ var dialog
 var notice
 var defaults={"Polite":false,"Enemy quality":4,"Bots":1,"Waves":false,"Damage":true,"Laser scope":1,"Bot level":1,"Auto reload":true,"Atmosphere":true,"Quality":1,"Motion":true,"Flash":true,"Scene":0,"Zone":0,"Drill":0,"Weapon":2,"Scope":1,"Bot ms":200,"Game":0,"DPI":800,"Sensitivity":0.35,"Custom yaw":0.01,"FOV":103,"Seconds":30,"Speed":1.0,"Size":1.0,"Target":1,"Gun":true,"Recoil":false,"Color":0,"Map":0,"Crosshair":7,"FPS":240,"Test":0,"Fullscreen":false,"Volume":0.3,"Head only":false,"Invert Y":false,"WASD":true}
 func opt(k):
+	if mission and mission.active and mission.options.has(k):return mission.options[k]
+	if training and training.over.has(k):return training.over[k]
 	if k=="Scope":return optic(int(opt("Weapon")))
 	if k=="Adaptive":
 		return cfg.get_value("options",k,false)
@@ -248,6 +295,8 @@ func sync_window():
 func _ready():
 	gear=preload("res://gear.gd").new(self)
 	lab=preload("res://lab.gd").new(self)
+	review=preload("res://review.gd").new(self)
+	training=preload("res://training.gd").new(self)
 	testing=OS.get_cmdline_user_args().has("--test")
 	if not testing:
 		get_tree().auto_accept_quit=false
@@ -259,13 +308,13 @@ func _ready():
 			cfg.set_value("optics",str(int(opt("Weapon"))),int(cfg.get_value("options","Scope")))
 			cfg.erase_section_key("options","Scope")
 		# Preserve older custom layouts that already use R or the backtick.
-		for i in [11,12,13,14,15,16]:
+		for i in [11,12,13,14,15,16,HELMET_KEY]:
 			if cfg.has_section_key("keys",str(i)):continue
 			var occupied=[]
 			for j in KEYS.size():
 				if j!=i:occupied.append(key(j))
 			if KEYS[i] in occupied:
-				for spare in [KEY_G,KEY_B,KEY_V,KEY_H,KEY_K,KEY_J,KEY_L,KEY_N,KEY_O,KEY_P,KEY_T,KEY_U,KEY_Y]:
+				for spare in [KEY_G,KEY_B,KEY_V,KEY_H,KEY_K,KEY_J,KEY_L,KEY_N,KEY_O,KEY_P,KEY_U,KEY_Y,KEY_I,KEY_M,KEY_X,KEY_Z,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9]:
 					if not spare in occupied:
 						cfg.set_value("keys",str(i),spare)
 						break
@@ -295,12 +344,22 @@ func _ready():
 	add_child(radio)
 	radio.setup(self)
 	maps=preload("res://map_library.gd").new(self)
+	mission=preload("res://mission.gd").new(self)
 	room=preload("res://room.gd").new(self)
 	materials()
+	# CPU decode, packing and GPU material warmup before the user can enter a round.
+	if visual("Models") or visual("Weapons"):
+		var loading=label("Loading models and materials...",40,320,24,INK)
+		if not testing and DisplayServer.get_name()!="headless":await get_tree().process_frame
+		VisualAssets.prewarm()
+		gear.prepare_visuals()
+		if not testing:await VisualAssets.warm_render(self)
+		if is_instance_valid(loading):loading.queue_free()
 	home()
 	if testing:
 		call_deferred("smoke")
 func wipe(n):
+	if n==arena:effects_pool=null
 	if n==arena and radio:radio.release_voices(n)
 	for c in n.get_children():
 		n.remove_child(c)
@@ -350,6 +409,9 @@ func shell(page,title):
 	reset_motion()
 	if page!=7 and room and room.active():room.close()
 	commit_numbers()
+	if mission:mission.leave()
+	if training:training.end_run()
+	if review:review.active=false
 	playing=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	wipe(ui)
@@ -428,7 +490,7 @@ func home():
 		cam.look_at(Vector3(1.0,1.0,-19.5))
 		if custom:
 			var mid=custom.bounds.get_center()
-			var target=Vector3(mid.x,0,mid.y)
+			var target=custom.ground_point(mid)
 			cam.position=target+Vector3(.28,.63,.56)*maxf(custom.bounds.size.x,custom.bounds.size.y)
 			cam.look_at(target)
 	for j in (0 if mode==4 else 3):
@@ -466,6 +528,8 @@ func home():
 	tip(btn("♫    Kho nhạc",46,481,167,tab.bind(5),false,37),"Thêm tệp hoặc URL và phát nhạc qua loa trong sân.")
 	if mode==4:
 		tip(btn("Nhận sát thương  "+("BẬT" if opt("Damage") else "TẮT"),228,481,199,choose.bind("Damage",not opt("Damage")),opt("Damage"),37),HELP.Damage)
+	if mission:tip(btn("Vượt ải",278,539,228,mission.screen,false,38),"Chọn nhiệm vụ và cấp AI. Mỗi lượt chỉ có một mạng.")
+	if training and review:tip(btn("Huấn luyện viên",520,539,228,training.screen,false,38),"Lộ trình 10 phút, báo cáo, bài di chuyển và kèo bot.")
 	panel(881,77,399,455,Color("0e1924"))
 	label("DUEL     /     MAP TÙY CHỈNH" if custom else "KHU TẬP     /     0%d"%(opt("Scene")+1),45,121,15,accent)
 	label((custom.doc.name if custom else MAPS[opt("Scene")]).to_upper(),42,151,29 if custom and custom.doc.name.length()>18 else 42)
@@ -487,7 +551,7 @@ func home():
 		label(("Bot %d ms   •   100 HP   •   3 ống hồi"%effective_ms()) if opt("Damage") else "Bot %d ms   •   Bạn miễn sát thương"%effective_ms(),910,402,15,accent)
 	tip(btn("BẮT ĐẦU     →",907,432,307,start.bind(mode),true,60),tips[steps.find(mode)])
 	label("BỐI CẢNH",44,551,14,DIM)
-	tip(btn("Chơi Online   /   Phòng",762,539,228,room.open,true,38),"Đấu tự do với bạn bè qua LAN hoặc mạng ảo. Tối đa 5 người chơi và 5 khán giả.")
+	tip(btn("Chơi Online   /   Phòng",762,539,228,room.open,true,38),"Duel hoặc Vượt ải Co-op qua LAN hoặc mạng ảo. Tối đa 5 người chơi và 5 khán giả.")
 	tip(btn("Tạo & quản lý map    ↗",1005,539,228,maps.open,custom!=null,38),"Tạo, nhập, lưu và chọn bản đồ JSON cho Duel 360°.")
 	for i in 5:
 		var x=44+i*240
@@ -647,6 +711,7 @@ func settings():
 		label("Ví dụ   2 bot → hạ 2 → 3 bot → hạ 3 → 4 bot",711,422,16,DIM)
 		label("Tối đa 5 bot. Đặt lại khi bắt đầu lượt mới.",711,456,16,DIM)
 		label("Bot cơ bản %d ms   •   Gốc %d ms ở Bài tập."%[effective_ms(),opt("Bot ms")],711,494,15,accent)
+	if active_tab==2:btn("Nhân vật & chiến đấu",450,610,330,show_visuals,true)
 	if active_tab==3:
 		binding_menu()
 	if active_tab==4:
@@ -711,8 +776,20 @@ func assign(code):
 	cfg.set_value("keys",str(capture),code)
 	save()
 	settings()
-func held(i):
+func raw_held(i):
 	return locked.get(i,false) if latch(i) else actions.get(i,false)
+
+func held(i):
+	if i==5:
+		return Travel.wants_low(raw_held(5),raw_held(14),terrain,base_pos+Vector3.UP*jump_y)
+	if i==8 and raw_held(14):return false
+	return raw_held(i)
+
+func press_action(i):
+	if latch(i):
+		locked[i]=not raw_held(i)
+		if i in [6,7] and held(i):locked[13-i]=false
+	if i==14:locked[5]=false
 func conversion_menu():
 	shell(4,"Quy đổi độ nhạy")
 	label("Cùng DPI và quãng xoay ngang 360°   /   %.2f cm"%cm(),260,150,22,accent)
@@ -917,6 +994,8 @@ uniform int sector;
 uniform bool cover;
 uniform bool divider;
 uniform bool depot;
+uniform bool hills=false;
+varying vec3 relief;
 uniform sampler2D occlusion : filter_linear, repeat_disable;
 uniform bool polish;
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
@@ -927,6 +1006,7 @@ float stripe(float x,float width){
 }
 void vertex(){
 	p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
+	relief=NORMAL;
 }
 void fragment(){
 	vec2 u=p+vec2(0.,5.);
@@ -992,7 +1072,17 @@ void fragment(){
 			c+=wet*erosion*2.2*mix(vec3(.21,.56,.64),vec3(.65,.16,.52),smoothstep(-7.,7.,s));
 		}
 	}
-	c=mix(c,ink,0.57*clamp(mark,0.,1.));
+	if(hills){
+		vec3 n=normalize(relief);
+		float slope=smoothstep(.015,.18,1.-n.y);
+		c=mix(c,vec3(.49,.38,.27),slope*.42);
+		c*=.48+.78*max(0.,dot(n,normalize(vec3(-.52,.78,.4))));
+		// Paint on the actual triangles. Fade the perimeter into the berm.
+		c=mix(c,ink,.58*stripe(border-.40,.04));
+		c=mix(c,vec3(.23,.26,.19),.66*(1.-smoothstep(-18.,0.,border)));
+	}else{
+		c=mix(c,ink,0.57*clamp(mark,0.,1.));
+	}
 	ALBEDO=c;
 }
 """)
@@ -1066,9 +1156,10 @@ func make_actor():
 	return [model,joints]
 
 func build():
-	custom=room.layout if online() else (maps.current if mode==4 else null)
+	custom=room.layout if online() else ((mission.layout() if mission.active else maps.current) if mode==4 else null)
+	terrain=custom.terrain if custom else null
 	cam.far=4000.
-	var keyset=[int(opt("Scene")),int(opt("Quality")),int(opt("Color")),opt("Gun")]
+	var keyset=[int(opt("Scene")),int(opt("Quality")),int(opt("Color")),opt("Gun"),visual("Weapons")]
 	if mode==3 and prepared_lab==keyset and is_instance_valid(bot) and bot.is_inside_tree():
 		# Re-arm the same lab. Keep terrain, materials, laser beams and sky alive.
 		arena.visible=true
@@ -1086,11 +1177,12 @@ func build():
 	respawn_time=0.
 	casings=null
 	wipe(arena)
+	gear.park_visuals()
 	wipe(weapon)
 	arena.visible=true
 	setup_view()
 	current_map=custom.theme if custom else (room.scene if online() else int(opt("Scene")))
-	var sky=Sky.new()
+	var sky=cam.environment.sky if cam.environment.sky else Sky.new()
 	var top=Color(SKY_TOP[current_map])
 	var edge=Color(HORIZON[current_map])
 	var field=material_for(sky_program)
@@ -1133,15 +1225,9 @@ func build():
 		var landscape=art(arena,"map"+str(current_map),mapmat)
 		landscape.scale=Vector3(1.5,1.24,1.9)
 		landscape.position=Vector3(0,-.055,-7.5)
-	var floor_obj=MeshInstance3D.new()
-	floor_obj.mesh=PlaneMesh.new()
-	floor_obj.mesh.size=Vector2(290,290) if ultra.active else Vector2(46,59)
-	floor_obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	floor_obj.position=Vector3(0,0,-17)
-	if custom:
-		floor_obj.mesh.size=custom.bounds.size
-		floor_obj.position=custom.floor_box().get_center()+Vector3.UP*.2
-	floor_mat=ultra.terrain if ultra.active else material_for(floor_shader)
+	var hills=terrain!=null and terrain.heightfield!=null
+	floor_mat=ultra.terrain if ultra.active and not hills else material_for(floor_shader)
+	if hills:floor_mat.set_shader_parameter("hills",true)
 	var c=Color(custom.doc.get("ground","#687781")) if custom else Color(CONCRETE[current_map])
 	floor_mat.set_shader_parameter("tint",Vector3(c.r,c.g,c.b))
 	floor_mat.set_shader_parameter("grain",grain_map)
@@ -1151,7 +1237,7 @@ func build():
 	floor_mat.set_shader_parameter("cover",mode==2 and not free_zone())
 	floor_mat.set_shader_parameter("polish",opt("Quality")!=0)
 	floor_mat.set_shader_parameter("depot",mode==4 and not custom)
-	if custom and not ultra.active:
+	if custom and (not ultra.active or hills):
 		var mid=custom.bounds.get_center()
 		floor_mat.set_shader_parameter("limits",Vector4(mid.x,mid.y,custom.bounds.size.x*.5,custom.bounds.size.y*.5))
 	if mode==4 and not custom:
@@ -1160,8 +1246,19 @@ func build():
 			shade_cache[current_map]=ImageTexture.create_from_image(Image.create_from_data(768,768,false,Image.FORMAT_R8,pixels))
 		floor_mat.set_shader_parameter("occlusion",shade_cache[current_map])
 		if not ultra.active:art(arena,"depot%d"%current_map,mapmat)
-	floor_obj.material_override=floor_mat
-	arena.add_child(floor_obj)
+	if hills:
+		terrain.build_ground(arena,floor_mat)
+	else:
+		var floor_obj=MeshInstance3D.new()
+		floor_obj.mesh=PlaneMesh.new()
+		floor_obj.mesh.size=Vector2(290,290) if ultra.active else Vector2(46,59)
+		floor_obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		floor_obj.position=Vector3(0,0,-17)
+		if custom:
+			floor_obj.mesh.size=custom.bounds.size
+			floor_obj.position=custom.floor_box().get_center()+Vector3.UP*.2
+		floor_obj.material_override=floor_mat
+		arena.add_child(floor_obj)
 	if not free_zone():
 		if ultra.active:art(arena,"lowwall")
 		else:art(arena,"divider").scale.x=1.5
@@ -1172,6 +1269,21 @@ func build():
 	var model=make_actor()
 	bot=model[0]
 	actor_joints=model[1]
+	target_visual=null
+	if mode!=4 and not actor_joints.is_empty() and visual("Models"):
+		target_visual=VisualAssets.instance("characters/operator")
+		if target_visual:
+			for legacy in bot.get_children():
+				if legacy is Node3D:legacy.visible=false
+			bot.add_child(target_visual)
+			target_visual.position.y=-1.60
+			var sks=target_visual.find_children("*","Skeleton3D",true,false)
+			if not sks.is_empty():
+				var anim=AnimationPlayer.new()
+				target_visual.add_child(anim)
+				anim.add_animation_library("",VisualAssets.clips(target_visual.get_path_to(sks[0])))
+				if anim.has_animation("idle"):anim.play("idle")
+				target_visual.set_meta("motion_player",anim)
 	if mode==4:
 		course=DuelCourse.new(self)
 	cam.keep_aspect=Camera3D.KEEP_WIDTH
@@ -1205,8 +1317,25 @@ var waiting=0.0
 var late=0
 var message=""
 var info
+# Warm the actual first-person render path (not only an isolated viewport)
+# once per map/quality combination. No frame is presented until loading ends.
+func warm_round_view():
+	if testing or DisplayServer.get_name()=="headless" or not visual("Weapons") or not opt("Gun") or gear.pulse():return
+	var key=str([current_map,opt("Quality"),visual("Models"),visual("Weapons"),ultra.active,mode])
+	if view_warm_keys.has(key):return
+	var original=active_weapon
+	for id in gear.CAP.size():
+		gear.equip(id)
+		pose_weapon(0.)
+		RenderingServer.force_draw(false)
+		RenderingServer.force_draw(false)
+	gear.equip(original)
+	pose_weapon(0.)
+	view_warm_keys[key]=true
+
 func start(m):
-	if m==4 and not online() and maps.current and maps.current.opposing_gates().is_empty():
+	if review:review.active=false
+	if m==4 and not online() and not mission.active and maps.current and maps.current.opposing_gates().is_empty():
 		show_hint("Duel cần cửa ở biên đối diện, cách ít nhất 6–12 m về phía trước. Kiểm tra player và gates.")
 		return
 	reset_motion()
@@ -1227,6 +1356,7 @@ func start(m):
 	seen=-1
 	wipe(ui)
 	build()
+	warm_round_view()
 	sens=opt("Sensitivity")
 	clock=opt("Seconds")
 	if motion.locked_center():motion.anchor()
@@ -1263,13 +1393,17 @@ func start(m):
 		cue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		cue.add_theme_constant_override("outline_size",5)
 		cue.add_theme_color_override("font_outline_color",BG)
-	if mode!=3:casings=Travel.Casings.new(arena)
+	if mode!=3:casings=Travel.Casings.new(arena,terrain)
 	gear.hud()
 	radio.noise_hud()
 	if m==3:lab.hud()
 	else:radio.fixture()
 	if combat() and not online():course.fight.hud()
-	bearing=label("",487,92,22,INK)
+	bearing=label("",554,93,22,INK)
+	bearing.add_theme_constant_override("outline_size",4)
+	bearing.add_theme_color_override("font_outline_color",BG)
+	bearing.size=Vector2(172,34)
+	bearing.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	reticle=Control.new()
 	reticle.z_index=-1
 	ui.add_child(reticle)
@@ -1294,6 +1428,7 @@ func start(m):
 	pose_bot(0.0)
 	if m!=3:
 		enter_round()
+	if m==4 and review and squad and not mission.active:review.begin()
 func draw_cross():
 	if hit_mark>0:
 		for i in 4:
@@ -1378,12 +1513,18 @@ func pose_weapon(dt):
 	var pose=Vector3(0.258+travel,-0.213+breathing,back)
 	if active_weapon==0:
 		pose=Vector3(0.174+travel,-0.17+breathing,back)
-	pose=pose.lerp(Vector3(0,-AIM_HEIGHT[last_scope],-0.39),ease)
+	var iron_pitch=0.
+	var ads_pose=Vector3(0,-AIM_HEIGHT[last_scope],-0.39)
+	if gear.embedded_sights():
+		var line=gear.visual_weapon.iron_pose()
+		iron_pitch=line.rotation.x
+		ads_pose=line.origin
+	pose=pose.lerp(ads_pose,ease)
 	pose.y-=sin(ads*PI)*0.016
 	pose.z+=recoil*0.056
 	weapon.position=pose*Vector3(ratio,ratio,1)*macro
 	weapon.scale=Vector3(ratio,ratio,1)*macro
-	weapon.rotation=Vector3((0.049*(1-ease)+recoil*0.094*(1-0.66*ease))*ratio,0.18*(1.0-ease)*ratio,-0.032*(1.0-ease)-0.083*sin(ads*PI)+0.023*recoil)
+	weapon.rotation=Vector3(iron_pitch*ease+(0.049*(1-ease)+recoil*0.094*(1-0.66*ease))*ratio,0.18*(1.0-ease)*ratio,-0.032*(1.0-ease)-0.083*sin(ads*PI)+0.023*recoil)
 	if sprinting and fair():
 		weapon.rotation.z+=.057*sin(run_phase)*move
 		weapon.rotation.x+=.029*sin(run_phase*2.)*move
@@ -1397,13 +1538,20 @@ func pose_weapon(dt):
 		weapon_mat.set_shader_parameter("flash_strength",fire_light)
 	gear.animate()
 	if combat():course.fight.pose_player()
+	gear.update_arms()
 	if blade.active() and (not combat() or not course.fight.player.busy()):
 		weapon.visible=false
 		blade.show_on(cam,true)
 		blade.model.visible=opt("Gun")
 	elif is_instance_valid(blade.model):blade.model.visible=false
+	if climb_weight>0.:
+		var held_model=blade.model if blade.active() and is_instance_valid(blade.model) else weapon
+		held_model.position+=Vector3(.035,-.16,.08)*climb_weight
+		held_model.rotation+=Vector3(-.46,.13,.28)*climb_weight
+		hands.position.z-=.075*climb_weight
 func pose_bot(dt):
 	if mode==4:
+		if not squad:return
 		for unit in squad.units:unit.animate(dt)
 		return
 	var b=bot.position
@@ -1421,6 +1569,10 @@ func pose_bot(dt):
 	var side_speed=travel.dot(bot.global_basis.x)/maxf(.001,dt)
 	run_axis=move_toward(run_axis,clampf(side_speed/3.,-1.,1.),dt*6.2)
 	var gait=sin(stride)*run_blend
+	if is_instance_valid(target_visual) and target_visual.has_meta("motion_player"):
+		var anim=target_visual.get_meta("motion_player")
+		var key="walk0" if run_blend>.12 else "idle"
+		if anim.has_animation(key) and anim.current_animation!=key:anim.play(key,.12)
 	if motion.locked_center():
 		for i in 2:
 			var j=actor_joints[i]
@@ -1464,6 +1616,9 @@ func spawn():
 		squad=preload("res://squad.gd").new(self)
 		squad.begin()
 		return
+	if training and training.drill!="":
+		training.place()
+		return
 	age=0
 	visible_age=0
 	side=[-1,1].pick_random()
@@ -1491,6 +1646,7 @@ func spawn():
 			break
 		bot.position.x=randf_range(-6.5,6.5)
 func hidden_by_box(p):
+	if training and training.drill!="":return training.blocked(p)
 	if mode==4:
 		return course.blocked(cam.position,p)
 	if free_zone():
@@ -1526,33 +1682,100 @@ func on_target(direction=null):
 		return false
 	var hit=AABB(Vector3(-0.31,-0.87,-0.17),Vector3(0.62,0.62,0.34)).intersects_ray(bot.to_local(origin),bot.global_basis.inverse()*dir)
 	return hit!=null and not hidden_by_box(bot.to_global(hit))
-func move_player(dt,axes,ctrl,low,mouse_side):
+func ground_y(pos):
+	return terrain.ground_y(pos) if terrain else 0.
+
+# base_pos is the support under the player. Keep world height when leaving a ledge.
+func terrain_step(goal,dt,low):
+	var state=terrain.advance(base_pos,jump_y,vy,crouch,goal,dt,fall)
+	base_pos=state[0]
+	jump_y=state[1]
+	vy=state[2]
+	crouch=state[3]
+	if state[4]:touchdown(low)
+
+func touchdown(low):
+	if travel.landed(low) or fall.tier>0:fall.sound(cam,radio,fall.tier)
+	if combat() and fall.tier==2:
+		var loss=fall.apply(course.fight.player,low,not opt("Damage"))
+		if loss>0:
+			for unit in squad.units:
+				unit.fight.say("Rơi -%d HP"%loss+("" if opt("Damage") else " (miễn)"))
+		if course.fight.player.hp<=0:course.fight.fall_death(course,true,fall.distance)
+
+func start_climb():
+	if not terrain or not custom or online() or gear.busy() or blade.time>0 or vy!=0.:return false
+	climb=Vault.try_vault(terrain,custom.bounds,base_pos,-cam.global_basis.z)
+	if not climb:return false
+	fall=preload("res://fall.gd").new()
+	lower_scope()
+	lean=Vector2.ZERO
+	velocity=Vector3.ZERO
+	move_speed=0.
+	reticle_offset=Vector2.ZERO
+	if cue.text=="Trần thấp":cue.text=""
+	sprinting=false
+	travel.quiet_jump=false
+	radio.foley(cam,"swing",.48)
+	return true
+
+func step_climb(dt,quiet):
+	var feet=climb.advance(dt)
+	base_pos=climb.support(terrain,feet)
+	jump_y=maxf(0.,feet.y-base_pos.y)
+	climb_weight=climb.weight()
+	crouch=.44*climb_weight
+	cam.position=feet+Vector3.UP*(1.65-crouch)
+	cam.rotation.x-=climb_pitch
+	climb_pitch=-.092*sin(TAU*climb.progress())*climb_weight
+	cam.rotation.x+=climb_pitch
+	cam.rotation.z=-.078*climb_weight
+	radio.last_walk=base_pos
+	if climb.progress()>=1.:
+		base_pos=climb.settle(terrain)
+		jump_y=0.
+		crouch=0.
+		cam.rotation.z=0.
+		stop_climb()
+		if not quiet:radio.foley(cam,"land",.84)
+
+func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	if motion.locked_center():
 		motion.anchor()
 		return
 	if combat() and (course.fight.player.hp<=0 or (squad.single() and course.phase==DuelCourse.Phase.DOWN)):return
+	if climb:
+		step_climb(dt,requested_low)
+		return
+	fall.tick(dt)
 	var before=base_pos
+	var run=held(14)
+	var low=Travel.wants_low(requested_low,run,terrain,base_pos+Vector3.UP*jump_y)
+	ctrl=ctrl and not run
 	var aim=axes if ctrl else Vector2.ZERO
 	aim.x=clamp(aim.x+mouse_side,-1,1)
 	lean=lean.move_toward(aim,dt*7)
 	var body=course.fight.player if combat() else null
 	var fold=body.fold() if body else 0.
-	if travel.step(dt,low,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
+	if travel.step(dt,requested_low,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
 		radio.foley(cam,"skid",.92)
 	var sliding=travel.remaining>0
 	crouch=move_toward(crouch,maxf(.86*fold,.78 if sliding else (.62 if low else 0.)),dt*7)
 	var airborne=jump_y>0 or vy>0
-	vy-=19*dt
-	jump_y=max(0.0,jump_y+vy*dt)
-	if jump_y<=0:
-		if airborne and travel.landed(low):radio.foley(cam,"land",.94)
-		vy=0
-	if (sliding or not ctrl) and (free_zone() or opt("WASD") or mode==4):
-		var fast=held(14) and not low and not sliding
+	if not terrain and airborne:
+		var state=fall.step(jump_y,vy,0.,INF,dt)
+		jump_y=state[0]
+		vy=state[1]
+		if state[2]:touchdown(low)
+	var goal=base_pos
+	if (sliding or not ctrl or airborne) and (free_zone() or opt("WASD") or mode==4):
+		var fast=run and not low and not sliding
 		var max_speed=course.fight.walk_speed(course.fight.player,fast) if combat() else (Travel.RUN if fast else Travel.WALK)
 		move_speed=course.fight.accelerate(move_speed,max_speed,dt) if combat() and axes.length_squared()>0 else (0. if combat() else max_speed)
-		var goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(.5 if low else 1.)*move_speed
+		goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(.5 if low else 1.)*move_speed
+		if ctrl and not sliding:goal=base_pos
 		if sliding:goal=base_pos+travel.velocity()*dt
+		goal=fall.steer(base_pos,goal,velocity,airborne,dt)
 		if custom:
 			var limited=custom.bounds.grow(-.46)
 			goal.x=clampf(goal.x,limited.position.x,limited.end.x)
@@ -1560,15 +1783,28 @@ func move_player(dt,axes,ctrl,low,mouse_side):
 		else:
 			goal.x=clamp(goal.x,-19.4,19.4)
 			goal.z=clamp(goal.z,(-36.4 if mode==4 else -42.7) if free_zone() else .62,5.7 if mode==4 else 9.6)
-		base_pos=course.slide(base_pos,goal,.40) if mode==4 else goal
-	var eye=base_pos+Vector3(lean.x*0.7,1.65-crouch+jump_y+lean.y*0.46,0).rotated(Vector3.UP,cam.rotation.y)
-	cam.position=course.slide(base_pos,eye,.21) if mode==4 else eye
-	if casings and casings.crossed(0,before,base_pos,jump_y<=0 and (sliding or (held(14) and not low))):
+		if not terrain:base_pos=course.slide(base_pos,goal,.40) if mode==4 else goal
+	if terrain:
+		terrain_step(goal,dt,low)
+		if jump_y<=0 and terrain.forced_low(base_pos):
+			low=true
+			if run:cue.text="Trần thấp"
+			elif cue.text=="Trần thấp":cue.text=""
+		elif cue.text=="Trần thấp":cue.text=""
+	var offset=Vector3(lean.x*.7,lean.y*.46,0).rotated(Vector3.UP,cam.rotation.y)
+	var eye=base_pos+Vector3.UP*(1.65-crouch+jump_y)+offset
+	if terrain:
+		cam.position=terrain.eye_position(base_pos,jump_y,crouch,offset)
+	else:cam.position=course.slide(base_pos,eye,.21) if mode==4 else eye
+	if fall.remaining>0.:cam.position.y=maxf(base_pos.y+1.03,cam.position.y-fall.dip())
+	if casings and casings.crossed(0,before,base_pos,jump_y<=0 and (sliding or (run and not low))):
 		radio.foley(cam,"casing",1.)
 	velocity=(base_pos-before)/maxf(.0001,dt)
-	cam.rotation.z=-lean.x*.19-.12*travel.remaining/Travel.SLIDE-.16*fold
-	if mode==4:aim_motion(base_pos.distance_to(before))
+	if terrain:velocity.y=0.
+	cam.rotation.z=-lean.x*.19-.12*travel.remaining/Travel.SLIDE-.16*fold+fall.shake()
+	if mode==4:aim_motion(velocity.length()*maxf(.0001,dt))
 func melee():
+	if not squad or online():return
 	if elapsed<0 or unavailable() or cooldown>0 or gear.menu or blade.time>0:return
 	gear.loading=0.
 	gear.changing=0.
@@ -1589,20 +1825,21 @@ func melee():
 	if nearest>Blade.REACH:return
 	var back=direction.dot(victim.actor.global_basis.z)>.45
 	radio.foley(victim.actor,"slash",.96)
-	var msg=victim.fight.strike(victim,false,zone,Blade.power(zone,nearest,back))
+	var msg=victim.fight.strike(victim,false,zone,Blade.power(zone,nearest,back),false,[cam.position+direction*nearest,direction])
 	victim.fight.say(msg)
 	hit_mark=.14
 	reticle.queue_redraw()
 
 func fire():
-	if respawn_time>0.:return
+	if climb:return
+	if not playing or online() or respawn_time>0. or (mode==4 and not squad):return
 	if mode==4 and blade.active():
 		if blade.drawn:melee()
 		return
 	if cooldown>0 or elapsed<0 or mode==1 or (mode==3 and lab.part!=0):
 		return
 	if mode==4:
-		squad.trigger()
+		if squad and not online():squad.trigger()
 		return
 	if mode==3 and lab.measured and not lab.running:return
 	if not gear.consume():return
@@ -1612,6 +1849,9 @@ func fire():
 	if mode!=3:
 		radio.note_noise("shot")
 		casings.drop(base_pos)
+	if training and training.drill!="":
+		training.shot(practice_hit())
+		return
 	if mode==3 and lab.measured:
 		lab.shoot()
 		return
@@ -1652,9 +1892,12 @@ func _input(e):
 	if e is InputEventKey and e.pressed and code in [KEY_F7,KEY_F8]:
 		if radio.shortcut(e):return
 	if entrance and (elapsed<0 or respawn_time>0) and code!=KEY_ESCAPE:return
+	if mode==4 and not squad:return
 	if gear.handle(e,code):return
 	if code==KEY_ESCAPE and e.pressed:
 		if mode==3:lab.pause()
+		elif mission.active:
+			if not mission.check_end():mission.screen()
 		else:home()
 		return
 	if e is InputEventMouseMotion:
@@ -1673,10 +1916,7 @@ func _input(e):
 		actions[i]=e.pressed
 		if not e.pressed:
 			return
-		if latch(i):
-			locked[i]=not held(i)
-			if i in [6,7] and held(i):
-				locked[13-i]=false
+		press_action(i)
 		if fair() and (i==14 or (i==10 and held(14))):lower_scope()
 		if mode==4 and i in [15,16] and elapsed>=0 and not unavailable() and not gear.menu:
 			if i==16:melee()
@@ -1686,9 +1926,10 @@ func _input(e):
 				blade.drawn=not blade.drawn
 				lower_scope()
 				radio.play("switch",.55)
-		if i==13 and combat() and elapsed>=0 and (not squad.single() or course.phase!=DuelCourse.Phase.DOWN):
+		if i==13 and not climb and combat() and elapsed>=0 and (not squad.single() or course.phase!=DuelCourse.Phase.DOWN):
 			course.fight.start_heal(course.fight.player)
-		if i==4 and mode!=3 and elapsed>=0 and jump_y<=0 and travel.remaining<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
+		if i==4 and mode!=3 and elapsed>=0 and jump_y<=0 and vy<=0 and travel.remaining<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
+			if start_climb():return
 			travel.quiet_jump=held(5)
 			vy=5.6
 		if i==9:
@@ -1727,8 +1968,10 @@ func _process(dt):
 	if room and room.active():
 		room.tick(dt)
 		return
-	if not playing:
+	if not playing or (mode==4 and not squad):
 		return
+	if mission.active and mission.check_end():return
+	if review and review.active:review.fade_card(dt)
 	if casings:casings.tick(dt)
 	if entrance:
 		if respawn_time>0.:
@@ -1747,6 +1990,8 @@ func _process(dt):
 	if next_hud<=0.0 and mode!=3:
 		hud.text="%s      %02d s      %d hits      %.1f%%      %d FPS"%[prefix,ceil(clock),hits,accuracy(),Engine.get_frames_per_second()]
 		if mode==1:hud.text="Tracking      %02d s      %.1f s bám      %.1f%%      %d FPS"%[ceil(clock),tracked,accuracy(),Engine.get_frames_per_second()]
+		if mission.active:hud.text=mission.hud_text()
+		elif training and training.drill!="":hud.text=training.hud_text()
 		next_hud=0.08
 	blade.step(dt)
 	gear.step(dt)
@@ -1763,13 +2008,13 @@ func _process(dt):
 	if mode==3:
 		lab.step(dt)
 		return
-	clock-=dt
+	if not mission.active:clock-=dt
 	age+=dt
 	cooldown-=dt
 	if mode!=3:
 		var axes=Vector2(int(held(3))-int(held(2)),int(held(0))-int(held(1)))
 		var lateral=int(held(7))-int(held(6))
-		move_player(dt,axes,held(8),held(5),lateral)
+		move_player(dt,axes,held(8),raw_held(5),lateral)
 		var want_ads=not blade.active() and travel.remaining<=0 and held(10) and not (fair() and held(14)) and not gear.busy() and not gear.menu and not unavailable()
 		if zoomed!=want_ads:
 			zoomed=want_ads
@@ -1791,17 +2036,27 @@ func _process(dt):
 			cue.text="LOCK"
 			cue.add_theme_color_override("font_color",accent)
 	elif mode==4:
+		if review and review.active:review.tick(dt)
 		squad.tick(dt)
+		if mission.active and mission.check_end():return
 	elif mode==2 and bot.visible and not hidden_by_box(bot.position):
 		visible_age+=dt
 	pose_bot(dt)
-	if clock<=0:
+	if training:training.tick(dt)
+	if not mission.active and clock<=0:
 		finish()
 func finish():
+	if mission.active:
+		mission.check_end()
+		return
+	if online() or (mode==4 and not squad):return
 	reset_motion()
 	playing=false
 	if mode==3:
 		lab.finish_trial()
+		return
+	if training and training.drill!="":
+		training.drill_done()
 		return
 	var samples=squad.total("attempts") if mode==4 else hits
 	history.push_front([MODES[mode],accuracy(),hits,reaction*1000/max(1,samples),sens,Time.get_datetime_string_from_system(false,true),tracked,late,shots,samples,squad.total("enemy_shots") if mode==4 else 0,gear.best if mode==1 else 0.,int(opt("FOV")),GAMES[opt("Game")],int(opt("DPI")),course.range_ms if mode==4 else 0,("health" if opt("Damage") else "invulnerable") if combat() else ""])
@@ -1809,6 +2064,12 @@ func finish():
 	history.resize(min(200,history.size()))
 	cfg.set_value("data","history",history)
 	save()
+	if mode==4 and review and review.active:
+		var result=review.finish()
+		if training and shots>=5:training.log_score("duel","duel",accuracy())
+		if training and training.pending=="duel":training.advance()
+		review.screen(result)
+		return
 	stats()
 func advice():
 	if history.is_empty():

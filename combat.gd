@@ -17,6 +17,51 @@ class Fighter:
 	func fold():
 		return smoothstep(0.,.48,buckle)*(1.-smoothstep(.89,1.05,buckle))
 	var hp=100
+	var skin=0
+	var has_helmet=true
+	var injury=0
+	var severed=0
+	var fatal_parts=0
+	var version=0
+	const LIMP_HP=35
+	const DETACH_FORCE=48
+
+	func dress(id):
+		skin=clampi(id,0,3)
+		has_helmet=skin in [0,2]
+
+	func pack_visual(mantle=false):
+		return skin | int(has_helmet)<<2 | severed<<3 | fatal_parts<<9 | injury<<15 | int(mantle)<<17 | version<<18
+
+	func unpack_visual(bits):
+		if bits>>18<version:return
+		version=bits>>18
+		skin=bits&3
+		has_helmet=bool(bits&4)
+		severed=(bits>>3)&63
+		fatal_parts=(bits>>9)&63
+		injury=(bits>>15)&3
+
+	func injury_state():
+		injury=(1 if damage[5]>damage[4] else 2) if limp() or hp<LIMP_HP else 0
+
+	# Called exactly once per confirmed victim/zone, never by predicted shots.
+	func confirm(zone,gun,amount,override_force):
+		var force=maxi(amount,override_force)
+		if gun==4 and override_force==0:force=maxi(force,72)
+		var flags=4 if hp<=0 else 0
+		if zone==0 and has_helmet:
+			flags|=1
+			has_helmet=false
+		if zone!=1 and (zone!=0 or hp<=0) and force>=DETACH_FORCE and (gun in [4,5] or force>=115) and not (severed&(1<<zone)):
+			flags|=2
+			severed|=1<<zone
+			if hp<=0:fatal_parts|=1<<zone
+		version=mini(63,version+1)
+		injury_state()
+		return [flags,force]
+
+	var fell=false
 	var meds=3
 	var damage=[0,0,0,0,0,0]
 	var heal=0.
@@ -65,7 +110,9 @@ class Fighter:
 			drop=HANDOVER
 		return points
 	func step(dt):
+		var was_buckled=buckle>0
 		buckle=maxf(0.,buckle-dt)
+		if was_buckled and buckle==0.:injury_state()
 		slow=maxf(0.,slow-dt)
 		clutch=maxf(0.,clutch-dt)
 		flinch=maxf(0.,flinch-dt)
@@ -81,6 +128,7 @@ class Fighter:
 				hp=mini(100,hp+REGEN)
 				meds-=1
 				damage.fill(0)
+				injury_state()
 				slow=0.
 				brace=true
 				backup=false
@@ -157,6 +205,7 @@ func mirror_weapon(c,scope=-1):
 	if is_instance_valid(gun_holder):
 		c.rifle.remove_child(gun_holder)
 		gun_holder.queue_free()
+	c.accessory=null
 	gun_holder=Node3D.new()
 	c.rifle.add_child(gun_holder)
 	gun_holder.rotation.y=PI
@@ -166,7 +215,8 @@ func mirror_weapon(c,scope=-1):
 		g.art(gun_holder,prefix+part+str(2 if active_id==5 else active_id))
 	if active_id==5:g.gear.shotgun_parts(gun_holder)
 	c.actor.set_meta("gun_id",active_id)
-	g.art(gun_holder,"lens"+str(active_scope))
+	if not (active_id in [0,1,2] and g.visual("Weapons") and preload("res://visual_assets.gd").scene("weapons/"+str(active_id))):
+		g.art(gun_holder,"lens"+str(active_scope))
 	c.muzzle.position.z=g.MUZZLES[active_id]*.9+.04
 	c.aim_dot.position.z=.12
 func reset_player():
@@ -186,6 +236,14 @@ func reset_player():
 	g.gear.changing=0.
 	g.cooldown=0.
 
+func dress_bot(c):
+	var id=(c.slot+g.current_map)%4
+	if g.visual("Bot skins"):
+		var rng=RandomNumberGenerator.new()
+		rng.randomize()
+		id=rng.randi_range(0,3)
+	enemy.dress(id)
+
 func reset_wave(c):
 	if primary<0:primary=g.active_weapon
 	if c.wave>1:
@@ -202,6 +260,7 @@ func reset_wave(c):
 		for part in bandages:part.visible=false
 		injured_marker.visible=false
 		bot_kit.visible=false
+	dress_bot(c)
 	mirror_weapon(c)
 func say(t,seconds=1.08):
 	last_notice=t
@@ -218,7 +277,8 @@ func start_heal(target):
 		g.zoomed=false
 		g.radio.play("wrap")
 	else:
-		g.radio.play("wrap",.65,c.actor.position)
+		if g.online() and g.room.coop:c.bot_sound("wrap",.65)
+		else:g.radio.play("wrap",.65,c.actor.position)
 		c.locked_at=-1
 		c.aim_set=false
 	return true
@@ -281,7 +341,50 @@ func retreat(c,reference=null,quick=false):
 		c.age=0.
 	else:c.set_phase(c.Phase.RUN)
 	return true
-func strike(c,human,zone,melee=0):
+func fall_death(c,human,distance):
+	if human and g.review and g.review.active:g.review.fall_death(distance)
+	finish_down(c,human)
+
+func finish_down(c,human):
+	var victim=player if human else enemy
+	rounds[1 if human else 0]+=1
+	last_loss=human
+	if human:g.stop_climb()
+	c.set_phase(c.Phase.DOWN,1.68)
+	if not human:c.begin_fall()
+	c.marker.visible=false
+	c.seen_at=-1
+	g.squad.down(c,human)
+	if human or g.squad.single():
+		g.gear.loading=0.
+		if g.gear.menu:g.gear.show_menu(false)
+		g.actions.clear()
+		g.locked.clear()
+	victim.drop=0.
+	g.radio.play("hurt" if human else "confirm")
+
+func contact_normal(c,zone,point,axis):
+	var closest=INF
+	var normal=-axis
+	for part in volumes(c,false):
+		if part[0]!=zone:continue
+		var edge=part[2]-part[1]
+		var foot=part[1]+edge*clampf((point-part[1]).dot(edge)/maxf(.00001,edge.length_squared()),0.,1.)
+		var err=absf(point.distance_to(foot)-part[3])
+		if err<closest:
+			closest=err
+			normal=(point-foot).normalized()
+	return normal
+
+func confirmed(c,zone,gun,amount,force,contact):
+	var status=enemy.confirm(zone,gun,amount,force)
+	var point=contact[0] if contact.size() else c.actor.position
+	var axis=contact[1] if contact.size() else Vector3.FORWARD
+	var normal=contact_normal(c,zone,point,axis)
+	g.show_contact(c,zone,status[1],point,axis,normal,status[0])
+	return [zone,gun,status[1],point,axis,normal,status[0],enemy.pack_visual(c.rig_mantle)]
+
+func strike(c,human,zone,melee=0,pellets=false,contact=[]):
 	var victim=player if human else enemy
 	if victim.hp<=0:return ""
 	var dropped=victim.drop>0
@@ -289,24 +392,13 @@ func strike(c,human,zone,melee=0):
 		g.radio.play("hurt",.51)
 		return "Bạn quá chậm"
 	var amount=victim.hurt(zone,active_id if human else g.active_weapon,melee)
+	if not human:confirmed(c,zone,-1 if melee>0 and not pellets else g.active_weapon,amount,melee,contact)
 	total_damage[1 if human else 0]+=amount
 	if human:g.radio.play("hurt",.77)
 	else:g.radio.play("head" if zone==0 else "hit",.92)
 	if victim.hp<=0:
-		rounds[1 if human else 0]+=1
-		last_loss=human
-		c.set_phase(c.Phase.DOWN,1.68)
-		if not human:c.begin_fall()
-		c.marker.visible=false
-		c.seen_at=-1
-		g.squad.down(c,human)
-		if human or g.squad.single():
-			g.gear.loading=0.
-			if g.gear.menu:g.gear.show_menu(false)
-			g.actions.clear()
-			g.locked.clear()
-		victim.drop=0.
-		g.radio.play("hurt" if human else "confirm")
+		if human and g.review and g.review.active:g.review.death(c,zone,melee>0 and not pellets)
+		finish_down(c,human)
 		return ("Bạn bị hạ" if human else "Hạ bot")+("  ·  Trúng đầu" if zone==0 else "  ·  "+LABELS[zone])
 	if not dropped and victim.drop>0:
 		g.radio.play("drop",.93,c.actor.position if not human else null)
@@ -329,7 +421,7 @@ func reload_enemy(c):
 		bot_reload=g.gear.SECS[active_id]
 		c.locked_at=-1
 		burst_count=0
-		g.radio.foley(c.actor,"out",.89)
+		c.bot_sound("out",.89)
 func player_tick(dt):
 	var disarmed=player.drop>0
 	if player.step(dt):
@@ -346,7 +438,8 @@ func tick(c,dt):
 	if c.phase==c.Phase.DOWN:return false
 	mirror_weapon(c)
 	if enemy.step(dt):
-		g.radio.play("heal",.82,c.actor.position)
+		if g.online() and g.room.coop:c.bot_sound("heal",.82)
+		else:g.radio.play("heal",.82,c.actor.position)
 		backoff=4.1
 		recovering=false
 		c.flank()
@@ -358,11 +451,12 @@ func tick(c,dt):
 		var old=bot_reload
 		var sec=g.gear.SECS[active_id]
 		bot_reload=maxf(0.,bot_reload-dt)
-		if old>.32*sec and bot_reload<=.32*sec:g.radio.foley(c.actor,"seat",.91)
-		if old>.155*sec and bot_reload<=.155*sec:g.radio.foley(c.actor,"rack",.96)
+		if old>.32*sec and bot_reload<=.32*sec:c.bot_sound("seat",.91)
+		if old>.155*sec and bot_reload<=.155*sec:c.bot_sound("rack",.96)
 		if bot_reload<=0:
 			bot_ammo[active_id]=g.gear.CAP[active_id]
 	reload_enemy(c)
+	if c.climb:return true
 	if not recovering:return false
 	recover_time+=dt
 	if enemy.heal>0:
@@ -418,10 +512,12 @@ func capsule(o,d,a,b,r):
 		if dist>0. and extent>=0. and extent<=1.:best=minf(best,dist)
 	return best
 func volumes(c,human):
+	if human and c.opponent:return c.opponent.c.fight.volumes(c.opponent.c,false)
 	var parts=[]
 	var head=g.cam.position if human else c.actor.position
 	var spine=c.torso()+Vector3.UP*.036 if human else c.actor.to_global(Vector3(0,-.382,0))
-	var hips=g.base_pos+Vector3.UP*(.76+g.jump_y-g.crouch*.55) if human else c.actor.to_global(Vector3(0,-.78,0))
+	var feet=g.base_pos+Vector3.UP*g.jump_y
+	var hips=feet+Vector3.UP*(.76-g.crouch*.55) if human else c.actor.to_global(Vector3(0,-.78,0))
 	parts.append([0,head,head,.158])
 	parts.append([1,spine,hips,.194])
 	for j in 2:
@@ -439,7 +535,9 @@ func volumes(c,human):
 			elbow=shoulder-Vector3.UP*.19+forward*.191
 			palm=spine+right*.127+forward*.42
 			hip=hips+right*.135
-			ankle=g.base_pos+right*.175+Vector3.UP*(.074+g.jump_y)
+			ankle=feet+right*.175+Vector3.UP*.074
+			if g.terrain and g.jump_y<=0.:
+				ankle.y=g.ground_y(ankle+Vector3.UP*.08)+.074
 			knee=hip.lerp(ankle,.5)+forward*(.042+g.crouch*.31)
 		else:
 			var chain=c.joints[j]
@@ -467,6 +565,7 @@ func ray(c,human,o,dir):
 	return [zone,closest]
 func hud():
 	primary=g.active_weapon
+	if g.training and g.training.bot_gun>=0:primary=g.training.bot_gun
 	mirror_weapon(g.course)
 	for j in 2:
 		var x=18 if j==0 else 945
@@ -508,7 +607,7 @@ func render(c):
 		if who.hp<=0:note="Đã bị hạ"
 		if j==0 and not g.opt("Damage"):
 			title="BẠN    •    Miễn sát thương"
-			note="Bot bắn trúng   %d lần"%g.late
+			note=last_notice if notify_time>0 and last_notice.begins_with("Rơi -") else "Bot bắn trúng   %d lần"%g.late
 		if j==1 and g.fair() and not c.visible_to_player():
 			title="ĐỐI THỦ   /   Khuất tầm nhìn"
 			note="Lắng nghe tiếng động"
@@ -520,7 +619,10 @@ func render(c):
 		hp_panels[j].color=Color("ff725e") if who.hp<=35 else (g.accent if j==0 else Color("ffb371"))
 	for edge in tint:edge.modulate.a=.26 if player.hp<=0 else clampf(player.flinch*2.8,0.,.86)
 	if c.phase==c.Phase.DOWN:
-		g.cue.text=("Bạn bị hạ" if last_loss else "Hạ bot")+("   •   Trúng đầu" if (player if last_loss else enemy).last==0 else "")+"   /   %.1f s"%maxf(.0,c.limit-c.age)
+		var victim=player if last_loss else enemy
+		var cause="   •   Trúng đầu" if victim.last==0 else ""
+		if victim.fell:cause="   •   Rơi từ độ cao"
+		g.cue.text=("Bạn bị hạ" if last_loss else "Hạ bot")+cause+"   /   %.1f s"%maxf(.0,c.limit-c.age)
 func pose_player():
 	var gun=g.weapon
 	g.gear.support.visible=true
@@ -601,9 +703,13 @@ func palm_pos(c,j,grip,shoulder):
 	if support and bot_reload>0:return c.rifle.transform*Vector3(0,-.21,.155)
 	return grip
 
-func shell(owner):
+func shell(owner,ground=null):
 	if owner==g.cam:g.radio.note_noise("shot")
-	if g.casings:g.casings.drop(owner.global_position)
+	if g.casings:
+		var p=owner.global_position
+		if ground!=null:p.y=ground
+		elif owner==g.cam and g.terrain:p=g.base_pos
+		g.casings.drop(p)
 
 # Collect hits first so a kill cannot let later pellets pass through the same body.
 static func record_hit(groups,unit,zone,amount):
@@ -612,6 +718,8 @@ static func record_hit(groups,unit,zone,amount):
 
 func volley(c,human,origin,axis):
 	var groups={}
+	var contacts={}
+	var first_unit=null
 	var nearest=INF
 	var first=-1
 	for dir in g.gear.pattern(axis):
@@ -633,12 +741,15 @@ func volley(c,human,origin,axis):
 		if zone<0 or (human and victim!=c):continue
 		if dist<nearest:
 			first=zone
+			first_unit=victim
 			nearest=dist
+		if not contacts.has(victim):contacts[victim]={}
+		contacts[victim][zone]=[origin+dir*dist,dir]
 		record_hit(groups,victim,zone,g.gear.pellet(zone,dist))
 	var message=""
 	for unit in groups:
 		for z in [4,5,2,3,1,0]:
 			if groups[unit][z]<=0:continue
-			message=unit.fight.strike(unit,human,z,groups[unit][z])
+			message=unit.fight.strike(unit,human,z,groups[unit][z],true,contacts[unit][z])
 			if (unit.fight.player if human else unit.fight.enemy).hp<=0:break
-	return [first,nearest,message]
+	return [first,nearest,message,first_unit]

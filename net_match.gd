@@ -183,9 +183,7 @@ func input(e,code):
 		if code!=g.key(i):continue
 		g.actions[i]=e.pressed
 		if e.pressed:
-			if g.latch(i):
-				g.locked[i]=not g.held(i)
-				if i in [6,7] and g.held(i):g.locked[13-i]=false
+			g.press_action(i)
 			if i==14 or (i==10 and g.held(14)):g.lower_scope()
 			if i==4:action("jump")
 			if i==9:action("fire")
@@ -201,9 +199,12 @@ func controls(cmd="",arg=0):
 	var mask=0
 	if not menu and not g.gear.menu:
 		for i in 15:
-			if g.held(i):mask|=1<<i
+			if g.raw_held(i):mask|=1<<i
 	seq+=1
 	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),g.optic(me.gun),me.gun]
+	if g.room.coop:
+		var pose=int(me.crouch>.25) | int(me.jump>0)<<1 | int(me.travel.remaining>0)<<2
+		p.append_array([me.base+Vector3.UP*me.jump,pose,me.noise])
 	if g.room.host:receive_input(1,p)
 	else:g.room.send(g.room.upstream,p,cmd=="")
 
@@ -212,12 +213,21 @@ func receive_input(id,p):
 	if p[0]=="loaded":
 		loaded[id]=true
 		return
-	if p[0]!="control" or p.size()!=11 or waiting or elapsed<0:return
+	if p[0]!="control" or p.size()!=(14 if g.room.coop else 11) or waiting or elapsed<0:return
 	if not p[2] is int or not p[3] is int or p[3]<0 or p[3]>32767:return
 	if not p[4] is float or not p[5] is float or not is_finite(p[4]) or not is_finite(p[5]):return
 	if not p[6] is String or not p[7] is int or not p[8] is bool:return
 	if not p[9] is int or p[9]<0 or p[9]>=g.ZOOMS.size() or not p[10] is int:return
 	var pawn=units[id]
+	if pawn.body.hp<=0:return
+	if g.room.coop:
+		# These are reconciliation hints only. Never accept a transform or sound as truth.
+		if not p[11] is Vector3 or not p[11].is_finite():return
+		if not p[12] is int or p[12]<0 or p[12]>7 or not p[13] is int or p[13]<0 or p[13]>2:return
+		if p[2]>pawn.seq:
+			pawn.last_report=p[11]
+			pawn.reported_pose=p[12]
+			pawn.reported_noise=p[13]
 	if p[2]>pawn.seq:
 		pawn.seq=p[2]
 		if p[10]==pawn.gun:pawn.scope=p[9]
@@ -226,7 +236,9 @@ func receive_input(id,p):
 		pawn.pitch=clampf(p[5],-1.4,1.4)
 		pawn.auto_load=p[8]
 		pawn.stale=0.
-	if p[6]!="":pawn.command(p[6],p[7])
+	if p[6]!="" and p[2]>pawn.command_seq:
+		pawn.command_seq=p[2]
+		pawn.command(p[6],p[7])
 
 func emit_sound(id,sound,gun=0,target=0,zone=-1):
 	var p=["fx",g.room.epoch,id,sound,gun,target,zone]
@@ -234,7 +246,28 @@ func emit_sound(id,sound,gun=0,target=0,zone=-1):
 	g.room.broadcast(p)
 	receive_state(p)
 
+func confirm_visual(id,c,zone,gun,points,force,hit):
+	if not g.room.host:return
+	var data=c.fight.confirmed(c,zone,gun,points,force,hit)
+	g.room.broadcast(["visual_hit",g.room.epoch,id]+data)
+
+func receive_visual(p):
+	if p.size()!=11 or g.room.host:return
+	var c=null
+	if p[2]>0 and units.has(p[2]):c=units[p[2]].c
+	elif p[2]<0 and g.room.coop:c=g.room.game.actor_for(p[2])
+	if not c:return
+	var b=c.fight.enemy
+	var bits=int(p[10])
+	if bits>>18<=c.last_visual:return
+	c.last_visual=bits>>18
+	b.unpack_visual(bits)
+	g.show_contact(c,p[3],p[5],p[6],p[7],p[8],p[9])
+
 func receive_state(p):
+	if p[0]=="visual_hit":
+		receive_visual(p)
+		return
 	if p[0]=="state":
 		if p[6]<=last_tick:return
 		last_tick=p[6]
@@ -242,7 +275,7 @@ func receive_state(p):
 		elapsed=p[3]
 		ended=p[4]
 		for row in p[5]:
-			if not row is PackedFloat32Array or row.size()!=43 or not units.has(int(row[0])):continue
+			if not row is PackedFloat32Array or row.size()!=44 or not units.has(int(row[0])):continue
 			var u=units[int(row[0])]
 			u.apply(row)
 			if not received and u==me:g.cam.rotation=me.view()
@@ -250,6 +283,9 @@ func receive_state(p):
 		return
 	if not units.has(p[2]):return
 	var pawn=units[p[2]]
+	if p[3]=="land":
+		preload("res://fall.gd").sound(g.cam if me==pawn else pawn.c.actor,g.radio,clampi(p[4],0,2))
+		return
 	if p[3]!="shot":
 		g.radio.foley(g.cam if me==pawn else pawn.c.actor,p[3],.89)
 		return
@@ -288,6 +324,9 @@ func server(dt):
 	if elapsed<0:return
 	for u in units.values():u.simulate(dt)
 	for u in units.values():u.pose(dt)
+	resolve_combat(dt)
+
+func resolve_combat(_dt):
 	for u in units.values():u.shoot(units.values())
 	var ids=living()
 	if ids.size()<=1 or elapsed>=g.room.duration:
@@ -331,10 +370,15 @@ func spectator(dt):
 
 func first_person(dt):
 	g.cam.position=me.eye()
-	g.cam.rotation.z=me.view().z
+	g.cam.rotation.z=me.view().z+me.fall.shake()
+	if me.fall.remaining>0.:g.cam.position.y=maxf(me.base.y+1.03,g.cam.position.y-me.fall.dip())
 	g.base_pos=me.base
 	g.jump_y=me.jump
+	g.climb_weight=me.climb_weight
+	if me.climb_weight>0:g.radio.last_walk=me.base
 	g.crouch=me.crouch
+	if g.terrain and g.held(14) and me.jump<=0 and g.terrain.forced_low(me.base):g.cue.text="Trần thấp"
+	elif g.cue.text=="Trần thấp":g.cue.text=""
 	g.travel.remaining=me.travel.remaining
 	g.blade.drawn=me.c.blade.drawn
 	g.blade.time=me.c.blade.time
@@ -359,6 +403,9 @@ func first_person(dt):
 	var note="Đang băng bó  %.1f s"%b.heal if b.heal>0 else ("Chỉ dùng P9" if b.backup else ("Chấn thương chân" if b.limp() else ""))
 	status.text="%d HP    •    %d ống [%s]    •    %d hạ gục     %s"%[b.hp,b.meds,g.key_label(g.key(13)),me.kills,note]
 
+func send_snapshot():
+	g.room.broadcast(frame(),true)
+
 func tick(dt):
 	dt=minf(dt,.1)
 	next_send-=dt
@@ -366,7 +413,7 @@ func tick(dt):
 	if g.room.host:
 		server(dt)
 		if not g.room.game:return
-		if next_send<=0:g.room.broadcast(frame(),true)
+		if next_send<=0:send_snapshot()
 	if next_send<=0:next_send=1./30.
 	g.elapsed=elapsed
 	g.clock=maxf(0.,g.room.duration-maxf(0.,elapsed))
@@ -378,10 +425,13 @@ func tick(dt):
 	for u in units.values():
 		if not g.room.host or elapsed<0:u.pose(dt)
 		u.c.actor.visible=u!=me and u.body.hp>0
+		if u.body.hp<=0:u.show_death(dt)
 		if entering:
 			u.c.actor.position+=u.entry_offset(t)
 		elif u.entry and not u.entry.done:u.entry.sample(1.)
-	if not me or me.body.hp<=0:spectator(dt)
+	if not me or me.body.hp<=0:
+		spectator(dt)
+		if me and me.body.fell:g.cue.text="Rơi từ độ cao"
 	elif entering:
 		g.cam.position=me.eye()+me.entry_offset(t)
 		g.cam.rotation=me.view()

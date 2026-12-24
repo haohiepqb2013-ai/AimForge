@@ -73,6 +73,8 @@ func coordinate():
 
 func noise(kind,origin,source=null):
 	if not g.playing or g.elapsed<0:return
+	if g.mission.active and source==null and director.LOUD.get(kind,0)==2:
+		g.mission.loud+=1
 	for c in units:
 		if source!=null:
 			# A friendly footfall can turn a head, never create a player contact.
@@ -82,6 +84,7 @@ func noise(kind,origin,source=null):
 
 var soft_nav
 func build_soft_nav(c):
+	if g.terrain:return # The shared layered graph already contains the ramps.
 	# One shared grid per squad. Never mutate the map's navigation or the Online grid.
 	var theme=g.custom.theme if g.custom else g.current_map
 	var zones=g.custom.surfaces if g.custom else []
@@ -109,15 +112,38 @@ func build_soft_nav(c):
 		var patch=Rect2i(start,end-start).intersection(area)
 		if patch.has_area():soft_nav.fill_weight_scale_region(patch,1. if zone[1]=="grass" else 1.55)
 
-func begin():
-	build_soft_nav(g.course)
+func begin(lead=null):
+	var first=lead if lead else g.course
+	build_soft_nav(first)
 	director.assign(range(quota),[0])
-	units.append(g.course)
-	g.course.enter()
+	units.append(first)
+	first.enter()
 	while units.size()<quota:add_unit()
-	focus(units[0])
+	if not lead:focus(units[0])
+
+# One long-range shooter may secure the highest reachable platform on entry.
+# This decision only uses the authored geometry and the team's equipment.
+func secure_deck(c):
+	if not g.terrain or c.memory>0 or not g.mission.active:return false
+	for ally in units:
+		if ally.fight.active_id in [3,4]:
+			if ally!=c:return false
+			break
+	if c.fight.active_id not in [3,4]:return false
+	var post=Vector3.ZERO
+	for deck in g.custom.doc.get("platforms",[]):
+		if deck.y<=maxf(1.,post.y):continue
+		var point=Vector3(deck.x,deck.y,deck.z)
+		var id=g.terrain.nearest(point)
+		if id>=0 and absf(g.terrain.graph.get_point_position(id).y-deck.y)<.05:post=point
+	if post.y==0.:return false
+	c.plan(c.pos2(post),post.y)
+	if c.route.is_empty():return false
+	c.set_phase(c.Phase.CLOSE)
+	return true
 
 func gate(c):
+	if g.mission.active:return enemy_gates[g.mission.gate(c.slot)]
 	var free=enemy_gates.duplicate()
 	for other in units:
 		if other!=c:free.erase(other.door)
@@ -146,7 +172,7 @@ func down(c,human):
 	if human:
 		loss_timer=1.68
 		misses=0
-		queue_taunt(c)
+		if not c.fight.player.fell:queue_taunt(c)
 		focus(c)
 		return
 	progress+=1
@@ -174,6 +200,7 @@ func pick(firing=false):
 	return chosen
 
 func trigger():
+	if g.climb:return
 	if units[0].fight.player.hp<=0:return
 	g.fire_dir=g.shot_direction()
 	var c=pick(true)
@@ -220,9 +247,10 @@ func check_pass(origin,dir,stop,hit_surface=false):
 func tick(dt):
 	joke_tick(dt)
 	var lead=units[0].fight
+	if g.mission.active and (loss_timer>0. or progress>=quota):return
 	if loss_timer>0.:
 		loss_timer=maxf(0.,loss_timer-dt)
-		g.cue.text="Bạn bị hạ   /   %.1f s"%loss_timer
+		g.cue.text=("Rơi từ độ cao" if lead.player.fell else "Bạn bị hạ")+"   /   %.1f s"%loss_timer
 		g.course.fight.render(g.course)
 		if loss_timer<=0.:
 			if not single():lead.reset_player()

@@ -84,7 +84,7 @@ func configure():
 	env.sky.sky_material=s
 func put_model(id,xyz,yaw=0.,size=Vector3.ONE):
 	if not inst.has(id):inst[id]=[]
-	inst[id].append(Transform3D(Basis(Vector3.UP,yaw).scaled_local(size),xyz))
+	inst[id].append(Transform3D(Basis(Vector3.UP,yaw) * Basis.from_scale(size),xyz))
 func batch():
 	for key in inst:
 		var obj=g.art(g.arena,key)
