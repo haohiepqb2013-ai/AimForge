@@ -10,10 +10,11 @@ const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
 const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7","Shotgun • SG8"]
 const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
-const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội","Soi súng"]
-const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T,KEY_I]
+const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội","Soi súng","Đèn gắn súng"]
+const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T,KEY_I,KEY_L]
 const HELMET_KEY=17
 const INSPECT_KEY=18
+const LAMP_KEY=19
 const INTERVAL=[.23,.075,.105,.35,.82,.86]
 var radio
 var room
@@ -256,6 +257,7 @@ var dialog
 var notice
 var defaults={"Polite":false,"Enemy quality":4,"Bots":1,"Waves":false,"Damage":true,"Laser scope":1,"Bot level":1,"Auto reload":true,"Atmosphere":true,"Quality":1,"Motion":true,"Flash":true,"Scene":0,"Zone":0,"Drill":0,"Weapon":2,"Scope":1,"Bot ms":200,"Game":0,"DPI":800,"Sensitivity":0.35,"Custom yaw":0.01,"FOV":103,"Seconds":30,"Speed":1.0,"Size":1.0,"Target":1,"Gun":true,"Recoil":false,"Color":0,"Map":0,"Crosshair":7,"FPS":240,"Test":0,"Fullscreen":false,"Volume":0.3,"Head only":false,"Invert Y":false,"WASD":true}
 func opt(k):
+	if k=="Bot attachments":return clampi(int(cfg.get_value("options",k,0)),0,1)
 	if mission and mission.active and mission.options.has(k):return mission.options[k]
 	if training and training.over.has(k):return training.over[k]
 	if k=="Scope":return optic(int(opt("Weapon")))
@@ -311,7 +313,7 @@ func _ready():
 			cfg.set_value("optics",str(int(opt("Weapon"))),int(cfg.get_value("options","Scope")))
 			cfg.erase_section_key("options","Scope")
 		# Preserve older custom layouts that already use R or the backtick.
-		for i in [11,12,13,14,15,16,HELMET_KEY,INSPECT_KEY]:
+		for i in [11,12,13,14,15,16,HELMET_KEY,INSPECT_KEY,LAMP_KEY]:
 			if cfg.has_section_key("keys",str(i)):continue
 			var occupied=[]
 			for j in KEYS.size():
@@ -719,7 +721,7 @@ func settings():
 		binding_menu()
 	if active_tab==4:
 		label("Băng đạn    P9  15    •    V12  32    •    ARC  30    •    L40  12    •    S7  5    •    SG8  8",686,545,13,accent)
-		label("Ống ngắm được lưu riêng theo từng loại súng.",686,573,15,DIM)
+		btn("Phụ kiện vũ khí",686,565,330,gear.attachments_menu.bind(int(opt("Weapon"))),true,38)
 	hint_default="Rê chuột lên từng mục để xem cách dùng."
 	hint_line.text=hint_default
 	tip(btn("Đặt lại mục này",80,610,204,restore_tab.bind(group)),"Chỉ khôi phục nhóm cài đặt đang mở.")
@@ -1466,7 +1468,9 @@ func draw_cross():
 			reticle.draw_line(arm*9,arm*17,Color.WHITE,2,true)
 	if gear.pulse() and gear.lock:
 		reticle.draw_arc(Vector2.ZERO,13.,0.,TAU,32,Color("53ffd1"),2,true)
-	if ads>=0.9 and opt("Gun") and not gear.pulse() and mode!=3:return
+	if ads>=0.9 and opt("Gun") and not gear.pulse() and mode!=3:
+		if gear.parts.x==1:reticle.draw_circle(Vector2.ZERO,1.4,Color(1.,.23,.18,.75))
+		return
 	if ads>=0.9 and (gear.pulse() or mode==3):
 		if gear.embedded_sights() and opt("Gun"):return
 		reticle.draw_circle(Vector2.ZERO,3.2,Color("ff4343"))
@@ -1510,7 +1514,9 @@ func pose_weapon(dt):
 		if hit_mark<=0:
 			reticle.queue_redraw()
 	var old=ads
-	ads=move_toward(ads,1.0 if zoomed else 0.0,dt/[0.135,0.146,0.175,0.202,0.232,.19][active_weapon])
+	var barrel=gear.parts.y
+	var ads_time=[0.135,0.146,0.175,0.202,0.232,.19][active_weapon]*gear.Attachments.ADS_TIME[barrel]
+	ads=move_toward(ads,1.0 if zoomed else 0.0,dt/ads_time)
 	var ease=ads*ads*(3.0-2.0*ads)
 	var power=lerpf(1.0,magnification(),ease)
 	var hfov=tan(deg_to_rad(hip_fov())*0.5)
@@ -1537,7 +1543,7 @@ func pose_weapon(dt):
 			breathing+=.022*sin(run_phase*2.)*move
 	var a=fx_age
 	fx_age+=dt
-	var amp=[0.9,0.52,0.79,1.17,1.36,1.75][active_weapon]
+	var amp=[0.9,0.52,0.79,1.17,1.36,1.75][active_weapon]*gear.Attachments.RECOIL[barrel]
 	var recoil=amp*minf(1.0,(a+0.005)*90.0)*exp(-17.0*a)*cos(a*23.0)
 	var macro=0.175
 	var ratio=hfov/1.257
@@ -1547,6 +1553,14 @@ func pose_weapon(dt):
 		pose=Vector3(0.174+travel,-0.17+breathing,back)
 	var iron_pitch=0.
 	var ads_pose=Vector3(0,-AIM_HEIGHT[last_scope],-0.39)
+	if not gear.pulse() and mode!=3:
+		ads_pose.z=gear.IRON_ADS_DEPTH[active_weapon]
+		ads_pose.y=-.132 if gear.parts.x==1 else -.092
+		if gear.parts.x==0:
+			var lift=.024 if active_weapon==0 else .043
+			var front=[.273,.488,.718,.818,1.018,.745][active_weapon]
+			ads_pose.y-=lift
+			iron_pitch=atan2(lift,front)
 	if gear.embedded_sights():
 		var line=gear.visual_weapon.iron_pose(Vector3(ratio,ratio,1))
 		gear.visual_weapon.set_ads_view(ads>=.9)
@@ -1561,13 +1575,14 @@ func pose_weapon(dt):
 	if sprinting and fair():
 		weapon.rotation.z+=.057*sin(run_phase)*move
 		weapon.rotation.x+=.029*sin(run_phase*2.)*move
-	weapon.visible=opt("Gun") and (last_scope not in [2,3,5] or ads<0.90)
+	var scoped=gear.parts.x>=2 and ads>=.92
+	weapon.visible=opt("Gun") and not scoped and (last_scope not in [2,3,5] or ads<0.90)
 	moving_part.position.z=0.052*sin(min(1.0,a/0.083)*PI)
 	hands.position.z=-recoil*0.005
 	burst.visible=opt("Flash") and a<0.034 and ease<0.75
-	burst.scale=Vector3.ONE*max(0.05,(1.0-a/0.034))*amp
+	burst.scale=Vector3.ONE*max(0.05,(1.0-a/0.034))*amp*gear.Attachments.FLASH[barrel]
 	if a<0.1 or fire_light!=0.0:
-		fire_light=max(0.0,1.0-a/0.058) if opt("Flash") else 0.0
+		fire_light=max(0.0,1.0-a/0.058)*gear.Attachments.FLASH[barrel] if opt("Flash") else 0.0
 		weapon_mat.set_shader_parameter("flash_strength",fire_light)
 		gear.arm_material.set_shader_parameter("flash_strength",fire_light)
 	gear.animate()
@@ -1584,6 +1599,7 @@ func pose_weapon(dt):
 		held_model.rotation+=Vector3(-.46,.13,.28)*climb_weight
 		hands.position.z-=.075*climb_weight
 	gear.update_arms()
+	gear.fitted_optics(0. if blade.active() or climb_weight>0. else ads)
 func pose_bot(dt):
 	if mode==4:
 		if not squad:return
@@ -1693,7 +1709,7 @@ func hidden_by_box(p):
 	return false
 func practice_hit():
 	if active_weapon!=5 or mode==3:return on_target()
-	for ray in gear.pattern(-cam.global_basis.z):
+	for ray in gear.pattern(-cam.global_basis.z,-1,gear.Attachments.SPREAD[gear.parts.y]):
 		if on_target(ray):return true
 	return false
 
@@ -1909,7 +1925,7 @@ func fire():
 		motion.feint()
 		radio.play("plate",.17)
 	if opt("Recoil") and mode!=3:
-		cam.rotation.x=min(1.4,cam.rotation.x+[0.018,0.008,0.012,0.023,0.042,.074][active_weapon])
+		cam.rotation.x=min(1.4,cam.rotation.x+[0.018,0.008,0.012,0.023,0.042,.074][active_weapon]*gear.Attachments.RECOIL[gear.parts.y])
 func _input(e):
 	if e is InputEventKey and e.echo:
 		return

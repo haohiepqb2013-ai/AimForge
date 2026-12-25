@@ -165,6 +165,7 @@ var controller
 var primary=-1
 var active_id=-1
 var active_scope=-1
+var bot_parts=Vector3i.ZERO
 var gun_holder
 var player_kit
 var bot_kit
@@ -202,7 +203,10 @@ func med_kit(parent):
 	return kit
 func mirror_weapon(c,_scope=-1):
 	var requested=0 if enemy.backup else primary
-	if active_id==requested and active_scope==0:return
+	var stage=g.mission.selected if g.mission.active else g.current_map
+	var fitted=g.gear.Attachments.bot_preset(g.opt("Bot attachments"),requested,c.slot,stage) if not g.online() else Vector3i.ZERO
+	if active_id==requested and active_scope==0 and fitted==bot_parts:return
+	bot_parts=fitted
 	active_scope=0
 	active_id=requested
 	bot_reload=0.
@@ -217,8 +221,9 @@ func mirror_weapon(c,_scope=-1):
 	gun_holder.scale=Vector3.ONE*.9
 	for part in ["body","cycle","mag"]:
 		g.gear.weapon_piece(gun_holder,active_id,part,g.enemy_tier()==3)
+	if bot_parts!=Vector3i.ZERO:g.gear.Attachments.build_visual(g,gun_holder,active_id,bot_parts)
 	c.actor.set_meta("gun_id",active_id)
-	c.muzzle.position.z=g.MUZZLES[active_id]*.9+.04
+	c.muzzle.position.z=(g.MUZZLES[active_id]+g.gear.Attachments.MUZZLE_EXTRA[bot_parts.y])*.9+.04
 	c.aim_dot.position.z=.12
 func reset_player():
 	if player.saved>=0:g.gear.equip(player.saved)
@@ -777,7 +782,8 @@ func volley(c,human,origin,axis):
 	var first_unit=null
 	var nearest=INF
 	var first=-1
-	for dir in g.gear.pattern(axis):
+	var barrel=bot_parts.y if human else g.gear.parts.y
+	for dir in g.gear.pattern(axis,-1,g.gear.Attachments.SPREAD[barrel]):
 		var victim=null
 		var zone=-1
 		var dist=INF

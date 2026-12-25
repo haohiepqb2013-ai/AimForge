@@ -226,7 +226,7 @@ func discharge():
 	var origin=aim_from()
 	var dir=(solution-origin).normalized()
 	if sprinting:
-		var offset=fight.run_error(stride_phase)
+		var offset=fight.run_error(stride_phase)*g.gear.Attachments.RECOIL[fight.bot_parts.y]
 		dir=(dir+actor.global_basis.x*offset.x-Vector3.UP*offset.y).normalized()
 	var entry=fight.ray(self,true,origin,dir)
 	var struck=entry[1]
@@ -1010,8 +1010,9 @@ func moving_fire(now):
 	if (sprinting or load_pose>=.81) and now-locked_at>=reaction_ms()*1000:discharge()
 
 func reaction_ms():
-	if skill<2 or field.punish<=0:return range_ms
-	return maxi(80,roundi(range_ms*[1.,1.,.92,.78,.68][skill]))
+	var time=range_ms*g.gear.Attachments.ADS_TIME[fight.bot_parts.y]
+	if skill<2 or field.punish<=0:return roundi(time)
+	return maxi(80,roundi(time*[1.,1.,.92,.78,.68][skill]))
 
 func gravity_step(dt):
 	gravity.tick(dt)
@@ -1178,7 +1179,7 @@ func trigger():
 		# A pellet can hit a different unit than the one nearest the reticle.
 		g.review.shot(contact[3] if g.active_weapon==5 else self,zone,shot_stop)
 	if g.opt("Recoil"):
-		g.cam.rotation.x=min(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042,.074][g.active_weapon])
+		g.cam.rotation.x=min(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042,.074][g.active_weapon]*g.gear.Attachments.RECOIL[g.gear.parts.y])
 func tick(dt,simulated_usec=-1):
 	var now=Time.get_ticks_usec() if simulated_usec<0 else simulated_usec
 	blade.step(dt)

@@ -76,3 +76,11 @@
 - Godot 4.8 OpenGL Compatibility qua 24 lượt kiểm tra kết hợp sáu khẩu với bốn mức, gồm soi, ADS 1×, bắn và nạp lại. Qua kiểm tra mẫu cả sáu khẩu ở góc nhìn thứ ba, smoke tổng và hồi quy Online trên cùng máy.
 - Cả sáu súng dùng thước ngắm sau thấp, có đế liền và khe chữ U. Đẹp thêm ốp và gờ mảnh trên thân, Ultra giữ các chi tiết đó và thêm chốt, rãnh gia công. Tốc độ và Cân bằng dùng thân cơ bản.
 - Đã chạy 24 tổ hợp súng và mức đồ họa trên OpenGL Compatibility, kiểm tra đúng lớp hình học, soi súng, ADS, bắn và nạp. Đã xem ảnh ADS của ARC sau khi hạ thước ngắm.
+
+## ADS và phụ kiện offline
+
+- Góc ADS cơ khí của P9, V12, ARC, L40, S7 và SG8 đẩy súng xa camera hơn, hạ thân và căn lại đầu ruồi. Giữ thước chữ U, FOV, điểm bắn và hướng ray. Giá trị ADS của súng laser và bài đo Sensitivity giữ như trước.
+- Cài đặt → Vũ khí → Phụ kiện vũ khí lưu cấu hình riêng theo từng khẩu. Có thước chữ U, red dot 1×, ống ngắm 2× và 4×, đèn gắn bên hông và năm lựa chọn nòng tính cả nòng tiêu chuẩn. Ống 2× và 4× phóng đại vùng trong kính từ khung hình, không thay FOV camera. Phím mặc định `L` bật tắt đèn và đổi được ở mục Điều khiển.
+- Năm lựa chọn nòng thay đổi thời gian ADS, độ giật, độ tán đạn ghém của SG8 hoặc độ sáng chớp đầu nòng. Mục phụ kiện hiện hệ số so với nòng tiêu chuẩn trước khi vào trận.
+- Bật Tự chọn theo vai trò ở mục Bot tập luyện và Vượt ải để bot nhận bộ phụ kiện theo khẩu, vị trí trong đội và ải. Tính năng phụ kiện hiện áp dụng offline. Duel Online và Co-op dùng cấu hình súng cơ bản, đồng thời nhận phần căn lại ADS.
+- Godot 4.8 OpenGL Compatibility xác nhận ADS 1× giữ FOV trên cả sáu khẩu, red dot, ống 2× và 4×, đèn, nạp đạn và cấu hình bot trong Duel tập luyện và Vượt ải Nhà xe 07. Smoke tổng đạt.

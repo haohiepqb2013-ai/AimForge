@@ -1,5 +1,76 @@
 extends RefCounted
 
+const Attachments=preload("res://attachments.gd")
+const IRON_ADS_DEPTH=[-.64,-.78,-.88,-.94,-1.00,-.89]
+var parts=Vector3i.ZERO
+var scope_window: ColorRect
+var lamp: SpotLight3D
+var lamp_on=false
+
+func attachments_menu(id: int):
+	g.shell(5,"")
+	g.label("Phụ kiện vũ khí",80,103,32)
+	g.btn("←  Vũ khí",80,625,205,g.settings,true)
+	var selected=Attachments.selected(g.cfg,id)
+	attachment_picker("Vũ khí",138,g.GUNS,id,attachments_menu)
+	attachment_picker("Thước ngắm / ống ngắm",211,Attachments.OPTICS,selected.x,save_attachment.bind(id,0))
+	attachment_picker("Nòng",284,Attachments.BARRELS,selected.y,save_attachment.bind(id,1))
+	attachment_picker("Đèn gắn súng",357,["Tháo", "Gắn"],selected.z,save_attachment.bind(id,2))
+	attachment_picker("Bot tập luyện và Vượt ải",430,["Súng cơ bản", "Tự chọn theo vai trò"],g.opt("Bot attachments"),save_bot_attachments.bind(id))
+	var barrel=selected.y
+	g.label("Thời gian vào ADS %d%%  •  Độ giật %d%%  •  Tán đạn SG8 %d%%"%[roundi(Attachments.ADS_TIME[barrel]*100),roundi(Attachments.RECOIL[barrel]*100),roundi(Attachments.SPREAD[barrel]*100)],91,508,17,g.INK)
+	g.label("Chớp đầu nòng %d%%  •  %s bật/tắt đèn trong trận"%[roundi(Attachments.FLASH[barrel]*100),g.key_label(g.key(g.LAMP_KEY))],91,540,17,g.DIM)
+	g.label("Phụ kiện áp dụng cho tập luyện và Vượt ải offline.",91,574,17,g.DIM)
+
+func attachment_picker(caption,y,choices,value,callback):
+	g.label(caption,90,y+15,18)
+	var picker=OptionButton.new()
+	for choice in choices:picker.add_item(choice)
+	picker.select(value)
+	picker.position=Vector2(505,y)
+	picker.size=Vector2(390,49)
+	picker.item_selected.connect(callback)
+	g.ui.add_child(picker)
+
+func save_attachment(value,id,slot):
+	var selected=Attachments.selected(g.cfg,id)
+	selected[slot]=value
+	g.cfg.set_value("attachments",str(id),selected)
+	g.save()
+	attachments_menu(id)
+
+func save_bot_attachments(value,id):
+	g.put("Bot attachments",value)
+	attachments_menu(id)
+
+func fitted_optics(ads: float):
+	if is_instance_valid(scope_window):scope_window.visible=parts.x>=2 and ads>=.92 and g.opt("Gun")
+	if is_instance_valid(lamp):lamp.visible=lamp_on and g.playing and g.weapon.visible and not g.blade.active()
+
+func mount_accessories(id):
+	if parts==Vector3i.ZERO:return
+	Attachments.build_visual(g,g.weapon,id,parts)
+	if parts.x>=2:
+		scope_window=ColorRect.new()
+		scope_window.name="AttachmentScope"
+		scope_window.position=Vector2(400,120)
+		scope_window.size=Vector2(480,480)
+		scope_window.z_index=-2
+		scope_window.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		scope_window.visible=false
+		var material=g.material_for(g.make_shader(Attachments.LENS))
+		material.set_shader_parameter("zoom",2. if parts.x==2 else 4.)
+		scope_window.material=material
+		g.ui.add_child(scope_window)
+	if parts.z:
+		lamp=SpotLight3D.new()
+		lamp.spot_range=19.
+		lamp.spot_angle=23.
+		lamp.light_energy=2.2
+		lamp.visible=false
+		g.weapon.add_child(lamp)
+		lamp.position=Vector3(.092,.006,-g.MUZZLES[id]*.63-.082)
+
 const ARM_SURFACE="""
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
@@ -203,10 +274,16 @@ func pose_anchor():
 
 func equip(id):
 	inspect_left=0.
+	if is_instance_valid(scope_window):
+		if scope_window.get_parent():scope_window.get_parent().remove_child(scope_window)
+		scope_window.queue_free()
+	scope_window=null
+	lamp=null
 	park_visuals()
 	g.wipe(g.weapon)
 	g.active_weapon=id
 	g.last_scope=int(g.opt("Laser scope")) if pulse() and not training else 0
+	parts=Attachments.selected(g.cfg,id) if not g.online() and g.mode!=3 and not pulse() else Vector3i.ZERO
 	g.cam.set_meta("gun_id",id)
 	var n=str(2 if id==5 else id)
 	var premium=g.ultra.active
@@ -235,8 +312,9 @@ func equip(id):
 	elif pulse():
 		g.art(g.weapon,"lens"+str(g.last_scope),g.weapon_mat)
 		g.ultra.glass(g.last_scope)
+	else:mount_accessories(id)
 	g.burst=g.art(g.weapon,"flash")
-	g.burst.position.z=-g.MUZZLES[id]
+	g.burst.position.z=-g.MUZZLES[id]-Attachments.MUZZLE_EXTRA[parts.y]
 	if visual_weapon:
 		g.burst.position=visual_weapon.socket()
 		mag.visible=false
@@ -351,6 +429,9 @@ func reload_mag():
 	g.radio.foley(g.cam,"out",.91)
 	g.locked[10]=false
 func handle(e,code):
+	if code==g.key(g.LAMP_KEY):
+		if e.pressed and parts.z:lamp_on=not lamp_on
+		return true
 	if code==g.key(g.INSPECT_KEY):
 		if e.pressed and g.elapsed>=0.:inspect_weapon()
 		return true
@@ -702,7 +783,7 @@ func build_shotgun_meshes():
 	shotgun_bevel(mag_mesh,Vector3(0,-.177,-.207),Vector3(.112,.023,.14),steel,.006)
 	shotgun_meshes=store_weapon_parts(body,cycle,mag_mesh,trim,details)
 
-static func pattern(axis,shot_seed=-1):
+static func pattern(axis,shot_seed=-1,spread=1.):
 	var right=axis.cross(Vector3.UP).normalized()
 	var up=right.cross(axis)
 	var phase=0.
@@ -714,7 +795,7 @@ static func pattern(axis,shot_seed=-1):
 	var rays=[axis]
 	for i in range(1,9):
 		var a=phase+i*2.399963
-		rays.append((axis+(right*cos(a)+up*sin(a))*.087*sqrt(i/8.)).normalized())
+		rays.append((axis+(right*cos(a)+up*sin(a))*.087*sqrt(i/8.)*spread).normalized())
 	return rays
 
 static func pellet(zone,distance):
