@@ -526,12 +526,15 @@ func weapon_piece(parent,id,part,premium,material=null):
 	piece.material_override=material
 	piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(piece)
-	if part=="body" and premium:
-		var details=MeshInstance3D.new()
-		details.mesh=meshes.details
-		details.material_override=material
-		details.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		piece.add_child(details)
+	var quality=int(g.opt("Quality")) if material else g.enemy_tier()
+	if part=="body" and quality>=2:
+		for layer in (["trim","details"] if premium else ["trim"]):
+			var detail=MeshInstance3D.new()
+			detail.name="ReceiverTrim" if layer=="trim" else "ReceiverHardware"
+			detail.mesh=meshes[layer]
+			detail.material_override=material
+			detail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			piece.add_child(detail)
 	return piece
 
 func shotgun_shape(surface,at: Vector3,size: Vector3,color: Color,rounded=false):
@@ -586,16 +589,24 @@ func shotgun_bevel(surface,at: Vector3,size: Vector3,color: Color,bevel: float,t
 	mesh.index()
 	surface.append_from(mesh.commit(),0,Transform3D.IDENTITY)
 
-func iron_sights(body,front_z: float,base_y: float):
+func iron_sights(body,front_z: float,base_y: float,rear_floor: float):
 	var steel=Color("303840")
-	var rise=.097-base_y
-	shotgun_bevel(body,Vector3(0,base_y+rise*.5,front_z),Vector3(.018,rise,.033),steel,.004)
+	var rise=.092-base_y
+	shotgun_bevel(body,Vector3(0,base_y+rise*.5,front_z),Vector3(.013,rise,.026),steel,.003,.8)
+	var base_top=.077
+	shotgun_bevel(body,Vector3(0,(rear_floor+base_top)*.5,-.042),Vector3(.077,base_top-rear_floor,.042),steel,.003)
 	for side in [-1.,1.]:
-		shotgun_bevel(body,Vector3(side*.025,.081,.012),Vector3(.014,.04,.029),steel,.004)
+		shotgun_bevel(body,Vector3(side*.024,.083,-.042),Vector3(.029,.020,.035),steel,.004,.88)
 
-func store_weapon_parts(body,cycle,mag_mesh,details):
+func receiver_trim(surface,width: float,plate: Color):
+	for side in [-1.,1.]:
+		var x=side*width*.5
+		shotgun_bevel(surface,Vector3(x,.024,-.083),Vector3(.013,.038,.13),plate,.004,.85)
+		shotgun_shape(surface,Vector3(x+side*.007,.032,-.084),Vector3(.004,.009,.091),plate.lightened(.20))
+
+func store_weapon_parts(body,cycle,mag_mesh,trim,details):
 	var parts={}
-	for data in [["body",body],["cycle",cycle],["mag",mag_mesh],["details",details]]:
+	for data in [["body",body],["cycle",cycle],["mag",mag_mesh],["trim",trim],["details",details]]:
 		var mesh=data[1].commit()
 		mesh.surface_set_material(0,g.material_for(g.art_shader))
 		parts[data[0]]=mesh
@@ -609,17 +620,18 @@ func build_basic_meshes(id: int):
 	var body=SurfaceTool.new()
 	var cycle=SurfaceTool.new()
 	var magazine=SurfaceTool.new()
+	var trim=SurfaceTool.new()
 	var details=SurfaceTool.new()
-	for surface in [body,cycle,magazine,details]:surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for surface in [body,cycle,magazine,trim,details]:surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var width=[.108,.12,.146,.133,.153][id]
 	if id==0:
 		shotgun_bevel(body,Vector3(0,-.099,-.015),Vector3(.091,.161,.121),grip,.016)
 		shotgun_bevel(body,Vector3(0,-.025,-.136),Vector3(.103,.062,.29),grip,.012)
 		shotgun_bevel(cycle,Vector3(0,.027,-.124),Vector3(.111,.093,.337),steel,.022,.82)
 		shotgun_shape(cycle,Vector3(0,.028,-.283),Vector3(.044,0,.026),grip,true)
-		iron_sights(cycle,-.273,.07)
+		iron_sights(cycle,-.273,.069,.065)
 		shotgun_bevel(magazine,Vector3(0,-.186,-.011),Vector3(.083,.029,.098),metal,.005)
 	else:
-		var width=[0.,.12,.146,.133,.153][id]
 		var receiver=[0.,.295,.37,.44,.49][id]
 		var fore=GRIP[id]
 		var receiver_height=[0.,.116,.133,.106,.15][id]
@@ -630,16 +642,19 @@ func build_basic_meshes(id: int):
 		shotgun_bevel(body,Vector3(0,-.066,.226),Vector3(width*.83,stock_height,.127),grip,.014,.75)
 		shotgun_bevel(body,Vector3(0,-.018,-fore),Vector3(width*.87,[0.,.091,.112,.092,.131][id],[0.,.17,.26,.30,.32][id]),grip,.021,.72)
 		shotgun_shape(body,Vector3(0,.008,-(muzzle+.24)*.5),Vector3([0.,.059,.067,.064,.085][id],0,muzzle-.24),steel,true)
-		iron_sights(body,-muzzle+.042,.04)
+		iron_sights(body,-muzzle+.042,.04,.054)
 		shotgun_bevel(cycle,Vector3(-width*.47,.026,-.12),Vector3(.032,.034,.123),metal,.009)
 		var mag_height=[0.,.23,.192,.144,.082][id]
 		shotgun_bevel(magazine,Vector3(0,-.048-mag_height*.5,-.211),Vector3(width*.73,mag_height,.129),grip,.012)
 		shotgun_bevel(magazine,Vector3(0,-.048-mag_height,-.211),Vector3(width*.77,.024,.138),steel,.005)
+	receiver_trim(trim,width,steel.darkened(.25))
 	for side in [-1.,1.]:
+		var x=side*width*.5
+		for z in [-.030,-.14]:
+			shotgun_bevel(details,Vector3(x+side*.009,.019,z),Vector3(.012,.016,.018),metal,.003)
 		for i in range(5):
-			var x=side*[.056,.061,.074,.068,.078][id]
-			shotgun_shape(details,Vector3(x,.018,-.061-i*.018),Vector3(.006,.024,.007),grip)
-	basic_meshes[id]=store_weapon_parts(body,cycle,magazine,details)
+			shotgun_shape(details,Vector3(x+side*.008,.016,-.050-i*.017),Vector3(.007,.015,.007),grip)
+	basic_meshes[id]=store_weapon_parts(body,cycle,magazine,trim,details)
 
 func build_shotgun_meshes():
 	var steel=Color("46515b")
@@ -659,12 +674,15 @@ func build_shotgun_meshes():
 	shotgun_shape(body,Vector3(0,-.055,-.52),Vector3(.057,0,.46),dark,true)
 	shotgun_shape(body,Vector3(0,.005,-.801),Vector3(.093,0,.076),dark,true)
 	shotgun_shape(body,Vector3(0,.005,-.823),Vector3(.097,0,.013),bronze,true)
-	iron_sights(body,-.745,.047)
+	iron_sights(body,-.745,.047,.057)
 	for side in [-1.,1.]:
 		shotgun_shape(body,Vector3(side*.073,.014,-.158),Vector3(.009,.035,.154),dark)
 		shotgun_shape(body,Vector3(side*.078,.008,-.16),Vector3(.006,.009,.104),bronze)
 	var details=SurfaceTool.new()
 	details.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trim=SurfaceTool.new()
+	trim.begin(Mesh.PRIMITIVE_TRIANGLES)
+	receiver_trim(trim,.145,dark)
 	for side in [-1.,1.]:
 		for z in [-.265,-.059]:
 			shotgun_shape(details,Vector3(side*.075,.023,z),Vector3(.009,.023,.023),bronze)
@@ -682,7 +700,7 @@ func build_shotgun_meshes():
 	mag_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	shotgun_bevel(mag_mesh,Vector3(0,-.122,-.207),Vector3(.105,.12,.132),dark,.011)
 	shotgun_bevel(mag_mesh,Vector3(0,-.177,-.207),Vector3(.112,.023,.14),steel,.006)
-	shotgun_meshes=store_weapon_parts(body,cycle,mag_mesh,details)
+	shotgun_meshes=store_weapon_parts(body,cycle,mag_mesh,trim,details)
 
 static func pattern(axis,shot_seed=-1):
 	var right=axis.cross(Vector3.UP).normalized()

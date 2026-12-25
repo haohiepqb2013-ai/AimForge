@@ -74,3 +74,5 @@
 - Phím mặc định `I` soi súng trong trận, đổi được ở Cài đặt → Điều khiển. Ngắm, bắn, đổi hoặc nạp đạn ngắt thao tác soi.
 - Tốc độ dựng 3D ở 70% thay cho 80%. Cân bằng giữ nguyên phần dựng cảnh và khử răng cưa 2×. Đẹp dùng 4× và thêm hạt, vết xước lên bề mặt gần. Ultra giữ bóng động, chất liệu và chi tiết hình học riêng. Chưa đo mức tăng FPS.
 - Godot 4.8 OpenGL Compatibility qua 24 lượt kiểm tra kết hợp sáu khẩu với bốn mức, gồm soi, ADS 1×, bắn và nạp lại. Qua kiểm tra mẫu cả sáu khẩu ở góc nhìn thứ ba, smoke tổng và hồi quy Online trên cùng máy.
+- Cả sáu súng dùng thước ngắm sau thấp, có đế liền và khe chữ U. Đẹp thêm ốp và gờ mảnh trên thân, Ultra giữ các chi tiết đó và thêm chốt, rãnh gia công. Tốc độ và Cân bằng dùng thân cơ bản.
+- Đã chạy 24 tổ hợp súng và mức đồ họa trên OpenGL Compatibility, kiểm tra đúng lớp hình học, soi súng, ADS, bắn và nạp. Đã xem ảnh ADS của ARC sau khi hạ thước ngắm.
