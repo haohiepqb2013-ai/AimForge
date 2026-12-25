@@ -538,41 +538,77 @@ func shotgun_shape(surface,at: Vector3,size: Vector3,color: Color,rounded=false)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	surface.append_from(mesh,0,Transform3D(basis,at))
 
+func shotgun_bevel(surface,at: Vector3,size: Vector3,color: Color,bevel: float):
+	var half=size*.5
+	var rings=[]
+	for i in range(4):
+		var z=[-half.z,-half.z+bevel,half.z-bevel,half.z][i]
+		var inset=bevel*.65 if i in [0,3] else 0.
+		var x=half.x-inset
+		var y=half.y-inset
+		var corner=bevel*.8
+		var profile=[Vector2(x-corner,y),Vector2(-x+corner,y),Vector2(-x,y-corner),Vector2(-x,-y+corner),Vector2(-x+corner,-y),Vector2(x-corner,-y),Vector2(x,-y+corner),Vector2(x,y-corner)]
+		var ring=PackedVector3Array()
+		for p in profile:ring.append(at+Vector3(p.x,p.y,z))
+		rings.append(ring)
+	var mesh=SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(3):
+		for j in range(8):
+			var next=(j+1)%8
+			mesh.set_color(color.lightened(.08) if j in [0,1,7] or i!=1 else color)
+			for point in [rings[i][j],rings[i+1][j],rings[i+1][next],rings[i][j],rings[i+1][next],rings[i][next]]:
+				mesh.add_vertex(point)
+	for end in [0,3]:
+		mesh.set_color(color.darkened(.12))
+		for j in range(1,7):
+			for point in [rings[end][0],rings[end][j],rings[end][j+1]]:mesh.add_vertex(point)
+	mesh.generate_normals()
+	mesh.index()
+	surface.append_from(mesh.commit(),0,Transform3D.IDENTITY)
+
 func build_shotgun_meshes():
-	var steel=Color("343e48")
-	var dark=Color("1c252e")
-	var bronze=Color("a46e44")
+	var steel=Color("46515b")
+	var dark=Color("202b34")
+	var walnut=Color("734835")
+	var bronze=Color("b48a57")
 	var body=SurfaceTool.new()
 	body.begin(Mesh.PRIMITIVE_TRIANGLES)
-	shotgun_shape(body,Vector3(0,-.003,-.15),Vector3(.149,.144,.34),steel)
-	shotgun_shape(body,Vector3(0,.057,-.17),Vector3(.116,.034,.30),bronze)
-	shotgun_shape(body,Vector3(0,-.032,.135),Vector3(.095,.082,.27),dark)
-	shotgun_shape(body,Vector3(0,-.077,.232),Vector3(.116,.147,.13),bronze)
-	shotgun_shape(body,Vector3(0,-.078,.307),Vector3(.125,.158,.035),dark)
-	shotgun_shape(body,Vector3(0,-.104,-.036),Vector3(.079,.116,.08),dark)
+	shotgun_bevel(body,Vector3(0,-.003,-.15),Vector3(.145,.135,.34),steel,.016)
+	shotgun_bevel(body,Vector3(0,.059,-.17),Vector3(.104,.026,.295),dark,.006)
+	shotgun_bevel(body,Vector3(0,.057,-.176),Vector3(.087,.031,.179),steel,.005)
+	shotgun_bevel(body,Vector3(0,-.034,.127),Vector3(.093,.072,.249),dark,.015)
+	shotgun_bevel(body,Vector3(0,-.071,.227),Vector3(.108,.128,.16),walnut,.021)
+	shotgun_bevel(body,Vector3(0,-.075,.304),Vector3(.113,.136,.039),dark,.012)
+	shotgun_bevel(body,Vector3(0,-.104,-.036),Vector3(.076,.115,.078),dark,.009)
 	shotgun_shape(body,Vector3(0,.004,-.55),Vector3(.08,0,.58),steel,true)
 	shotgun_shape(body,Vector3(0,-.055,-.52),Vector3(.057,0,.46),dark,true)
-	shotgun_shape(body,Vector3(0,.005,-.803),Vector3(.106,0,.074),bronze,true)
-	shotgun_shape(body,Vector3(0,.062,-.744),Vector3(.021,.047,.023),bronze)
+	shotgun_shape(body,Vector3(0,.005,-.801),Vector3(.093,0,.076),dark,true)
+	shotgun_shape(body,Vector3(0,.005,-.823),Vector3(.097,0,.013),bronze,true)
+	shotgun_bevel(body,Vector3(0,.049,-.744),Vector3(.028,.027,.033),dark,.006)
+	shotgun_bevel(body,Vector3(0,.069,-.745),Vector3(.012,.019,.014),Color("f2b46e"),.004)
+	for side in [-1.,1.]:
+		shotgun_shape(body,Vector3(side*.073,.014,-.158),Vector3(.009,.035,.154),dark)
+		shotgun_shape(body,Vector3(side*.078,.008,-.16),Vector3(.006,.009,.104),bronze)
 	var details=SurfaceTool.new()
 	details.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in [-1.,1.]:
-		for z in [-.265,-.06]:
-			shotgun_shape(details,Vector3(side*.075,.022,z),Vector3(.008,.024,.024),bronze)
+		for z in [-.265,-.059]:
+			shotgun_shape(details,Vector3(side*.075,.023,z),Vector3(.009,.023,.023),bronze)
 		for i in range(5):
-			shotgun_shape(details,Vector3(side*.075,-.023,-.23+i*.021),Vector3(.009,.026,.011),dark)
+			shotgun_shape(details,Vector3(side*.075,-.036,-.23+i*.021),Vector3(.009,.016,.01),dark)
 	for i in range(5):
-		shotgun_shape(details,Vector3(0,-.13+i*.022,.327),Vector3(.111,.008,.012),steel)
+		shotgun_shape(details,Vector3(0,-.12+i*.02,.323),Vector3(.102,.008,.01),steel)
 	var cycle=SurfaceTool.new()
 	cycle.begin(Mesh.PRIMITIVE_TRIANGLES)
-	shotgun_shape(cycle,Vector3(0,-.043,-.438),Vector3(.126,.11,.211),bronze)
+	shotgun_bevel(cycle,Vector3(0,-.043,-.438),Vector3(.123,.106,.218),walnut,.018)
 	for i in range(7):
-		shotgun_shape(cycle,Vector3(0,-.043,-.354-.028*i),Vector3(.138,.12,.013),dark)
-	shotgun_shape(cycle,Vector3(-.077,.014,-.104),Vector3(.035,.029,.083),steel)
+		shotgun_bevel(cycle,Vector3(0,-.053,-.354-.028*i),Vector3(.125,.093,.011),dark,.003)
+	shotgun_bevel(cycle,Vector3(-.077,.014,-.104),Vector3(.035,.029,.074),steel,.007)
 	var mag_mesh=SurfaceTool.new()
 	mag_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	shotgun_shape(mag_mesh,Vector3(0,-.122,-.207),Vector3(.108,.12,.134),dark)
-	shotgun_shape(mag_mesh,Vector3(0,-.18,-.207),Vector3(.115,.022,.14),bronze)
+	shotgun_bevel(mag_mesh,Vector3(0,-.122,-.207),Vector3(.105,.12,.132),dark,.011)
+	shotgun_bevel(mag_mesh,Vector3(0,-.177,-.207),Vector3(.112,.023,.14),steel,.006)
 	for data in [["body",body],["cycle",cycle],["mag",mag_mesh],["details",details]]:
 		var mesh=data[1].commit()
 		mesh.surface_set_material(0,g.material_for(g.art_shader))
