@@ -13,6 +13,7 @@ var traces={}
 var last_hit={}
 var eliminated={}
 const BOT_FIELDS=37
+const TEAM_BLUE=Color("38c8ff")
 
 func spawns(n):
 	var out=[]
@@ -28,9 +29,9 @@ func mount():
 	super.mount()
 	if ended!="":return
 	for id in units:
-		scores[id]=[g.room.members[id].name,0]
-		# A small shoulder band distinguishes teammates without a through-wall HUD.
-		g.mesh(units[id].c.actor,Vector3(0,-.43,0),Vector3(.52,.075,.36),g.accent,false,true)
+		var nickname: String=g.room.members[id].name
+		scores[id]=[nickname,0]
+		mark_teammate(units[id].c,nickname)
 	g.squad=preload("res://squad.gd").new(g)
 	if g.room.host:
 		g.squad.begin(g.DuelCourse.new(g,g.course,g.make_actor()))
@@ -42,6 +43,33 @@ func mount():
 			g.squad.units.append(c)
 			poses.append(null)
 	update_badge()
+
+func mark_teammate(character,nickname: String):
+	var markers=Node3D.new()
+	markers.name="CoopInsignia"
+	character.actor.add_child(markers)
+	for arm in character.limbs:
+		var band=g.mesh(arm[0],Vector3(0,-.065,0),Vector3(.22,.105,.23),TEAM_BLUE,false,true)
+		band.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var backing=g.mesh(markers,Vector3(0,-.345,.277),Vector3(.53,.104,.022),TEAM_BLUE,false,true)
+	backing.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var plate=g.mesh(markers,Vector3(0,-.345,.291),Vector3(.50,.079,.010),Color("102638"),false,true)
+	plate.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rear=g.mesh(markers,Vector3(0,-.49,-.251),Vector3(.37,.07,.024),TEAM_BLUE,false,true)
+	rear.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var label=Label3D.new()
+	label.name="ChestName"
+	label.position=Vector3(0,-.345,.299)
+	label.text=nickname
+	label.font=ThemeDB.fallback_font
+	label.font_size=48
+	var width=label.font.get_string_size(nickname,HORIZONTAL_ALIGNMENT_LEFT,-1,label.font_size).x
+	label.pixel_size=minf(.0015,.46/maxf(width,1.))
+	label.modulate=Color("f4fbff")
+	label.outline_size=0
+	label.double_sided=false
+	label.no_depth_test=false
+	markers.add_child(label)
 
 func update_badge():
 	g.squad.badge.text="Địch   %d / %d     •     AI Lv %d"%[g.squad.quota-g.squad.progress,g.squad.quota,g.room.level]
