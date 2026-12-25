@@ -8,6 +8,9 @@ const SPREAD=[1.,1.14,.80,1.07,1.]
 const FLASH=[1.,1.16,1.,1.15,.25]
 const MUZZLE_EXTRA=[0.,.055,.156,.087,.173]
 const RED_DOT_HEIGHT=.146
+const SCOPE_HEIGHT=.149
+const EYEPIECE_DIAMETER=.119
+const SCOPE_GLASS_OFFSET=.009
 const REFLEX_GLASS="""
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
@@ -21,18 +24,31 @@ void fragment(){
 }
 """
 const LENS="""
-shader_type canvas_item;
-uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
-uniform float zoom=2.0;
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform sampler2D scope_view : repeat_disable, filter_linear;
+uniform float eye_alignment=0.0;
+uniform float power=2.0;
 void fragment(){
 	vec2 p=UV-.5;
 	float r=length(p);
-	vec3 image=texture(screen,vec2(.5)+(SCREEN_UV-vec2(.5))/zoom).rgb;
-	float reticle=max(1.0-smoothstep(.001,.004,abs(p.x)),1.0-smoothstep(.001,.004,abs(p.y)));
-	reticle*=smoothstep(.009,.025,r);
-	vec3 inside=mix(image,image*vec3(.85,.92,.88),smoothstep(.12,.47,r));
-	inside=mix(inside,vec3(.045,.055,.048),reticle*.90);
-	COLOR=vec4(mix(inside,vec3(.025,.032,.035),smoothstep(.45,.466,r)),1.0-smoothstep(.488,.498,r));
+	if(r>.497)discard;
+	vec3 image=texture(scope_view,UV).rgb;
+	float aa=max(fwidth(p.x),fwidth(p.y));
+	float thin=1.0-smoothstep(.0012,.0012+aa,min(abs(p.x),abs(p.y)));
+	float thick=thin*smoothstep(.19,.31,r);
+	thick=max(thick,(1.0-smoothstep(.005,.005+aa,min(abs(p.x),abs(p.y))))*smoothstep(.28,.4,r));
+	float marks=0.0;
+	if(power>3.0 && p.y>.032 && p.y<.25){
+		float tick=abs(fract(p.y/.044+.5)-.5)*.044;
+		marks=(1.0-smoothstep(.001,.001+aa,tick))*(1.0-smoothstep(.016,.016+aa,abs(p.x)));
+	}
+	float reticle=max(max(thick,thin*.82)*smoothstep(.003,.008,r),marks);
+	float aperture=smoothstep(.02,.9,eye_alignment)*.45;
+	float pupil=1.0-smoothstep(aperture*.86,aperture+.022,length(p+vec2(0.,(1.0-eye_alignment)*.12)));
+	vec3 inside=mix(image*vec3(.94,.98,.96),vec3(.025,.033,.028),reticle*.88);
+	vec3 glass=vec3(.029,.064,.069)+vec3(.027,.052,.048)*exp(-pow((p.y+p.x*.48+.19)*9.0,2.0));
+	ALBEDO=mix(glass,inside,pupil*smoothstep(.08,.68,eye_alignment));
 }
 """
 
@@ -54,13 +70,9 @@ static func build_visual(g,parent: Node3D,gun: int,parts: Vector3i) -> Node3D:
 	var dark=Color("26313a")
 	var trim=Color("687681")
 	if parts.x>0:
-		var z=-.11 if gun==0 else -.20
 		if parts.x==1:
 			mount_reflex(g,holder,gun,parent==g.weapon)
-		else:
-			g.mesh(holder,Vector3(0,.083,z),Vector3(.092,.037,.15),dark)
-			tube(holder,Vector3(0,.142,z),.124,.23 if parts.x==2 else .33,dark)
-			tube(holder,Vector3(0,.142,z+.09),.136,.037,trim)
+		else:mount_scope(g,holder,gun,parts.x)
 	if parts.z:
 		tube(holder,Vector3(.092,.006,-g.MUZZLES[gun]*.63),.063,.151,dark)
 		tube(holder,Vector3(.092,.006,-g.MUZZLES[gun]*.63-.077),.054,.008,Color("c5d1bd"))
@@ -70,6 +82,56 @@ static func build_visual(g,parent: Node3D,gun: int,parts: Vector3i) -> Node3D:
 		tube(holder,Vector3(0,.008,-g.MUZZLES[gun]-length*.28),width,length,dark)
 		if parts.y in [3,4]:tube(holder,Vector3(0,.008,-g.MUZZLES[gun]-length*.67),width*1.05,.027,trim)
 	return holder
+
+static func scope_rear_z(gun: int,optic: int) -> float:
+	return (-.11 if gun==0 else -.20)+(.115 if optic==2 else .152)
+
+static func mount_scope(g,holder: Node3D,gun: int,optic: int):
+	var z=-.11 if gun==0 else -.20
+	var rear=scope_rear_z(gun,optic)
+	var mount=Node3D.new()
+	mount.name="ScopeBody"
+	holder.add_child(mount)
+	var steel=Color("3b4448")
+	var rubber=Color("20262a")
+	for offset in [-.052,.049]:
+		g.mesh(mount,Vector3(0,.087,z+offset),Vector3(.079,.052,.037),steel)
+	tube(mount,Vector3(0,SCOPE_HEIGHT,z),.098,.222 if optic==2 else .292,steel,32)
+	tube(mount,Vector3(0,SCOPE_HEIGHT,z-(.098 if optic==2 else .144)),.141 if optic==2 else .163,.067,steel,32)
+	tube(mount,Vector3(0,SCOPE_HEIGHT,rear-.038),.142,.037,steel,32)
+	var rim=MeshInstance3D.new()
+	var rubber_ring=TorusMesh.new()
+	rubber_ring.inner_radius=.060
+	rubber_ring.outer_radius=.076
+	rubber_ring.rings=40
+	rubber_ring.ring_segments=10
+	var rim_material=StandardMaterial3D.new()
+	rim_material.albedo_color=rubber
+	rim_material.roughness=.84
+	rubber_ring.material=rim_material
+	rim.mesh=rubber_ring
+	rim.position=Vector3(0,SCOPE_HEIGHT,rear-.003)
+	rim.rotation.x=PI*.5
+	rim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mount.add_child(rim)
+	for i in range(3):
+		tube(mount,Vector3(0,SCOPE_HEIGHT,rear-.021-i*.009),.140,.004,Color("4d5656"),32)
+	var dial=tube(mount,Vector3(0,.209,z+.012),.052,.041,rubber)
+	dial.rotation=Vector3.ZERO
+	var side=tube(mount,Vector3(.058,SCOPE_HEIGHT,z+.014),.041,.033,rubber)
+	side.rotation=Vector3(0,0,PI*.5)
+	g.mesh(mount,Vector3(0,.23,z+.013),Vector3(.017,.004,.006),Color("d3c4a0"))
+	var eye=MeshInstance3D.new()
+	eye.name="Eyepiece"
+	eye.position=Vector3(0,SCOPE_HEIGHT,rear+SCOPE_GLASS_OFFSET)
+	var disc=QuadMesh.new()
+	disc.size=Vector2.ONE*EYEPIECE_DIAMETER
+	eye.mesh=disc
+	eye.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mount.add_child(eye)
+	var material=g.material_for(g.make_shader(LENS))
+	material.set_shader_parameter("power",2. if optic==2 else 4.)
+	eye.material_override=material
 
 static func mount_reflex(g,holder: Node3D,gun: int,viewmodel: bool):
 	var mount=Node3D.new()
@@ -103,12 +165,12 @@ static func mount_reflex(g,holder: Node3D,gun: int,viewmodel: bool):
 	glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mount.add_child(glass)
 
-static func tube(parent: Node3D,pos: Vector3,width: float,length: float,color: Color):
+static func tube(parent: Node3D,pos: Vector3,width: float,length: float,color: Color,segments=16):
 	var mesh=CylinderMesh.new()
 	mesh.top_radius=width*.5
 	mesh.bottom_radius=width*.5
 	mesh.height=length
-	mesh.radial_segments=16
+	mesh.radial_segments=segments
 	mesh.rings=0
 	var material=StandardMaterial3D.new()
 	material.albedo_color=color

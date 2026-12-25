@@ -171,6 +171,7 @@ var floor_shader
 var view_shader
 const MUZZLES=[0.295,0.53,0.76,0.86,1.06,.84]
 const AIM_HEIGHT=[.1,.134,.147,.15,.157,.161]
+const WEAPON_VIEW_SCALE=.175
 const ZOOMS=[1.,1.25,2.,4.,1.45,6.]
 const STOCK=[0,4,1,3,5,0]
 const LENSES=["Thước ngắm 1×","Chấm đỏ 1.25×","Ống gọn 2×","Ống tầm xa 4×","Holo 1.45×","Ống chính xác 6×"]
@@ -412,6 +413,7 @@ func btn(t,x,y,w,fn,active=false,h=44):
 	return b
 func shell(page,title):
 	reset_motion()
+	if gear:gear.stop_scope()
 	if page!=7 and room and room.active():room.close()
 	commit_numbers()
 	if mission:mission.leave()
@@ -1547,7 +1549,7 @@ func pose_weapon(dt):
 	fx_age+=dt
 	var amp=[0.9,0.52,0.79,1.17,1.36,1.75][active_weapon]*gear.Attachments.RECOIL[barrel]
 	var recoil=amp*minf(1.0,(a+0.005)*90.0)*exp(-17.0*a)*cos(a*23.0)
-	var macro=0.175
+	var macro=WEAPON_VIEW_SCALE
 	var ratio=hfov/1.257
 	var back=[-0.495,-0.59,-0.617,-0.66,-0.69,-.62][active_weapon]
 	var pose=Vector3(0.258+travel,-0.213+breathing,back)
@@ -1555,10 +1557,15 @@ func pose_weapon(dt):
 		pose=Vector3(0.174+travel,-0.17+breathing,back)
 	var iron_pitch=0.
 	var ads_pose=Vector3(0,-AIM_HEIGHT[last_scope],-0.39)
+	var scoped=gear.parts.x>=2
 	if not gear.pulse() and mode!=3:
-		ads_pose.z=gear.IRON_ADS_DEPTH[active_weapon]
-		ads_pose.y=-gear.Attachments.RED_DOT_HEIGHT if gear.parts.x==1 else -.092
-		if gear.parts.x==0:
+		if scoped:
+			var rear=gear.Attachments.scope_rear_z(active_weapon,gear.parts.x)+gear.Attachments.SCOPE_GLASS_OFFSET
+			ads_pose=Vector3(0,-gear.Attachments.SCOPE_HEIGHT,-gear.SCOPE_EYE_RELIEF/macro-rear)
+		elif gear.parts.x==1:
+			ads_pose=Vector3(0,-gear.Attachments.RED_DOT_HEIGHT,gear.REFLEX_ADS_DEPTH[active_weapon])
+		else:
+			ads_pose=Vector3(0,-.092,gear.IRON_ADS_DEPTH[active_weapon])
 			var lift=.024 if active_weapon==0 else .043
 			var front=[.25,.35,.35,.35,.35,.745][active_weapon]
 			ads_pose.y-=lift
@@ -1570,15 +1577,17 @@ func pose_weapon(dt):
 		ads_pose=line.origin
 	pose=pose.lerp(ads_pose,ease)
 	pose.y-=sin(ads*PI)*0.016
-	pose.z+=recoil*0.056
+	if scoped:
+		pose.x+=.045*sin(ads*PI)
+		pose.y-=.025*sin(ads*PI)
+	pose.z+=recoil*lerpf(.056,.017,ease) if scoped else recoil*.056
 	weapon.position=pose*Vector3(ratio,ratio,1)*macro
 	weapon.scale=Vector3(ratio,ratio,1)*macro
 	weapon.rotation=Vector3(iron_pitch*ease+(0.049*(1-ease)+recoil*0.094*(1-0.66*ease))*ratio,0.18*(1.0-ease)*ratio,-0.032*(1.0-ease)-0.083*sin(ads*PI)+0.023*recoil)
 	if sprinting and fair():
 		weapon.rotation.z+=.057*sin(run_phase)*move
 		weapon.rotation.x+=.029*sin(run_phase*2.)*move
-	var scoped=gear.parts.x>=2 and ads>=.92
-	weapon.visible=opt("Gun") and not scoped and (last_scope not in [2,3,5] or ads<0.90)
+	weapon.visible=opt("Gun") and (last_scope not in [2,3,5] or ads<0.90)
 	moving_part.position.z=0.052*sin(min(1.0,a/0.083)*PI)
 	hands.position.z=-recoil*0.005
 	burst.visible=opt("Flash") and a<0.034 and ease<0.75

@@ -1,9 +1,16 @@
 extends RefCounted
 
 const Attachments=preload("res://attachments.gd")
-const IRON_ADS_DEPTH=[-.64,-.78,-.88,-.94,-1.00,-.89]
+const IRON_ADS_DEPTH=[-.46,-.35,-.38,-.39,-.42,-.37]
+const REFLEX_ADS_DEPTH=[-.43,-.31,-.33,-.35,-.36,-.33]
+const SCOPE_EYE_RELIEF=.037
+const VIEWMODEL_LAYER=1<<17
 var parts=Vector3i.ZERO
-var scope_window: ColorRect
+var scope_feed: SubViewport
+var scope_camera: Camera3D
+var scope_glass: ShaderMaterial
+var scoped_cue: Label
+var scoped_cue_y=0.
 var lamp: SpotLight3D
 var lamp_on=false
 var reflex_glass: ShaderMaterial
@@ -50,24 +57,57 @@ func save_bot_attachments(value,id):
 	attachments_menu(id)
 
 func fitted_optics(ads: float):
-	if is_instance_valid(scope_window):scope_window.visible=parts.x>=2 and ads>=.92 and g.opt("Gun")
+	if is_instance_valid(scope_feed):
+		var alignment=smoothstep(.45,1.,ads)
+		var active=alignment>.02 and g.weapon.visible
+		var update=SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+		if scope_feed.render_target_update_mode!=update:scope_feed.render_target_update_mode=update
+		scope_glass.set_shader_parameter("eye_alignment",alignment if active else 0.)
+		if active:
+			scope_camera.global_transform=g.cam.global_transform
+			var power=2. if parts.x==2 else 4.
+			var ratio=tan(deg_to_rad(g.hip_fov())*.5)/1.257
+			scope_camera.fov=rad_to_deg(2.*atan(Attachments.EYEPIECE_DIAMETER*g.WEAPON_VIEW_SCALE*ratio/(2.*SCOPE_EYE_RELIEF*power)))
+		if active and is_instance_valid(g.cue) and not is_instance_valid(scoped_cue):
+			scoped_cue=g.cue
+			scoped_cue_y=scoped_cue.position.y
+			scoped_cue.position.y=66.
+		elif not active:restore_scope_cue()
 	if is_instance_valid(lamp):lamp.visible=lamp_on and g.playing and g.weapon.visible and not g.blade.active()
+
+func stop_scope():
+	restore_scope_cue()
+	if is_instance_valid(scope_feed):
+		scope_feed.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		scope_glass.set_shader_parameter("eye_alignment",0.)
+
+func restore_scope_cue():
+	if is_instance_valid(scoped_cue):scoped_cue.position.y=scoped_cue_y
+	scoped_cue=null
 
 func mount_accessories(id):
 	if parts==Vector3i.ZERO:return
-	Attachments.build_visual(g,g.weapon,id,parts)
+	var holder=Attachments.build_visual(g,g.weapon,id,parts)
 	if parts.x>=2:
-		scope_window=ColorRect.new()
-		scope_window.name="AttachmentScope"
-		scope_window.position=Vector2(400,120)
-		scope_window.size=Vector2(480,480)
-		scope_window.z_index=-2
-		scope_window.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		scope_window.visible=false
-		var material=g.material_for(g.make_shader(Attachments.LENS))
-		material.set_shader_parameter("zoom",2. if parts.x==2 else 4.)
-		scope_window.material=material
-		g.ui.add_child(scope_window)
+		var glass=holder.get_node("ScopeBody/Eyepiece")
+		scope_glass=glass.material_override
+		scope_feed=SubViewport.new()
+		scope_feed.name="ScopeFeed"
+		var resolution=[256,384,512,640][int(g.opt("Quality"))]
+		scope_feed.size=Vector2i(resolution,resolution)
+		scope_feed.world_3d=g.cam.get_world_3d()
+		scope_feed.gui_disable_input=true
+		scope_feed.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		g.weapon.add_child(scope_feed)
+		scope_camera=Camera3D.new()
+		scope_camera.keep_aspect=Camera3D.KEEP_WIDTH
+		scope_camera.cull_mask=g.cam.cull_mask & ~VIEWMODEL_LAYER
+		scope_camera.environment=g.cam.environment
+		scope_camera.near=.07
+		scope_camera.far=g.cam.far
+		scope_feed.add_child(scope_camera)
+		scope_camera.current=true
+		scope_glass.set_shader_parameter("scope_view",scope_feed.get_texture())
 	if parts.z:
 		lamp=SpotLight3D.new()
 		lamp.spot_range=19.
@@ -289,10 +329,10 @@ func pose_anchor():
 func equip(id):
 	inspect_left=0.
 	receiver_material=null
-	if is_instance_valid(scope_window):
-		if scope_window.get_parent():scope_window.get_parent().remove_child(scope_window)
-		scope_window.queue_free()
-	scope_window=null
+	stop_scope()
+	scope_feed=null
+	scope_camera=null
+	scope_glass=null
 	lamp=null
 	park_visuals()
 	g.wipe(g.weapon)
@@ -337,6 +377,9 @@ func equip(id):
 	if visual_weapon:
 		g.burst.position=visual_weapon.socket()
 		mag.visible=false
+	if is_instance_valid(scope_feed):
+		for visual in g.weapon.find_children("*","VisualInstance3D",true,false):
+			visual.layers=VIEWMODEL_LAYER
 	g.burst.visible=false
 	g.fx_age=1.0
 	g.fire_light=0

@@ -80,7 +80,7 @@
 ## ADS và phụ kiện offline
 
 - Góc ADS cơ khí của P9, V12, ARC, L40, S7 và SG8 đẩy súng xa camera hơn, hạ thân và căn lại đầu ruồi. Giữ thước chữ U, FOV, điểm bắn và hướng ray. Giá trị ADS của súng laser và bài đo Sensitivity giữ như trước.
-- Cài đặt → Vũ khí → Phụ kiện vũ khí lưu cấu hình riêng theo từng khẩu. Có thước chữ U, red dot 1×, ống ngắm 2× và 4×, đèn gắn bên hông và năm lựa chọn nòng tính cả nòng tiêu chuẩn. Ống 2× và 4× phóng đại vùng trong kính từ khung hình, không thay FOV camera. Phím mặc định `L` bật tắt đèn và đổi được ở mục Điều khiển.
+- Cài đặt → Vũ khí → Phụ kiện vũ khí lưu cấu hình riêng theo từng khẩu. Có thước chữ U, red dot 1×, ống ngắm 2× và 4×, đèn gắn bên hông và năm lựa chọn nòng tính cả nòng tiêu chuẩn. Ống 2× và 4× dựng cảnh trong kính trên mô hình súng qua camera phụ. FOV chính giữ nguyên. Phím mặc định `L` bật tắt đèn và đổi được ở mục Điều khiển.
 - Năm lựa chọn nòng thay đổi thời gian ADS, độ giật, độ tán đạn ghém của SG8 hoặc độ sáng chớp đầu nòng. Mục phụ kiện hiện hệ số so với nòng tiêu chuẩn trước khi vào trận.
 - Bật Tự chọn theo vai trò ở mục Bot tập luyện và Vượt ải để bot nhận bộ phụ kiện theo khẩu, vị trí trong đội và ải. Tính năng phụ kiện hiện áp dụng offline. Duel Online và Co-op dùng cấu hình súng cơ bản, đồng thời nhận phần căn lại ADS.
 - Godot 4.8 OpenGL Compatibility xác nhận ADS 1× giữ FOV trên cả sáu khẩu, red dot, ống 2× và 4×, đèn, nạp đạn và cấu hình bot trong Duel tập luyện và Vượt ải Nhà xe 07. Smoke tổng đạt.
@@ -91,3 +91,10 @@
 - P9, V12, ARC, L40 và S7 dùng thân, thoi và băng đạn AFM chi tiết với ốp và dải màu riêng ở Đẹp, chốt và đường khía ở Ultra. SG8 giữ mẫu riêng và thêm ốp báng, gân nóc cùng dải khía.
 - ADS cơ khí giữ khe chữ U. Red dot căn qua cửa kính, ống 2× và 4× dùng khung phóng đại riêng. Vật liệu thân súng góc nhìn thứ nhất loại phần báng sát camera khi ADS với các súng dài, giữ thân súng đầy đủ khi thoát ADS hoặc ở góc nhìn thứ ba. FOV và hướng bắn giữ nguyên.
 - Kiểm tra 24 tổ hợp sáu súng với bốn mức đồ họa, gồm red dot, chớp đầu nòng, bắn và nạp đạn. Kiểm tra riêng thước cơ khí, red dot và hai ống phóng đại trên OpenGL Compatibility, đồng thời đối chiếu ảnh ARC trước và trong ADS.
+
+## Tư thế ADS và khung nhìn trong ống ngắm
+
+- Cả sáu khẩu kéo sát về camera khi nâng súng. Thước chữ U và red dot có vị trí riêng. Báng súng dài nằm ngoài vùng ngắm ở góc nhìn thứ nhất khi ADS.
+- Ống 2× và 4× có thân, đế và viền cao su. Khi nâng súng, vùng sáng trong kính mở dần theo độ căn mắt. Camera phụ dựng góc nhìn phóng đại qua kính, loại lớp tay và súng góc nhìn thứ nhất khỏi ảnh trong ống. Tâm 2× đơn giản, tâm 4× có vạch chia. Camera phụ ngừng dựng khi hạ súng hoặc về menu.
+- FOV camera chính và hướng bắn giữ nguyên. Phụ kiện vẫn áp dụng offline theo phạm vi hiện có.
+- Kiểm tra cả sáu khẩu với bốn kiểu ngắm trên Godot 4.8 OpenGL Compatibility. Xác nhận chuyển động nâng súng, FOV chính, hình hai mức phóng đại trong kính và tắt camera phụ khi thoát ngắm hoặc về menu. Đã xem ảnh 2× và 4× trong game.
