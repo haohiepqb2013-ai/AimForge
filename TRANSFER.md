@@ -98,3 +98,5 @@
 - Ống 2× và 4× có thân, đế và viền cao su. Khi nâng súng, vùng sáng trong kính mở dần theo độ căn mắt. Camera phụ dựng góc nhìn phóng đại qua kính, loại lớp tay và súng góc nhìn thứ nhất khỏi ảnh trong ống. Tâm 2× đơn giản, tâm 4× có vạch chia. Camera phụ ngừng dựng khi hạ súng hoặc về menu.
 - FOV camera chính và hướng bắn giữ nguyên. Phụ kiện vẫn áp dụng offline theo phạm vi hiện có.
 - Kiểm tra cả sáu khẩu với bốn kiểu ngắm trên Godot 4.8 OpenGL Compatibility. Xác nhận chuyển động nâng súng, FOV chính, hình hai mức phóng đại trong kính và tắt camera phụ khi thoát ngắm hoặc về menu. Đã xem ảnh 2× và 4× trong game.
+- Sửa lỗi nhìn xuyên thân V12, ARC và SG8 khi ADS. Thêm mặt kín theo lát cắt của mô hình khi phần báng sát camera được ẩn. Mặt kín chỉ xuất hiện ở góc nhìn thứ nhất và nằm dưới thước ngắm. Giữ góc ADS và FOV đã chốt.
+- Kiểm tra 24 tổ hợp gồm ba khẩu, thước chữ U hoặc red dot và bốn mức đồ họa. Xem ảnh trên bản đồ Nhà kính ở mức Đẹp, kiểm tra phần thân kín khi ngắm và mặt che biến mất khi hạ súng.

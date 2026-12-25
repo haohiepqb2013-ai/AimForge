@@ -160,6 +160,10 @@ void fragment(){
 var arm_shader: Shader
 var arm_material: ShaderMaterial
 var receiver_material: ShaderMaterial
+var receiver_cap: MeshInstance3D
+var receiver_sections={}
+var receiver_section=-1
+const RECEIVER_CUT_STEPS=16
 var inspect_left=0.
 
 func inspect_weapon():
@@ -185,10 +189,55 @@ func configure_arms(bounce: Vector3):
 
 func pose_receiver(ads: float,flash: float):
 	if not receiver_material:return
-	# Move the first-person stock cut forward as ADS settles.
-	var limit=lerpf(.42,-.043,smoothstep(.49,.93,ads))
+	var cut=smoothstep(.49,.93,ads)
+	var limit=lerpf(.42,-.043,cut)
+	if is_instance_valid(receiver_cap):
+		var section=roundi(cut*RECEIVER_CUT_STEPS)
+		limit=lerpf(.42,-.043,float(section)/RECEIVER_CUT_STEPS)
+		if section!=receiver_section:
+			receiver_section=section
+			receiver_cap.mesh=receiver_section_mesh(g.rig.mesh,section,limit)
+			receiver_cap.visible=receiver_cap.mesh!=null
 	receiver_material.set_shader_parameter("rear_limit",limit)
 	receiver_material.set_shader_parameter("flash_strength",flash)
+
+func receiver_section_mesh(source: ArrayMesh,section: int,limit: float) -> ArrayMesh:
+	if section==0:return null
+	var key="%d/%d"%[source.get_instance_id(),section]
+	if receiver_sections.has(key):return receiver_sections[key]
+	var points=PackedVector2Array()
+	for surface_index in range(source.get_surface_count()):
+		var arrays=source.surface_get_arrays(surface_index)
+		var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+		var indexed=not indices.is_empty()
+		var vertex_count=indices.size() if indexed else vertices.size()
+		for start in range(0,vertex_count,3):
+			for edge in range(3):
+				var first=start+edge
+				var second=start+(edge+1)%3
+				var a=vertices[indices[first] if indexed else first]
+				var b=vertices[indices[second] if indexed else second]
+				if (a.z>=limit)==(b.z>=limit):continue
+				var point=a.lerp(b,(limit-a.z)/(b.z-a.z))
+				points.append(Vector2(point.x,point.y))
+	var mesh: ArrayMesh
+	if points.size()>=3:
+		var outline=Geometry2D.convex_hull(points)
+		if outline.size()>3:
+			outline.remove_at(outline.size()-1)
+			var triangles=Geometry2D.triangulate_polygon(outline)
+			if not triangles.is_empty():
+				var cap=SurfaceTool.new()
+				cap.begin(Mesh.PRIMITIVE_TRIANGLES)
+				cap.set_color(Color("303944"))
+				cap.set_normal(Vector3.BACK)
+				for index in triangles:
+					var point=outline[index]
+					cap.add_vertex(Vector3(point.x,point.y,limit+.00035))
+				mesh=cap.commit()
+	receiver_sections[key]=mesh
+	return mesh
 # Round-local magazines, animated swap/reload, and the continuous tracking emitter.
 const CAP=[15,32,30,12,5,8]
 const SECS=[1.14,1.42,1.56,1.75,2.08,2.35]
@@ -329,6 +378,8 @@ func pose_anchor():
 func equip(id):
 	inspect_left=0.
 	receiver_material=null
+	receiver_cap=null
+	receiver_section=-1
 	stop_scope()
 	scope_feed=null
 	scope_camera=null
@@ -357,6 +408,12 @@ func equip(id):
 		if id>0 and not pulse() and g.mode!=3:
 			receiver_material=g.weapon_mat.duplicate()
 			g.rig.material_override=receiver_material
+			if id in [1,2,5]:
+				receiver_cap=MeshInstance3D.new()
+				receiver_cap.name="ADSReceiverCap"
+				receiver_cap.material_override=g.weapon_mat
+				receiver_cap.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				g.rig.add_child(receiver_cap)
 			pose_receiver(0.,0.)
 		g.moving_part=weapon_piece(g.weapon,id,"cycle",premium,g.weapon_mat)
 		g.moving_part.visible=not pulse()
@@ -669,9 +726,9 @@ func weapon_piece(parent,id,part,premium,material=null):
 		piece=mesh_piece(parent,meshes[part],material)
 	else:
 		piece=g.art(parent,("u" if premium else "")+part+str(id),material)
-		if part==("cycle" if id==0 else "body"):
-			var irons=mesh_piece(piece,meshes.irons,material)
-			irons.name="IronSights"
+	if part==("cycle" if id==0 else "body"):
+		var irons=mesh_piece(piece,meshes.irons,material)
+		irons.name="IronSights"
 	var quality=int(g.opt("Quality")) if material else g.enemy_tier()
 	if part=="body" and quality>=2:
 		for layer in (["trim","details"] if premium else ["trim"]):
@@ -808,7 +865,9 @@ func build_shotgun_meshes():
 	shotgun_shape(body,Vector3(0,-.055,-.52),Vector3(.057,0,.46),dark,true)
 	shotgun_shape(body,Vector3(0,.005,-.801),Vector3(.093,0,.076),dark,true)
 	shotgun_shape(body,Vector3(0,.005,-.823),Vector3(.097,0,.013),bronze,true)
-	iron_sights(body,-.745,.047,.057)
+	var irons=SurfaceTool.new()
+	irons.begin(Mesh.PRIMITIVE_TRIANGLES)
+	iron_sights(irons,-.745,.047,.057)
 	for side in [-1.,1.]:
 		shotgun_shape(body,Vector3(side*.073,.014,-.158),Vector3(.009,.035,.154),dark)
 		shotgun_shape(body,Vector3(side*.078,.008,-.16),Vector3(.006,.009,.104),bronze)
@@ -840,6 +899,9 @@ func build_shotgun_meshes():
 	shotgun_bevel(mag_mesh,Vector3(0,-.122,-.207),Vector3(.105,.12,.132),dark,.011)
 	shotgun_bevel(mag_mesh,Vector3(0,-.177,-.207),Vector3(.112,.023,.14),steel,.006)
 	shotgun_meshes=store_weapon_parts(body,cycle,mag_mesh,trim,details)
+	var iron_mesh=irons.commit()
+	iron_mesh.surface_set_material(0,g.material_for(g.art_shader))
+	shotgun_meshes.irons=iron_mesh
 
 static func pattern(axis,shot_seed=-1,spread=1.):
 	var right=axis.cross(Vector3.UP).normalized()
