@@ -1,5 +1,7 @@
 extends RefCounted
 const Pawn=preload("res://net_pawn.gd")
+const TEAM_BLUE=Color("38c8ff")
+const TEAM_RED=Color("f03545")
 var g
 var units={}
 var loaded={1:true}
@@ -104,6 +106,8 @@ func mount():
 		if r.members[id].watch:continue
 		var p=Pawn.new(g,id,spots[units.size()] if r.host else g.base_pos)
 		units[id]=p
+		if r.coop or count==2:
+			add_armband(p.c,TEAM_BLUE if r.coop or id==1 else TEAM_RED)
 		if id==r.uid:
 			me=p
 			g.course.fight.player=p.body
@@ -123,6 +127,11 @@ func mount():
 	g.weapon.visible=false
 	g.reticle.visible=false
 	if r.host:received=true
+
+func add_armband(character,color: Color):
+	var band=g.mesh(character.limbs[1][0],Vector3(0,-.08,0),Vector3(.22,.115,.23),color,false,true)
+	band.name="TeamArmband"
+	band.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func depart(id):
 	if not units.has(id):return

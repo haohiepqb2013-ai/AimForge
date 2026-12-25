@@ -13,8 +13,6 @@ var traces={}
 var last_hit={}
 var eliminated={}
 const BOT_FIELDS=37
-const TEAM_BLUE=Color("38c8ff")
-const ENEMY_ORANGE=Color("ff6738")
 
 func spawns(n):
 	var out=[]
@@ -31,7 +29,6 @@ func mount():
 	if ended!="":return
 	for id in units:
 		scores[id]=[g.room.members[id].name,0]
-		add_armband(units[id].c,TEAM_BLUE)
 	g.squad=preload("res://squad.gd").new(g)
 	if g.room.host:
 		g.squad.begin(g.DuelCourse.new(g,g.course,g.make_actor()))
@@ -42,13 +39,8 @@ func mount():
 			c.actor.visible=false
 			g.squad.units.append(c)
 			poses.append(null)
-	for c in g.squad.units:add_armband(c,ENEMY_ORANGE)
+	for c in g.squad.units:add_armband(c,TEAM_RED)
 	update_badge()
-
-func add_armband(character,color: Color):
-	var band=g.mesh(character.limbs[1][0],Vector3(0,-.08,0),Vector3(.22,.115,.23),color,false,true)
-	band.name="TeamArmband"
-	band.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func update_badge():
 	g.squad.badge.text="Địch   %d / %d     •     AI Lv %d"%[g.squad.quota-g.squad.progress,g.squad.quota,g.room.level]

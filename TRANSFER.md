@@ -42,7 +42,8 @@
 - Đã kiểm tra tên và dấu hiệu trên máy chủ, máy khách và góc khán giả. Đã xem ảnh dựng bằng OpenGL Compatibility để căn bảng tên cao hơn phần tay cầm súng.
 - Bộ kiểm tra Online và co-op chạy lại sau khi căn bảng tên đã qua kiểm tra đồng bộ SG8. Một lượt thử trước đó có viên đạn ghém đồng bộ đúng hướng nhưng mục tiêu còn 3 HP, nên bài khẳng định hạ gục trượt ở lượt đó.
 
-## Nhận diện phe bằng băng tay trong co-op
+## Nhận diện phe bằng băng tay
 
-- Đồng minh đeo băng xanh lam ở bắp tay trái. Boss và bot địch đeo băng cam ở cùng vị trí. Băng đi theo hoạt ảnh tay. Phương án này thay bảng tên trước ngực và dấu lưng cũ.
-- Kiểm tra Nhà xe 07 trên máy chủ, máy khách và góc khán giả. Cả hai phe có đúng màu và đúng tay.
+- Co-op dùng băng xanh lam ở bắp tay trái cho người chơi và băng đỏ cùng vị trí cho boss, bot địch. Phương án này thay bảng tên trước ngực và dấu lưng cũ.
+- Duel Online 1 đấu 1 dùng băng xanh cho chủ phòng và đỏ cho khách. Màu của mỗi người giống nhau trên hai máy và ở góc khán giả.
+- Godot 4.8 xác nhận đúng màu, đúng tay và không còn bảng tên trong cả hai chế độ. Bài thử có `DUEL_OPPOSITE_ARMBANDS_OK` và `COOP_LEFT_ARMBANDS_OK`.
