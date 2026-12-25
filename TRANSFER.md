@@ -49,3 +49,9 @@
 - Godot 4.8 xác nhận đúng màu, đúng tay và không còn bảng tên trong cả hai chế độ. Bài thử có `DUEL_OPPOSITE_ARMBANDS_OK` và `COOP_LEFT_ARMBANDS_OK`.
 - Băng xanh có một vạch sáng, băng đỏ có hai vạch sáng chạy quanh băng. Bài thử co-op và Duel 1 đấu 1 xác nhận số vạch trên máy chủ, máy khách và góc khán giả.
 - Trong co-op, phím mặc định `T` mở camera mũ của đồng đội ở góc trên bên phải. Nhấn tiếp để đổi đồng đội hoặc tắt.
+
+## Trèo vật cản và trang phục bot
+
+- Bot AI từ Lv 1 đến Lv 5 có thể vượt tường thấp khi di chuyển. Bản đồ có địa hình dùng cùng kiểm tra khoảng hở, chiều cao và điểm đáp như người chơi. Bot không bắn trong lúc trèo, rồi tìm lại đường sau khi đáp.
+- Có bốn phối màu bot mới trên mẫu AFM cổ điển gồm xanh đá, cát sa mạc, ô liu và xám than. Chế độ theo ải và ngẫu nhiên dùng bốn phối màu này. Co-op áp dụng phối màu qua dữ liệu bot hiện có.
+- Godot 4.8 qua kiểm tra trèo của cả năm cấp AI, từ chối tường cao và điểm đáp thiếu khoảng trống. Bài thử Nhà xe 07 xác nhận bốn phối màu trên máy chủ, máy khách và góc khán giả. Bài thử Duel bản đồ mặc định có `MVP_VAULT_OK`.

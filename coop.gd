@@ -153,6 +153,7 @@ func replicate(c,s,dt):
 	var b=c.fight.enemy
 	b.hp=int(s[11])
 	b.unpack_visual(int(s[36]))
+	c.fight.apply_bot_uniform(c)
 	c.rig_mantle=bool(int(s[36])&(1<<17))
 	if phase==c.Phase.DOWN:
 		if c.phase!=phase:

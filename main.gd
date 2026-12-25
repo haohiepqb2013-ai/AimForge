@@ -139,6 +139,7 @@ var actions={}
 var hint_line
 var art_cache={}
 var sentinel_mat
+var bot_uniform_cache={}
 var floor_mat
 var moving_part
 var burst
@@ -909,18 +910,21 @@ void fragment(){
 	art_shader=make_shader("""
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+uniform vec3 bot_cloth=vec3(1.0);
 void fragment(){
-	ALBEDO=COLOR.rgb;
+	vec3 c=COLOR.rgb;
+	ALBEDO=c.r>c.g*1.9?c:c*bot_cloth;
 }
 """)
 	sentinel_mat=material_for(make_shader("""
 shader_type spatial;
 render_mode unshaded,cull_disabled;
+uniform vec3 bot_cloth=vec3(1.0);
 void fragment(){
 	vec3 c=COLOR.rgb;
 	float l=dot(c,vec3(.3,.6,.1));
 	if(c.r>c.g*1.9) c=vec3(.83,.39,.14);
-	else c=mix(vec3(.095,.118,.125),vec3(.38,.415,.31),l);
+	else c=mix(vec3(.095,.118,.125),vec3(.38,.415,.31),l)*bot_cloth;
 	ALBEDO=c;
 }
 """))
@@ -1178,6 +1182,7 @@ func build():
 	respawn_time=0.
 	casings=null
 	wipe(arena)
+	bot_uniform_cache.clear()
 	gear.park_visuals()
 	wipe(weapon)
 	arena.visible=true

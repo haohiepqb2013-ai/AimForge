@@ -5,6 +5,12 @@ const DRESS=2.35
 const HANDOVER=1.13
 const LABELS=["Đầu","Thân","Tay phải","Tay trái","Chân phải","Chân trái"]
 const REGEN=45
+const BOT_CLOTH=[
+	Vector3(.62,.91,1.52), # Slate blue
+	Vector3(1.43,1.10,.59), # Desert sand
+	Vector3(.72,1.33,.68), # Woodland olive
+	Vector3(.74,.74,.84), # Charcoal
+]
 const Travel=preload("res://stealth.gd")
 const SPEED=Travel.RUN
 static func run_sway(phase):
@@ -236,6 +242,25 @@ func reset_player():
 	g.gear.changing=0.
 	g.cooldown=0.
 
+var applied_bot_skin=-1
+
+func apply_bot_uniform(c):
+	if applied_bot_skin==enemy.skin:return
+	applied_bot_skin=enemy.skin
+	var pieces=[c.actor.get_child(0)]
+	for leg in c.joints:pieces.append_array([leg[1],leg[2]])
+	for arm in c.limbs:pieces.append_array(arm)
+	for piece in pieces:
+		if not piece.has_meta("base_uniform_material"):
+			piece.set_meta("base_uniform_material",piece.get_active_material(0))
+		var base: ShaderMaterial=piece.get_meta("base_uniform_material")
+		var key="%d/%d"%[base.get_instance_id(),enemy.skin]
+		if not g.bot_uniform_cache.has(key):
+			var material=base.duplicate()
+			material.set_shader_parameter("bot_cloth",BOT_CLOTH[enemy.skin])
+			g.bot_uniform_cache[key]=material
+		piece.material_override=g.bot_uniform_cache[key]
+
 func dress_bot(c):
 	var id=(c.slot+g.current_map)%4
 	if g.visual("Bot skins"):
@@ -243,6 +268,7 @@ func dress_bot(c):
 		rng.randomize()
 		id=rng.randi_range(0,3)
 	enemy.dress(id)
+	apply_bot_uniform(c)
 
 func reset_wave(c):
 	if primary<0:primary=g.active_weapon

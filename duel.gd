@@ -441,7 +441,7 @@ var vault_check=0.
 
 # Test the entire arc against expanded cover, not just the landing cell.
 func try_climb(dest):
-	if climb or skill<3 or not g.custom or vault_check>0 or glide.remaining>0 or visual_jump>0 or field.jump_speed>0:return false
+	if climb or not g.custom or vault_check>0 or glide.remaining>0 or visual_jump>0 or field.jump_speed>0:return false
 	if phase not in [Phase.CLOSE,Phase.RUN,Phase.STRAFE,Phase.SWING] or shift.length()>.02:return false
 	if fight.enemy.limp() or fight.enemy.busy() or fight.bot_reload>0 or blade.time>0:return false
 	var start=anchor()
@@ -476,7 +476,7 @@ func try_climb(dest):
 
 func try_vault(dest):
 	if g.terrain:return try_climb(dest)
-	if skill<2 or not g.free_zone() or fight.enemy.limp() or fight.enemy.busy():return false
+	if not g.free_zone() or fight.enemy.limp() or fight.enemy.busy():return false
 	if vault_check>0 or field.jump_cd>0 or glide.remaining>0 or visual_jump>0 or shift.length()>.02:return false
 	if phase not in [Phase.RUN,Phase.CLOSE,Phase.STRAFE] or field.silent(self):return false
 	vault_check=.24
@@ -525,6 +525,7 @@ func vault_step(dt):
 		if vault_left<=0.:
 			climb=null
 			climb_weight=0.
+			rig_mantle=false
 			visual_jump=0.
 			vault_check=0.
 			bot_sound("land",.84)
@@ -745,7 +746,7 @@ func plan(dest,deck=null):
 			goal=Vector3(known.x,target_floor,known.z)
 		var path=g.terrain.path(start3,goal)
 		# A mantle can end on an isolated top that the walking graph pruned.
-		if skill>=3 and path.size() and absf(path[0].y-floor_y)>.44 and floor_y>g.terrain.soil(start3)+.44:
+		if (path.is_empty() or absf(path[0].y-floor_y)>.44) and floor_y>g.terrain.soil(start3)+.44:
 			route=PackedVector2Array([dest])
 			return
 		route.clear()
@@ -773,6 +774,7 @@ func enter():
 	vault_left=0.
 	climb=null
 	climb_weight=0.
+	rig_mantle=false
 	vault_check=0.
 	field=Field.new()
 	rifle.visible=true

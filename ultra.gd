@@ -246,6 +246,7 @@ uniform bool cover;
 uniform bool polish;
 uniform vec3 tint;
 uniform vec3 ink;
+uniform vec3 bot_cloth=vec3(1.0);
 varying vec3 world;
 void vertex(){
 	world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -342,6 +343,7 @@ void fragment(){
 		if(c.r>.76 && c.g<.43)c=vec3(.58,.25,.08);
 		float textile=.91+.06*sin(uv.x*1300.)*cos(uv.y*1380.);
 		c*=lens?1.:((.81+grit*.29)*(steel?1.:textile));
+		if(!lens && COLOR.r<=COLOR.g*1.9)c*=bot_cloth;
 		rough=lens?.14:(steel?.39+grit*.18:.78+grains*.18);
 		metal=lens?.32:(steel?.56:.025);
 		spec=lens?.86:(steel?.45:.22);
