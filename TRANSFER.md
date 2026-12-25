@@ -41,3 +41,8 @@
 - Người chơi có băng tay và dấu lưng xanh lam, cùng bảng tên lấy từ biệt danh trong phòng, gắn ở ngực. Bảng tên quay theo thân nhân vật và bị vật cản che. Boss và bot dùng ngoại hình AFM hiện có.
 - Đã kiểm tra tên và dấu hiệu trên máy chủ, máy khách và góc khán giả. Đã xem ảnh dựng bằng OpenGL Compatibility để căn bảng tên cao hơn phần tay cầm súng.
 - Bộ kiểm tra Online và co-op chạy lại sau khi căn bảng tên đã qua kiểm tra đồng bộ SG8. Một lượt thử trước đó có viên đạn ghém đồng bộ đúng hướng nhưng mục tiêu còn 3 HP, nên bài khẳng định hạ gục trượt ở lượt đó.
+
+## Nhận diện phe bằng băng tay trong co-op
+
+- Đồng minh đeo băng xanh lam ở bắp tay trái. Boss và bot địch đeo băng cam ở cùng vị trí. Băng đi theo hoạt ảnh tay. Phương án này thay bảng tên trước ngực và dấu lưng cũ.
+- Kiểm tra Nhà xe 07 trên máy chủ, máy khách và góc khán giả. Cả hai phe có đúng màu và đúng tay.
