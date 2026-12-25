@@ -12,15 +12,21 @@ var pellet_dirs=[]
 var traces={}
 var last_hit={}
 var eliminated={}
+var forest
+var practice
+var respawns={}
+var starting_spots={}
 const BOT_FIELDS=37
 
 func spawns(n):
 	var out=[]
-	for x in [0.,-1.2,1.2,-2.4,2.4]:
-		var pos=home_gate+Vector3.RIGHT.rotated(Vector3.UP,g.cam.rotation.y)*x
-		if not g.course.player_safe(pos,.42):continue
-		out.append(pos)
-		if out.size()==n:break
+	for depth in [0.,1.2,-1.2,2.4,-2.4]:
+		for x in [0.,-1.2,1.2,-2.4,2.4]:
+			var pos=home_gate+Vector3(x,0.,-depth).rotated(Vector3.UP,g.cam.rotation.y)
+			if not g.course.player_safe(pos,.42):continue
+			if g.terrain:pos.y=g.ground_y(pos)
+			out.append(pos)
+			if out.size()==n:return out
 	return out
 
 func mount():
@@ -29,9 +35,13 @@ func mount():
 	if ended!="":return
 	for id in units:
 		scores[id]=[g.room.members[id].name,0]
+		starting_spots[id]=units[id].base
 	g.squad=preload("res://squad.gd").new(g)
+	if g.room.drill>=0:
+		g.squad.quota=clampi(g.room.drill_players,1,g.squad.cap) if g.room.drill==3 and g.squad.cap>0 else 0
+		if g.room.drill<3:practice=preload("res://room_practice.gd").new(self,home_gate)
 	if g.room.host:
-		g.squad.begin(g.DuelCourse.new(g,g.course,g.make_actor()))
+		if g.squad.quota>0:g.squad.begin(g.DuelCourse.new(g,g.course,g.make_actor()))
 	else:
 		for slot in g.squad.quota:
 			var c=g.DuelCourse.new(g,g.course,g.make_actor())
@@ -40,12 +50,17 @@ func mount():
 			g.squad.units.append(c)
 			poses.append(null)
 	for c in g.squad.units:add_armband(c,TEAM_RED)
+	if g.room.drill<0 and g.mission.trials[g.room.stage_index].objective.type=="intel":
+		forest=preload("res://forest_ops.gd").new()
+		forest.start(self)
 	update_badge()
 
 func update_badge():
 	g.squad.badge.text="Địch   %d / %d     •     AI Lv %d"%[g.squad.quota-g.squad.progress,g.squad.quota,g.room.level]
 
 func depart(id):
+	respawns.erase(id)
+	starting_spots.erase(id)
 	for c in g.squad.units:
 		if c.opponent and c.opponent.id==id:
 			c.opponent=null
@@ -58,11 +73,16 @@ func choose_target(c):
 	var previous=c.opponent
 	var best=null
 	var distance=INF
-	for u in units.values():
+	var candidates=units.values()
+	if forest and forest.split:
+		for rival in forest.rivals:
+			if rival.c.psyche.team!=c.psyche.team:candidates.append(rival)
+	for u in candidates:
 		if u.body.hp<=0:continue
 		c.opponent=u
-		if not c.can_see():continue
-		var d=c.actor.position.distance_squared_to(c.sight_point)*(.74 if u==previous else 1.)
+		var contact=c.sight_contact()
+		if contact==null:continue
+		var d=c.actor.position.distance_squared_to(contact)*(.74 if u==previous else 1.)
 		if d<distance:
 			distance=d
 			best=u
@@ -88,18 +108,43 @@ func resolve_combat(dt):
 	g.elapsed=elapsed
 	for u in units.values():
 		if u.body.hp>0:u.shoot([])
+	if forest:
+		forest.collect()
+		forest.politics()
 	g.squad.coordinate()
+	g.squad.banter.tick(dt,true)
 	for c in g.squad.units:
 		if c.phase!=c.Phase.DOWN:choose_target(c)
 		c.tick(dt)
 		c.animate(dt)
-	var win=g.squad.progress==g.squad.quota
+	if g.room.drill>=0:
+		for pawn in units.values():
+			if pawn.body.hp>0:
+				respawns.erase(pawn.id)
+				continue
+			if not respawns.has(pawn.id):respawns[pawn.id]=elapsed+3.
+			if elapsed>=respawns[pawn.id]:respawn(pawn)
+		if practice:practice.simulate(dt)
+		if elapsed>=g.room.duration:
+			ended="Hoàn thành bài tập"
+			delay=4.
+		return
+	var win=g.squad.progress==g.squad.quota and (not forest or (forest.progress==3 and not living().is_empty()))
 	if not win and not living().is_empty():return
 	ended="Qua ải" if win else "Thất bại"
 	report={"won":win,"ms":maxi(1,roundi(elapsed*1000.)),"cleared":g.squad.progress,"scores":scores.duplicate(true)}
 	delay=.75
 	g.room.broadcast(frame())
 	g.room.broadcast(bot_frame())
+
+func respawn(pawn):
+	for point in [starting_spots[pawn.id]]+spawns(g.room.LIMIT):
+		var probe=point+Vector3.UP*.08
+		if not g.actor_motion(probe,point,1.65,pawn.c).is_equal_approx(point):continue
+		pawn.rejoin_practice(point)
+		if pawn==me:watching=false
+		respawns.erase(pawn.id)
+		break
 
 func input(e,code):
 	if code==g.key(g.HELMET_KEY):
@@ -115,6 +160,7 @@ func tick(dt):
 	super.tick(dt)
 	if not g.room.game or not received or not g.squad:return
 	if not g.room.host:
+		g.squad.banter.tick(dt,false)
 		for i in poses.size():
 			if poses[i]!=null:replicate(g.squad.units[i],poses[i],dt)
 	if helmet:helmet.tick(self,dt)
@@ -122,28 +168,40 @@ func tick(dt):
 		if pair[1]>0:
 			pair[1]-=dt
 			pair[0].visible=pair[1]>0
+	if g.room.drill>=0:
+		var progress=practice.score_text(me.id) if practice and me else ("%d hạ gục"%me.kills if me else "Quan sát")
+		g.squad.badge.text="%d người tập • Đồng đội có thể trúng đạn"%units.size()
+		g.hud.text="%s   •   %02d s   •   %s"%[g.room.DRILLS[g.room.drill],ceili(g.clock),progress]
+		if me and me.body.hp<=0 and ended=="":g.cue.text="Đang chờ hồi sinh…"
+		return
 	update_badge()
 	g.hud.text="CO-OP   /   %02d     •     %s     •     %d còn sống     •     Esc"%[g.room.stage_index+1,g.mission.stamp(maxi(0,int(elapsed*1000))),living().size()]
+
+	if forest:g.hud.text=forest.status()+"  •  "+g.mission.stamp(maxi(0,int(elapsed*1000)))
 
 func send_snapshot():
 	super.send_snapshot()
 	if g.squad:g.room.broadcast(bot_frame(),true)
+	if practice:g.room.broadcast(practice.frame(),true)
 
 func bot_frame():
 	var rows=[]
 	for c in g.squad.units:
 		var p=c.actor.position
-		var r=c.actor.rotation
+		var r=c.base_pose_rotation
 		var b=c.fight.enemy
-		var flags=int(c.blade.drawn) | int(c.sprinting)<<1 | int(b.backup)<<2 | int(b.brace)<<3 | roundi(c.climb_weight*255.)<<4
+		var flags=(c.psyche.team<<22) | int(c.blade.drawn) | int(c.sprinting)<<1 | int(b.backup)<<2 | int(b.brace)<<3 | roundi(c.climb_weight*255.)<<4
+		flags|=int(b.unarmed())<<12 | roundi(c.prone_pose.weight*255.)<<13 | int(b.field_dressing)<<21
 		rows.append(PackedFloat32Array([p.x,p.y,p.z,r.x,r.y,r.z,c.floor_y,c.phase,c.age,c.fight.active_id,
 			c.fight.active_scope,b.hp,b.buckle,b.drop,b.heal,b.flinch,b.clutch,c.fight.bot_reload,c.crouched,
 			c.visual_jump,c.glide.remaining,c.blade.time,flags,c.load_pose,c.gait,c.moving_weight,
 			c.last_step.x,c.last_step.y,c.shift.x,c.shift.y,c.rifle.rotation.x,c.rifle.rotation.y,
-			c.actor_flash,c.doors[c.door].position.y,b.wrapped,c.door_progress,b.pack_visual(c.rig_mantle)]))
+			c.actor_flash,c.doors[c.door].position.y,b.wrapped | b.treatment_zone<<3,c.door_progress,b.pack_visual(c.rig_mantle)]))
 	return ["bots",g.room.epoch,host_tick,g.squad.progress,rows]
 
 func replicate(c,s,dt):
+	c.taunt_pose=maxf(0.,c.taunt_pose-dt)
+	c.mercy_pose=maxf(0.,c.mercy_pose-dt)
 	var alpha=1.-exp(-dt*32.) if c.actor.visible else 1.
 	c.actor.visible=true
 	c.doors[c.door].position.y=s[33]
@@ -168,14 +226,19 @@ func replicate(c,s,dt):
 		return
 	c.phase=phase
 	c.actor.position=c.actor.position.lerp(pos,alpha)
-	c.actor.rotation=Vector3(s[3],lerp_angle(c.actor.rotation.y,s[4],alpha),s[5])
+	var pose=Vector3(s[3],lerp_angle(c.base_pose_rotation.y,s[4],alpha),s[5])
 	c.floor_y=lerpf(c.floor_y,s[6],alpha)
 	var flags=int(s[22])
+	if forest and c.psyche.team!=((flags>>22)&1):forest.band(c,(flags>>22)&1)
 	c.climb_weight=((flags>>4)&255)/255.
+	b.remote_unarmed=bool(flags&(1<<12))
+	b.field_dressing=bool(flags&(1<<21))
+	c.prone_pose.weight=((flags>>13)&255)/255.
 	b.backup=bool(flags&4)
 	b.left=b.backup
 	b.brace=bool(flags&8)
-	b.wrapped=int(s[34])
+	b.wrapped=int(s[34])&7
+	b.treatment_zone=(int(s[34])>>3)&7
 	c.fight.primary=int(s[9])
 	c.fight.mirror_weapon(c,int(s[10]))
 	b.buckle=s[12]
@@ -197,7 +260,8 @@ func replicate(c,s,dt):
 	c.shift=Vector2(s[28],s[29])
 	c.actor_flash=s[32]
 	c.muzzle.visible=c.actor_flash>0 and g.opt("Flash")
-	var yaw=c.actor.rotation.y
+	c.frame_pose(pose,dt)
+	var yaw=pose.y
 	var side=Vector2(cos(yaw),-sin(yaw))
 	c.articulate(c.actor,c.anchor(),side,clampf(c.shift.length()/c.LEAN,0.,1.),0.,-1.,c.actor.basis.z*10.)
 	c.rifle.rotation.x=s[30]
@@ -218,9 +282,16 @@ func sound_contact(id,kind):
 	if volume==0:return
 	for c in g.squad.units:
 		if c.phase==c.Phase.DOWN:continue
-		if g.squad.director.hear(c,kind,u.eye()) and kind=="shot" and c.can_see():c.evade()
+		if g.squad.director.hear(c,kind,u.eye()):
+			if kind=="shot":
+				if c.can_see():c.evade()
+				else:g.squad.banter.heard_gunfire(c)
+			elif kind in ["out","rack"]:g.squad.banter.heard_reload(c)
+			elif kind in ["step","sneak","sprint"] and c.sight_contact()==null and randf()<.12:
+				g.squad.banter.enqueue(c,"heard",.24)
 
 func emit_sound(id,sound,_gun=0,_target=0,_zone=-1):
+	if forest and id>0 and sound in ["step","sneak"] and units.has(id) and units[id].base.z>=home_gate.z-10.:return
 	sound_contact(id,sound)
 	var msg=["cue",g.room.epoch,id,sound]
 	if sound=="land":msg.append(_gun)
@@ -228,14 +299,33 @@ func emit_sound(id,sound,_gun=0,_target=0,_zone=-1):
 	receive_state(msg)
 
 func sync_floor(peer):
+	if forest:g.room.send(peer,["intel",g.room.epoch,forest.progress])
 	var floor_state=g.casings
 	g.room.send(peer,["floor",g.room.epoch,floor_state.now,floor_state.cells,floor_state.anchors])
 
 func receive_state(p):
 	match p[0]:
+		"intel":
+			if forest and not g.room.host and p.size()==3 and p[2] is int and p[2] in [0,1,2,3]:forest.apply(p[2])
+		"drill":
+			if practice:practice.apply(p)
 		"visual_hit":receive_visual(p)
+		"taunt":
+			if p.size()==6 and p[2] is int and p[2]<0 and p[3] is String and p[4] is int and p[5] is Vector3:
+				g.squad.banter.show_line(actor_for(p[2]),p[3],p[4],p[5])
+		"loose":
+			apply_loose(p)
+			if p[3]<0:
+				var actor=actor_for(p[3])
+				if actor:
+					var bit=1<<int(p[4])
+					if p[2]:actor.fight.enemy.missing|=bit
+					else:actor.fight.enemy.missing&=~bit
 		"state":
 			super.receive_state(p)
+			if g.room.drill>=0 and me and me.body.hp>0 and watching:
+				watching=false
+				fly=false
 			# A delayed frame must never resurrect a player after a reliable kill.
 			for id in eliminated:
 				if units.has(id):units[id].body.hp=0
@@ -258,19 +348,20 @@ func receive_state(p):
 			if not c:return
 			if p[2]==g.room.uid and p[3] in ["sprint","step","sneak"]:return
 			var listener=g.cam if p[2]==g.room.uid else c.actor
+
 			if p[3]=="land" and p.size()>4:preload("res://fall.gd").sound(listener,g.radio,clampi(p[4],0,2))
 			else:g.radio.foley(listener,p[3],.92)
 		"blast":show_blast(p)
 		"impact":
 			last_hit={"source":p[2],"victim":p[3],"zone":p[4],"hp":p[5]}
 			if p[3]>0 and p[5]==0 and units.has(p[3]):
-				eliminated[p[3]]=true
+				if g.room.drill<0:eliminated[p[3]]=true
 				units[p[3]].body.hp=0
 			if p[2]==g.room.uid:
-				g.radio.play("confirm" if p[5]==0 else ("head" if p[4]==0 else "hit"))
+
 				g.hit_mark=.14
 				g.reticle.queue_redraw()
-			if p[3]==g.room.uid:g.radio.play("hurt")
+
 
 func attack(source,gun,origin,axis,melee):
 	# Clients send a trigger, never a victim, pellet seed, firing origin or damage.
@@ -280,11 +371,11 @@ func attack(source,gun,origin,axis,melee):
 	if not shooter or shooter.fight.enemy.hp<=0:return miss
 	var seed_id=randi_range(1,2147483646) if not melee and gun==5 else -1
 	var rays=g.gear.pattern(axis,seed_id) if seed_id>0 else [axis]
-	var victims=[]
-	if source>0:
-		for c in g.squad.units:
-			if c.fight.enemy.hp>0:victims.append(-c.slot-1)
-	else:victims=living()
+	var victims=living()
+	for c in g.squad.units:
+		if c.fight.enemy.hp>0:victims.append(-c.slot-1)
+	victims.erase(source)
+	var drill_hit=-1
 	var hits={}
 	var contacts={}
 	var ranges=PackedFloat32Array()
@@ -301,6 +392,13 @@ func attack(source,gun,origin,axis,melee):
 				dist=hit[1]
 				zone=hit[0]
 				target=id
+		if practice and source>0 and not melee:
+			var mark=practice.ray(shooter,origin,ray,dist)
+			if mark[0]>=0:
+				drill_hit=mark[0]
+				dist=mark[1]
+				target=0
+				nearest=minf(nearest,dist)
 		if seed_id>0:ranges.append(stop_distance(shooter,origin,ray,minf(18.,dist)))
 		if not target or (melee and dist>shooter.blade.REACH):continue
 		if dist<nearest:
@@ -321,6 +419,18 @@ func attack(source,gun,origin,axis,melee):
 		g.room.broadcast(msg)
 		show_blast(msg)
 		sound_contact(source,"shot")
+		if source>0:
+			g.squad.banter.shot(source,origin,not hits.is_empty())
+			var limit=stop_distance(shooter,origin,axis,minf(52.,nearest))
+			for bot in g.squad.units:
+				if bot.phase in [bot.Phase.OPEN,bot.Phase.DOWN]:continue
+				var chest=bot.actor.global_position-Vector3.UP*.3
+				var along=(chest-origin).dot(axis)
+				if along<=0. or along>=limit:continue
+				var point=origin+axis*along
+				if point.distance_squared_to(chest)<1.21 and not bot.blocked(point,chest):
+					bot.ear_shock=maxf(bot.ear_shock,.76)
+	if drill_hit>=0:practice.hit(source,drill_hit)
 	for target in hits:
 		for zone in [4,5,2,3,1,0]:
 			if not hits[target].has(zone):continue
@@ -339,11 +449,13 @@ func damage(source,target,zone,gun,amount,contact=[],melee=false):
 			c.begin_fall()
 			c.marker.visible=false
 			g.squad.progress+=1
-			units[source].kills+=1
-			scores[source][1]=units[source].kills
+			if source>0:
+				units[source].kills+=1
+				scores[source][1]=units[source].kills
 		else:
 			if body.drop>0:c.fight.bot_reload=0.
 			c.field.threat(c)
+			g.squad.banter.struck(c)
 			if not c.fight.recovering and (body.drop>0 or (c.skill>0 and body.hp<=58 and c.fight.backoff<=0 and not c.field.incoming)):
 				c.fight.retreat(c)
 	elif body.hp<=0:
@@ -351,6 +463,11 @@ func damage(source,target,zone,gun,amount,contact=[],melee=false):
 		units[target].trigger=false
 		units[target].quick=false
 		c.actor.visible=false
+	if source>0 and target>0 and body.hp<=0 and g.room.drill>=0:
+		units[source].kills+=1
+	if source<0 and actor_for(source).tracking:actor_for(source).psyche.success(dealt)
+	if source<0 and target>0:
+		g.squad.banter.victim(actor_for(source),body.hp,target)
 	var msg=["impact",g.room.epoch,source,target,zone,body.hp]
 	g.room.broadcast(msg)
 	receive_state(msg)
@@ -376,7 +493,9 @@ func show_blast(p):
 		g.radio.note_noise("shot")
 		g.shoot_fx()
 		if p[3]==5 and g.opt("Recoil"):g.cam.rotation.x=minf(1.4,g.cam.rotation.x+.074)
-	else:g.radio.shot(p[3],p[5])
+	else:
+		g.radio.shot(p[3],p[5])
+		g.near_bullet(p[5],p[6],INF)
 	if p[3]!=5:return
 	latest_seed=p[7]
 	pellet_dirs=g.gear.pattern(p[6],latest_seed)

@@ -27,6 +27,33 @@ var floor_y=0.
 var posting=false
 var load_pose=0.0
 var crouched=0.0
+var prone_pose=preload("res://prone.gd").new()
+var rescue_target
+var rescue_replan=0.
+var being_dragged=false
+
+func rescue_step(dt):
+	rescue_replan=maxf(0.,rescue_replan-dt)
+	if not rescue_target:
+		rescue_replan=0.
+		return false
+	var patient=rescue_target
+	var gap=anchor().distance_to(patient.anchor())
+	if not tracking and gap<1.42 and not blocked(actor.position,patient.actor.position):
+		if fight.enemy.aid(patient.fight.enemy):
+			route.clear()
+			bot_sound("wrap",.7)
+			g.squad.banter.enqueue(self,"aid",.17)
+			return true
+	if gap>1.05:
+		if rescue_replan<=0.:
+			plan(patient.anchor(),patient.floor_y)
+			rescue_replan=.35
+		follow(dt)
+	else:
+		route.clear()
+		if tracking and clear_fire():lock_step(Time.get_ticks_usec())
+	return true
 var last_step=Vector2.ZERO
 var muzzle
 var rifle
@@ -53,8 +80,12 @@ var moving_weight=0.
 var foot_sound=0.
 var enemy_shots=0
 var skill=1
+var psyche=preload("res://bot_psyche.gd").new()
 var known=Vector3.ZERO
 var memory=0.0
+var voice_contacts={}
+var pleaded=false
+var mercy_pose=0.
 var holding=0.0
 var held_angle=false
 var direction=Vector2.ZERO
@@ -76,6 +107,36 @@ var stride_phase=0.
 const Field=preload("res://fieldcraft.gd")
 var field=Field.new()
 var since_seen=0.
+var ear_shock=0.
+var prone_aim=false
+var taunt_pose=0.
+var taunt_peek=0.
+var taunt_hand: Node3D
+
+func show_taunt_hand(palm: Vector3,side: float):
+	if not is_instance_valid(taunt_hand):
+		taunt_hand=Node3D.new()
+		actor.add_child(taunt_hand)
+		var glove=Color("2a3644")
+		g.mesh(taunt_hand,Vector3.ZERO,Vector3(.086,.083,.054),glove)
+		for i in 4:
+			var long=i==2
+			g.mesh(taunt_hand,Vector3((i-1.5)*.019,.082 if long else .037,.008),Vector3(.018,.102 if long else .036,.034),glove)
+		g.mesh(taunt_hand,Vector3(-.042,.023,.015),Vector3(.030,.057,.039),glove).rotation.z=-.36
+	taunt_hand.position=palm
+	taunt_hand.rotation.z=side*.17
+	taunt_hand.show()
+var tactical_prone=0.
+var medical_exposure=0.
+var medical_roll=0.
+var base_pose_rotation=Vector3.ZERO
+
+func frame_pose(rotation_before_roll: Vector3,dt: float):
+	base_pose_rotation=rotation_before_roll
+	var treating=fight.enemy.field_dressing and fight.enemy.heal>0. and prone_pose.weight>=.72
+	medical_roll=move_toward(medical_roll,1. if treating else 0.,maxf(0.,dt)*(1.48 if treating else 1.85))
+	var roll=smoothstep(0.,1.,medical_roll)*PI
+	actor.basis=Basis.from_euler(base_pose_rotation)*Basis(Vector3.UP,roll)
 var side_turn=1
 var strafe_count=0
 var keep_angle=0.0
@@ -89,6 +150,17 @@ const TURN_GAIN=[15.,15.,18.,23.,29.]
 const PRECISION=[1.,1.,.95,.84,.68]
 
 func reset_brain():
+	ear_shock=0.
+	taunt_peek=0.
+	taunt_pose=0.
+	voice_contacts.clear()
+	pleaded=false
+	mercy_pose=0.
+	if is_instance_valid(taunt_hand):taunt_hand.hide()
+	prone_aim=false
+	tactical_prone=0.
+	medical_exposure=0.
+	medical_roll=0.
 	tracking=false
 	search_age=0.
 	sprinting=false
@@ -132,23 +204,56 @@ func zoom_power():
 	if sprinting or fight.active_id<0:return 1.
 	return g.ZOOMS[g.optic(fight.active_id)]
 
-func can_see():
-	if phase in [Phase.DOWN,Phase.OPEN]:return false
-	if g.online() and g.room.coop and (not opponent or opponent.body.hp<=0):return false
-	var d=target_eye()-actor.position
-	var f=actor.global_basis.z
+func sight_contact():
+	if phase in [Phase.DOWN,Phase.OPEN]:return null
+	if g.online() and g.room.coop and (not opponent or opponent.body.hp<=0):return null
+	var chest=torso()
+	if not opponent and g.prone.weight>0.:
+		var back=Vector3.BACK.rotated(Vector3.UP,g.cam.rotation.y)
+		var prone_chest=g.base_pos+Vector3.UP*(g.jump_y+.23)+back*.29
+		chest=chest.lerp(prone_chest,g.prone.weight)
 	var zoom=zoom_power() if load_pose>.9 else 1.
-	if f.dot(d.normalized())<.23+.53*(1.-1./zoom):return false
-	if not blocked(actor.position,target_eye()):
-		sight_point=target_eye()
-		return true
-	var body=torso()
-	if not blocked(actor.position,body):
-		sight_point=body
-		return true
-	return false
+	var cone=.23+.53*(1.-1./zoom)
+	for candidate: Vector3 in [target_eye(),chest]:
+		var ray=candidate-actor.position
+		var forward=Vector3.BACK.rotated(Vector3.UP,base_pose_rotation.y) if prone_pose.weight>.25 else actor.global_basis.z
+		if forward.dot(ray.normalized())<cone:continue
+		if g.online() and g.room.coop and g.room.game.forest and not g.room.game.forest.visible_contact(self,candidate):continue
+		if not blocked(actor.position,candidate):return candidate
+	return null
+
+func can_see():
+	var contact=sight_contact()
+	if contact==null:return false
+	sight_point=contact
+	return true
 func clear_fire():
 	return can_see() and not blocked(aim_from(),sight_point) and not blocked(actor.position,aim_from())
+func remember_voice_contact():
+	var id=opponent.id if opponent else 0
+	var body=opponent.body if opponent else fight.player
+	var weight=opponent.prone.weight if opponent else g.prone.weight
+	var contact: Dictionary=voice_contacts.get(id,{})
+	contact.seen=Time.get_ticks_msec()
+	contact.pose="prone" if weight>.65 else ("limping" if body.limp() else "")
+	voice_contacts[id]=contact
+
+func voice_perception(id: int) -> Dictionary:
+	var contact: Dictionary=voice_contacts.get(id,{})
+	var now=Time.get_ticks_msec()
+	var elapsed=now-int(contact.get("seen",-10000))
+	var seen="visible" if elapsed<220 else ("recent" if elapsed<3600 else "unknown")
+	return {
+		"seen":seen,
+		"pose":contact.get("pose","") if seen!="unknown" else "",
+
+	}
+
+func wants_mercy() -> bool:
+	var body=fight.enemy
+	var no_weapon=body.unarmed() or body.lost_gun(fight.active_id)
+	return body.hp>0 and body.hp<=24 and body.disabled_legs() and no_weapon and body.heal<=0. and not being_dragged and (body.meds==0 or not body.can_rehab_arm() or body.drop>0.)
+
 func observe(dt):
 	since_seen+=dt
 	keep_angle=maxf(0.,keep_angle-dt)
@@ -159,6 +264,7 @@ func observe(dt):
 		if holding>.27:keep_angle=2.1
 		if not tracking and skill>=2:g.squad.cancel_taunt(self)
 		field.seen(self,dt)
+		remember_voice_contact()
 		known=sight_point
 		since_seen=0
 		tracking=true
@@ -215,6 +321,7 @@ func engage(now):
 	next_sample=0
 	sample_aim(now)
 func discharge():
+	if psyche.frozen>0.:return
 	if vault_left>0:return
 	if locked_at<0 or not clear_fire():
 		locked_at=-1
@@ -231,7 +338,7 @@ func discharge():
 	var entry=fight.ray(self,true,origin,dir)
 	var struck=entry[1]
 	for ally in g.squad.units:
-		if ally==self:continue
+		if ally==self or ally.psyche.team!=psyche.team:continue
 		var ahead=ally.fight.ray(ally,false,origin,dir)[1]
 		if ahead<minf(struck,origin.distance_to(solution)):
 			# Hold fire when a teammate crosses the shot.
@@ -243,7 +350,7 @@ func discharge():
 		var line=(solution-actor.position).normalized()
 		var contact=fight.ray(self,true,actor.position,line)
 		for ally in g.squad.units:
-			if ally!=self and ally.fight.ray(ally,false,actor.position,line)[1]<contact[1]:return
+			if ally!=self and ally.psyche.team==psyche.team and ally.fight.ray(ally,false,actor.position,line)[1]<contact[1]:return
 		blade.attack()
 		bot_sound("swing",.86)
 		fight.bot_lockout=.63
@@ -264,7 +371,9 @@ func discharge():
 	else:
 		fight.shell(actor,floor_y)
 		g.radio.shot(fight.active_id,origin)
+		g.near_bullet(origin,dir,struck)
 	if fight:
+		fight.enemy.mark_combat()
 		fight.bot_ammo[fight.active_id]-=1
 		fight.bot_lockout=g.INTERVAL[fight.active_id]
 		fight.burst_count-=1
@@ -276,7 +385,7 @@ func discharge():
 	last_hit=struck!=INF
 	if last_hit:
 		g.late+=1
-		if not opponent:feedback=entry[2] if fight.active_id==5 else fight.strike(self,true,entry[0])
+		if not opponent:feedback=entry[2] if fight.active_id==5 else fight.strike(self,true,entry[0],0,false,[origin+dir*struck,dir])
 		if skill==4 and g.fair() and entry[0]>=4 and phase!=Phase.DOWN:
 			field.finish=2.4
 			field.next_plan=0.
@@ -404,8 +513,40 @@ var visual_rig
 var accessory
 var rig_mantle=false
 var checked_rig=false
+var classic_body: MeshInstance3D
+var classic_full_mesh: ArrayMesh
+var detached_mask=0
+
+func classic_part_nodes(zone: int) -> Array:
+	if zone==0:
+		if not g.classic_head_cache.has(classic_full_mesh):
+			g.classic_head_cache[classic_full_mesh]=preload("res://classic_head.gd").split(classic_full_mesh)
+		return [classic_body]
+	if zone in [2,3]:return limbs[zone-2]
+	if zone in [4,5]:return [joints[zone-4][1],joints[zone-4][2]]
+	return []
+
+func detached_head_mesh() -> ArrayMesh:
+	return g.classic_head_cache[classic_full_mesh][0]
+
+func mask_classic_parts():
+	if visual_rig:return
+	var level=g.visual("Parts")
+	var body=fight.enemy
+	var bits=body.severed if level==2 else (body.fatal_parts if level==1 else 0)
+	if detached_mask==bits:return
+	if (bits^detached_mask)&1:
+		if bits&1:
+			classic_part_nodes(0)
+			classic_body.mesh=g.classic_head_cache[classic_full_mesh][1]
+		else:classic_body.mesh=classic_full_mesh
+	for zone in [2,3,4,5]:
+		if (bits^detached_mask)&(1<<zone):
+			for node in classic_part_nodes(zone):node.visible=not bool(bits&(1<<zone))
+	detached_mask=bits
 
 func drive_rig():
+	mask_classic_parts()
 	if not checked_rig:
 		checked_rig=true
 		if g.visual("Models"):
@@ -513,9 +654,15 @@ func try_vault(dest):
 	return true
 
 func vault_step(dt):
+	var current=anchor()
+	var origin=Vector3(current.x,floor_y+visual_jump,current.y)
 	if climb:
+		var previous=climb.elapsed
 		var feet=climb.advance(dt)
 		if climb.progress()>=1.:feet=climb.settle(g.terrain)
+		if not g.actor_motion(origin,feet,1.20,self).is_equal_approx(feet):
+			climb.elapsed=previous
+			return
 		vault_left=maxf(0.,climb.duration-climb.elapsed)
 		climb_weight=climb.weight()
 		floor_y=g.terrain.ground_y(feet)
@@ -529,17 +676,24 @@ func vault_step(dt):
 			visual_jump=0.
 			vault_check=0.
 			bot_sound("land",.84)
+			g.squad.banter.enqueue(self,"vault",.30)
 			plan(vault_goal)
 		return
-	vault_left=maxf(0.,vault_left-dt)
-	var t=1.-vault_left/.84
-	visual_jump=6.8*t*(1.-t)
-	actor.position=eye(vault_from.lerp(vault_to,t))+Vector3.UP*visual_jump
+	var remaining=maxf(0.,vault_left-dt)
+	var t=1.-remaining/.84
+	var lift=6.8*t*(1.-t)
+	var at=vault_from.lerp(vault_to,t)
+	var feet=Vector3(at.x,floor_y+lift,at.y)
+	if not g.actor_motion(origin,feet,1.20,self).is_equal_approx(feet):return
+	vault_left=remaining
+	visual_jump=lift
+	actor.position=eye(at)+Vector3.UP*visual_jump
 	last_step=(vault_to-vault_from).normalized()
 	walking=true
 	sprinting=false
 	if vault_left<=0.:
 		if glide.landed(skill>=3):bot_sound("land",.94)
+		g.squad.banter.enqueue(self,"vault",.30)
 		plan(vault_goal)
 
 
@@ -547,6 +701,8 @@ func _init(game,lead=null,model=[]):
 	g=game
 	actor=g.bot if not lead else model[0]
 	joints=g.actor_joints if not lead else model[1]
+	classic_body=actor.get_child(0)
+	classic_full_mesh=classic_body.mesh
 	if lead and g.squad:slot=g.squad.units.size()
 	skill=clampi(int(g.opt("Bot level")),0,4)
 	trace=g.mesh(g.arena,Vector3.ZERO,Vector3.ONE,Color("ffad55"),false,true)
@@ -767,6 +923,10 @@ func gate_y():
 	return g.custom.gates[door].y if g.custom else 0.
 
 func enter():
+	psyche.reset(skill)
+	prone_pose.reset()
+	for node in actor.find_children("*","MeshInstance3D",true,false):
+		if node.has_meta("combat_wound"):node.queue_free()
 	gravity=preload("res://fall.gd").new()
 	drift=Vector3.ZERO
 	posting=false
@@ -998,7 +1158,7 @@ func switch_for(dist):
 	aim_set=false
 
 func moving_fire(now):
-	if not clear_fire() or fight.enemy.busy() or fight.bot_reload>0:
+	if medical_roll>.07 or not clear_fire() or fight.enemy.busy() or fight.bot_reload>0:
 		locked_at=-1
 		aim_set=false
 		fight.burst_count=0
@@ -1007,7 +1167,7 @@ func moving_fire(now):
 	if fight.bot_ammo[fight.active_id]<=0 and not knife_range():return
 	if locked_at<0:engage(now)
 	sample_aim(now)
-	if (sprinting or load_pose>=.81) and now-locked_at>=reaction_ms()*1000:discharge()
+	if (sprinting or load_pose>=.81) and now-locked_at>=reaction_ms()*1000*([1.28,1.16,1.08,1.,.94][skill] if prone_aim else 1.):discharge()
 
 func reaction_ms():
 	var time=range_ms*g.gear.Attachments.ADS_TIME[fight.bot_parts.y]
@@ -1052,7 +1212,8 @@ func safe_move(feet,goal,dt):
 	var bounds=g.custom.bounds.grow(-.46)
 	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
 	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
-	var next=world.move_feet(feet,goal,world.HEIGHT,not air)
+	var height=world.HEIGHT-g.Prone.DEPTH*prone_pose.weight
+	var next=world.move_feet(feet,goal,height,not air)
 	var support=world.landing_y(next,feet)
 	# Refuse a route that would turn a jump or a slide into a damaging fall.
 	var peak=maxf(gravity.fall_peak_y,feet.y)+pow(maxf(0.,field.jump_speed),2.)/(2.*gravity.UP_G)
@@ -1063,21 +1224,59 @@ func safe_move(feet,goal,dt):
 	drift.y=0.
 	return next
 
+var yield_delay=0.
+func detour_actor(start,feet,height):
+	if yield_delay>0. or route.size()<4 or glide.remaining>0.:return
+	yield_delay=.55
+	# Splice a short arc around a stationary body. Every segment still goes through normal physics.
+	var idx=mini(4,route.size()-1)
+	var forward=(route[idx]-start).normalized()
+	if forward.is_zero_approx() or start.distance_to(route[idx])<1.65:return
+	for sign_x in [1.,-1.]:
+		var side=forward.orthogonal()*sign_x
+		var way=[start+side*.94,start+side*.94+forward*1.42,route[idx]]
+		var prev=feet
+		var ok=true
+		for p in way:
+			var end=Vector3(p.x,prev.y,p.y)
+			if not g.custom.bounds.grow(-.46).has_point(p) or not g.actor_motion(prev,end,height,self).is_equal_approx(end):
+				ok=false
+				break
+			var next=g.terrain.move_feet(prev,end,height,true)
+			if pos2(next).distance_to(p)>.08:
+				ok=false
+				break
+			prev=next
+		if ok:
+			var tail=route.slice(idx+1)
+			route=PackedVector2Array(way)
+			route.append_array(tail)
+			return
+
 func follow(dt):
-	if not route.is_empty() and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1]):
+	yield_delay=maxf(0.,yield_delay-dt)
+	if prone_pose.weight<=.02 and not route.is_empty() and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1]):
 		vault_step(dt)
 		return
 	var p=anchor()
 	var initial=p
 	var was_sliding=glide.remaining>0
 	var fast=field.posture(self,dt)
+	var deliberate=phase!=Phase.SOUND_FAKE and not field.reverse and not fight.recovering and not being_dragged and field.sidestep<=0. and not corner
+	if deliberate and psyche.cautious():fast=false
 	var low=field.low
 	if g.terrain and g.terrain.forced_low(Vector3(p.x,floor_y,p.y)):
 		low=true
 		fast=false
 	if was_sliding and glide.remaining<=0 and not route.is_empty():plan(route[-1])
-	var vmax=fight.walk_speed(fight.enemy,fast and not low)
+	var vmax=fight.walk_speed(fight.enemy,fast and not low)*(psyche.pace() if deliberate else 1.)
 	if low:vmax*=.5
+	if prone_pose.weight>.02:
+		fast=false
+		low=true
+		vmax=minf(vmax,g.Prone.SPEED*fight.enemy.speed_scale())
+	if prone_aim:momentum=0.
+	if being_dragged:vmax=maxf(vmax,1.10)
 	momentum=fight.accelerate(momentum,vmax,dt)
 	var budget=dt*momentum
 	if glide.remaining>0:
@@ -1094,10 +1293,18 @@ func follow(dt):
 		budget-=gap
 		if p.distance_squared_to(dest)<.00001:
 			route.remove_at(0)
+	var feet=Vector3(initial.x,floor_y+visual_jump,initial.y)
+	var height=1.65-lerpf(.62*crouched,1.18,prone_pose.weight)
+	var desired=Vector3(p.x,feet.y,p.y)
+	var goal=g.actor_motion(feet,desired,height,self)
+	if not goal.is_equal_approx(desired):
+		if g.terrain:detour_actor(initial,feet,height)
+		glide.remaining=0.
+		if route.is_empty():plan(p)
+	p=pos2(goal)
 	if g.terrain:
-		var feet=Vector3(initial.x,floor_y+visual_jump,initial.y)
-		var goal=Vector3(p.x,feet.y,p.y)
 		var next=safe_move(feet,goal,dt)
+		if not g.actor_motion(feet,next,height,self).is_equal_approx(next):next=feet
 		if next.distance_squared_to(feet)<.0000001 and initial.distance_to(p)>.0001:
 			glide.remaining=0.
 			if not route.is_empty():plan(route[-1])
@@ -1122,7 +1329,9 @@ func follow(dt):
 		if foot_sound>=spacing and glide.remaining<=0 and visual_jump<=0 and field.jump_speed<=0:
 			actor.position.x=p.x+shift.x
 			actor.position.z=p.y+shift.y
-			if phase==Phase.SOUND_FAKE:field.fake_step=true
+			if phase==Phase.SOUND_FAKE and not field.fake_step:
+				field.fake_step=true
+				g.squad.banter.enqueue(self,"decoy",.55)
 			bot_sound("sneak" if low else ("sprint" if fast else "step"),1.)
 			foot_sound-=spacing
 	actor.position.x=p.x+shift.x
@@ -1180,7 +1389,27 @@ func trigger():
 		g.review.shot(contact[3] if g.active_weapon==5 else self,zone,shot_stop)
 	if g.opt("Recoil"):
 		g.cam.rotation.x=min(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042,.074][g.active_weapon]*g.gear.Attachments.RECOIL[g.gear.parts.y])
+func needs_medical_seat():
+	var body=fight.enemy
+	return not being_dragged and not tracking and prone_pose.weight<.55 and body.dressing_leg() and (body.field_dressing or (body.quiet_time>=fight.FIELD_DRESS_DELAY and blocked(known,actor.position)))
+
+func update_prone_tactics(dt: float):
+	var body=fight.enemy
+	var grounded=visual_jump<=0. and glide.remaining<=0. and not climb
+	var medical_seat=needs_medical_seat()
+	tactical_prone=maxf(0.,tactical_prone-dt)
+	if tracking and skill>=2 and field.incoming and body.hp<=62 and grounded and not body.busy():
+		tactical_prone=maxf(tactical_prone,[0.,0.,.55,1.,1.45][skill])
+	var staying_down=body.field_dressing and prone_pose.weight>.50
+	var down=not medical_seat and (being_dragged or staying_down or tactical_prone>0. or (not tracking and body.field_dressing))
+	prone_pose.update(dt,down,false,not down,grounded,body.disabled_legs() and not medical_seat)
+	prone_aim=prone_pose.weight>.25 and medical_roll<.07 and tracking and body.can_attack() and not body.lost_gun(fight.active_id) and not being_dragged and clear_fire()
+
 func tick(dt,simulated_usec=-1):
+	taunt_pose=maxf(0.,taunt_pose-dt)
+	mercy_pose=maxf(0.,mercy_pose-dt)
+	taunt_peek=maxf(0.,taunt_peek-dt)
+	ear_shock=maxf(0.,ear_shock-dt)
 	var now=Time.get_ticks_usec() if simulated_usec<0 else simulated_usec
 	blade.step(dt)
 	sparks_step(dt)
@@ -1192,6 +1421,9 @@ func tick(dt,simulated_usec=-1):
 		vault_step(dt)
 		return
 	observe(dt)
+	psyche.step(self,dt)
+	g.squad.banter.ambient(self)
+	update_prone_tactics(dt)
 	if tracking or memory>0 or phase!=Phase.CLOSE or route.is_empty():posting=false
 	field.handle(self,dt)
 	tactics(dt)
@@ -1199,7 +1431,16 @@ func tick(dt,simulated_usec=-1):
 	walking=false
 	sprinting=false
 	var treating=fight!=null and fight.tick(self,dt)
-	blade.drawn=skill>=3 and tracking and actor.position.distance_to(known)<2.35 and not fight.enemy.busy() and fight.bot_reload<=0 and phase!=Phase.DOWN
+	if phase!=Phase.DOWN and not pleaded and wants_mercy():
+		pleaded=g.squad.banter.enqueue(self,"plead",.28)
+	if not treating and psyche.frozen<=0. and rescue_step(dt):treating=true
+	if phase not in [Phase.DOWN,Phase.OPEN] and not treating and psyche.frozen>0.:
+		treating=true
+		locked_at=-1
+		aim_set=false
+		momentum=0.
+		glide.remaining=0.
+	blade.drawn=psyche.frozen<=0. and skill>=3 and tracking and actor.position.distance_to(known)<2.35 and not fight.enemy.busy() and fight.bot_reload<=0 and phase!=Phase.DOWN
 	alert=maxf(0,alert-dt)
 	actor_flash=maxf(0,actor_flash-dt)
 	muzzle.visible=actor_flash>0 and g.opt("Flash")
@@ -1208,6 +1449,12 @@ func tick(dt,simulated_usec=-1):
 		aim_dot.scale=Vector3.ONE*(.058+.057*clampf((now-locked_at)/(reaction_ms()*1000.0),0,1))
 	if treating:
 		pass
+	elif psyche.guard>0. and phase not in [Phase.OPEN,Phase.DOWN] and not fight.recovering:
+		if tracking:moving_fire(now)
+		else:locked_at=-1
+	elif prone_aim:
+		momentum=0.
+		moving_fire(now)
 	elif phase==Phase.OPEN:
 		door_progress=smoothstep(.1,.8,age)
 		doors[door].position.y=gate_y()+door_progress*2.98
@@ -1221,7 +1468,7 @@ func tick(dt,simulated_usec=-1):
 		if pos2(doors[door].position).distance_to(anchor())>2.2:
 			doors[door].position.y=move_toward(doors[door].position.y,gate_y(),dt*4.0)
 			marker.visible=false
-		if skill>=2 and tracking:
+		if skill>=2 and tracking and psyche.push<=0.:
 			field.duel_step(self,dt)
 		match phase:
 			Phase.HOLD_SILENT:
@@ -1263,9 +1510,9 @@ func tick(dt,simulated_usec=-1):
 					close_in()
 			Phase.AIM:
 				lock_step(now)
-	if skill>=2 and tracking and phase not in [Phase.OPEN,Phase.DOWN] and vault_left<=0 and not fight.enemy.busy():
+	if psyche.guard<=0. and not prone_aim and not treating and skill>=2 and tracking and phase not in [Phase.OPEN,Phase.DOWN] and vault_left<=0 and not fight.enemy.busy():
 		moving_fire(now)
-	elif skill<2 and walking and vault_left<=0 and phase in [Phase.RUN,Phase.STRAFE,Phase.CLOSE,Phase.SWING] and not field.stalk:
+	elif not prone_aim and not treating and skill<2 and walking and vault_left<=0 and phase in [Phase.RUN,Phase.STRAFE,Phase.CLOSE,Phase.SWING] and not field.stalk:
 		moving_fire(now)
 	if not walking:
 		if glide.remaining>0 and not route.is_empty():plan(route[-1])
@@ -1296,7 +1543,7 @@ func tick(dt,simulated_usec=-1):
 		g.timer_strip.size.x=0
 		return
 	if g.info.text!=line:g.info.text=line
-	g.timer_strip.size.x=504*clampf(1.0-(now-locked_at)/(reaction_ms()*1000.0),0,1) if locked_at>=0 else 0.0
+	g.timer_strip.size.x=360*clampf(1.0-(now-locked_at)/(reaction_ms()*1000.0),0,1) if locked_at>=0 else 0.0
 	g.info.modulate=Color("ffbc78") if locked_at>=0 else Color.WHITE
 
 func limb(node,a,b):
@@ -1336,12 +1583,32 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	var dir=(forward-axis*forward.dot(axis)+right*.18*sign_x).normalized()
 	var depth=sqrt(maxf(.003,.368*.368-d.length_squared()*.25))
 	var knee=(target+hip)*.5+dir*depth
+	if prone_pose.weight>0. and fall<=0.:
+		var crawl_knee=root.to_global(Vector3(sign_x*.18,-1.13,-.075-.055*sin(gait+j*PI)*moving_weight))
+		var crawl_foot=root.to_global(Vector3(sign_x*.19,-1.53,-.082))
+		crawl_knee.y=maxf(floor_y+.12,crawl_knee.y)
+		crawl_foot.y=maxf(floor_y+.075,crawl_foot.y)
+		knee=knee.lerp(crawl_knee,prone_pose.weight)
+		target=target.lerp(crawl_foot,prone_pose.weight)
+	elif visual_jump>.025 and climb_weight<=0. and fall<=0.:
+		var airborne_weight=smoothstep(.025,.42,visual_jump)
+		knee+=forward*(.11+sign_x*.055)*airborne_weight
+		target+=Vector3.UP*(.09+sign_x*.036)*airborne_weight-forward*.065*airborne_weight
 	bone(chain[1],hip,knee,root.rotation.y,.35)
 	bone(chain[2],knee,target,root.rotation.y,.35)
 var fall_start:Transform3D
 var settled=false
 
 func begin_fall():
+	taunt_pose=0.
+	taunt_peek=0.
+	if is_instance_valid(taunt_hand):taunt_hand.hide()
+	medical_roll=0.
+	prone_aim=false
+	classic_body.rotation.x=0.
+	fight.bot_kit.hide()
+	fight.treatment_ribbon.hide()
+	prone_pose.reset()
 	vault_left=0.
 	climb=null
 	climb_weight=0.
@@ -1394,14 +1661,18 @@ func animate(dt):
 		return
 	var root=actor
 	var feet=anchor()
+	if medical_roll>.001:root.rotation=base_pose_rotation
 	if climb:
 		var yaw=atan2(last_step.x,last_step.y)
-		root.rotation=Vector3(.56*climb_weight,yaw,.12*climb_weight)
+		frame_pose(Vector3(.56*climb_weight,yaw,.12*climb_weight),dt)
 		load_pose=0.
 		moving_weight=0.
 		articulate(root,feet,Vector2(cos(yaw),-sin(yaw)),0.,0.,-1.,root.basis.z)
 		return
 	var want=lean_out*LEAN if phase==Phase.AIM and corner and limit<=0 else Vector2.ZERO
+	if (taunt_pose>0. or taunt_peek>0.) and not fight.enemy.busy() and not g.opt("Polite") and prone_pose.weight<.15 and not walking:
+		var peek=clampf(1.-absf(maxf(taunt_pose,taunt_peek)-.46)/.46,0.,1.)
+		want+=pos2(root.basis.x)*side_turn*.26*peek
 	if corner and phase==Phase.AIM and skill>=3 and not tracking and age<.23:
 		# Brief shoulder check, tuck back, then commit to the full lean.
 		want*=.83 if age<.115 else 0.
@@ -1418,16 +1689,20 @@ func animate(dt):
 	moving_weight=move_toward(moving_weight,1. if running else 0.,dt*7.8)
 	if running and since_seen>.2 and not fight.recovering:
 		turn=lerp_angle(turn,atan2(last_step.x,last_step.y),.6 if phase!=Phase.SWING else .18)
-	turn=field.look(self,turn,running)
-	root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*TURN_GAIN[skill],0,1))
-	var low=field.low or visual_jump>0 or phase==Phase.HIDE or (phase==Phase.HOLD_SILENT and corner) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
+	if fight.enemy.heal<=0. and medical_roll<=.08:
+		turn=field.look(self,turn,running)
+		if psyche.guard>0. and not tracking:turn+=.32*sin(psyche.clock*1.9)
+		root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*TURN_GAIN[skill],0,1))
+	var low=needs_medical_seat() or field.low or visual_jump>0 or phase==Phase.HIDE or (phase==Phase.HOLD_SILENT and corner) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
 	if g.terrain and g.terrain.forced_low(Vector3(feet.x,floor_y,feet.y)):
 		low=true
 		crouched=1.
-		sprinting=false
+	if prone_pose.weight>.02 or low:sprinting=false
 	crouched=move_toward(crouched,maxf(fight.enemy.fold(),1. if low or glide.remaining>0 else 0.),dt*7.)
 	if sprinting:load_pose=minf(.54,move_toward(load_pose,.54,dt*8.))
-	else:load_pose=move_toward(load_pose,1.0 if phase==Phase.AIM or (running and since_seen<.25) else (.54 if phase==Phase.SWING else 0.0),dt*8.0)
+	else:
+		var ready=psyche.frozen<=0. and (prone_aim or psyche.guard>0. or phase==Phase.AIM or (running and since_seen<.25)) and not fight.enemy.busy() and medical_roll<.07
+		load_pose=move_toward(load_pose,1. if ready else (.54 if phase==Phase.SWING else 0.),dt*(5.+skill*.75 if prone_pose.weight>.25 else 8.))
 	var limp=fight and fight.enemy.limp()
 	var bounce=(.039*sin(2.*gait-1.16)-.042)*moving_weight
 	var side=1. if fight.enemy.damage[4]>=fight.enemy.damage[5] else -1.
@@ -1444,17 +1719,23 @@ func animate(dt):
 		if fight.enemy.drop>0:bounce-=.22*sin(PI*fight.enemy.drop/fight.HANDOVER)
 	root.position.y=floor_y+LOCK_HEIGHT+visual_jump-gravity.dip()-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-.184*shift.length_squared()/(LEAN*LEAN)
 	root.rotation.x=.38*fight.enemy.fold()+(.16+.035*cos(2.*gait))*moving_weight
+	var prone=prone_pose.weight
+	root.position.y=lerpf(root.position.y,floor_y+.32+.012*sin(gait)*moving_weight,prone)
+	root.rotation.x=lerpf(root.rotation.x,1.42,prone)
 	var lean_axis=Vector2(cos(root.rotation.y),-sin(root.rotation.y))
 	var signed_lean=shift.dot(lean_axis)
 	root.rotation.z=.16*fight.enemy.fold()+.12*glide.remaining/glide.SLIDE-asin(clampf(signed_lean/.98,-.64,.64))+(-side*(.041+.072*load_good) if limp else .042*sin(gait))*moving_weight
 	var shoulder_side=signf(signed_lean) if abs(signed_lean)>.03 else -1.
-	var brace=clampf(shift.length()/LEAN,0.,1.)
+	var brace=clampf(shift.length()/LEAN,0.,1.)*(1.-prone)
 	if g.terrain:toward=known-root.position
+	frame_pose(root.rotation,dt)
 	articulate(root,feet,lean_axis,brace,0.,shoulder_side,toward)
 
 # Shared rig for offline AI and the authoritative poses of network players.
 func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
+
 	var fire_kick=actor_flash/.065
+	if is_instance_valid(taunt_hand):taunt_hand.hide()
 	var distance=max(.40,pos2(toward).length()-.29)
 	var pitch=atan2(toward.y+.21,distance)
 	rifle.position=Vector3(lerpf(-.132,shoulder_side*.206,brace),-.451+.237*load_pose,.29-fire_kick*.064)+Vector3(.041*sin(gait),.025*sin(gait*2.+.3),.021*cos(gait))*moving_weight
@@ -1468,11 +1749,16 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 	if climb_weight>0.:
 		rifle.position.y-=.23*climb_weight
 		rifle.rotation.x+=.76*climb_weight
+	if prone_pose.weight>0. and fight.enemy.heal<=0.:
+		rifle.position=rifle.position.lerp(Vector3(-.12,-.055,.12),prone_pose.weight)
+		rifle.rotation.x-=base_pose_rotation.x*prone_pose.weight
 	if aim_set and load_pose>.8:
 		var delta=root.to_local(solution)-rifle.position
 		rifle.rotation.y=atan2(delta.x,delta.z)
 		rifle.rotation.x=-atan2(delta.y,Vector2(delta.x,delta.z).length())-fire_kick*.11
-	if fight.gun_holder:fight.gun_holder.visible=not blade.active()
+	var holstered=fight.enemy.heal>0. or medical_roll>.10
+	if fight.gun_holder:
+		fight.gun_holder.visible=not blade.active() and not holstered and not fight.enemy.unarmed() and not fight.enemy.lost_gun(fight.active_id) and fight.enemy.drop<=0.
 	if blade.active():
 		blade.show_on(rifle,false)
 		rifle.position=Vector3(-.26+.51*blade.arc(),-.31,.33+.22*blade.arc())
@@ -1480,9 +1766,9 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 		aim_dot.visible=false
 	elif is_instance_valid(blade.model):blade.model.visible=false
 	for j in 2:
+		footwork(joints[j],root,j,-1 if j==0 else 1,feet,lean_axis,brace,fall)
+	for j in 2:
 		var sign_x=-1 if j==0 else 1
-		var chain=joints[j]
-		footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall)
 		var shoulder=Vector3(.304*sign_x,-.365,.04*sign_x*cos(gait)*moving_weight)
 		var reverse=fight.enemy.left or (brace>.45 and shoulder_side>0)
 		var support=(j==1)!=reverse
@@ -1494,7 +1780,22 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 			var grip=Vector3(sign_x*.31,-.71,.45)
 			if climb:grip=root.to_local(climb.grip)+Vector3(sign_x*.28,.03,0)
 			palm=palm.lerp(shoulder+(grip-shoulder).limit_length(.65),climb_weight)
+		var gesturing=taunt_pose>0. and not g.opt("Polite") and support and not fight.enemy.arm_disabled(2+j) and not fight.enemy.busy() and not blade.active() and prone_pose.weight<.15
+		if gesturing:
+			var wave=smoothstep(0.,.16,taunt_pose)*(1.-smoothstep(.70,.92,taunt_pose))
+			palm=palm.lerp(Vector3(sign_x*.32,-.18,.35),wave)
+			if wave>.48:show_taunt_hand(palm,sign_x)
 		var elbow=(shoulder+palm)*.5+Vector3(sign_x*.085,-.16+.05*load_pose,-.034)
+		if prone_pose.weight>0. and fight.enemy.heal<=0.:
+			var crawl=sin(gait+j*PI)*moving_weight
+			var planted=Vector3(sign_x*.34,-.25-crawl*.075,.13+absf(crawl)*.04)
+			elbow=elbow.lerp(planted,prone_pose.weight)
+			if fight.enemy.unarmed():palm=palm.lerp(Vector3(sign_x*.24,-.06-crawl*.18,.15),prone_pose.weight)
+		if mercy_pose>0. and not g.opt("Polite") and fight.enemy.heal<=0. and moving_weight<.36:
+			var plead_weight=smoothstep(0.,.55,mercy_pose)*(1.-smoothstep(2.25,2.8,mercy_pose))
+			var raised=Vector3(sign_x*.36,-.23,.25) if not fight.enemy.arm_disabled(2+j) else Vector3(sign_x*.33,-.47,.19)
+			palm=palm.lerp(raised,plead_weight)
+			elbow=elbow.lerp((shoulder+raised)*.5+Vector3(sign_x*.065,-.09,0),plead_weight)
 		limb(limbs[j][0],shoulder,elbow)
 		limb(limbs[j][1],elbow,palm)
 	drive_rig()

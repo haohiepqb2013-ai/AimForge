@@ -112,7 +112,7 @@ func run():
 	print("MVP_SPEAKER_POLITE_LINK_OK")
 	c=duel()
 	g.cam.rotation.x=1.2
-	for i in 3:
+	for i in 4:
 		g.cooldown=0.
 		g.fire()
 	assert(g.hits==0 and g.squad.talker==0)
@@ -151,7 +151,7 @@ func run():
 	g.cooldown=0.
 	g.cam.look_at(leg)
 	g.fire()
-	assert(c.fight.enemy.buckle>0)
+	assert(c.fight.enemy.damage[4]+c.fight.enemy.damage[5]>0)
 	c=duel()
 	c.solution=c.torso()
 	c.locked_at=1

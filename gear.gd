@@ -160,6 +160,11 @@ void fragment(){
 var arm_shader: Shader
 var arm_material: ShaderMaterial
 var receiver_material: ShaderMaterial
+const ADS_STOCK_POSES={
+	1:Vector2(.30,.137),
+	2:Vector2(.31,.152),
+	5:Vector2(.34,.182),
+}
 var inspect_left=0.
 
 func inspect_weapon():
@@ -185,10 +190,12 @@ func configure_arms(bounce: Vector3):
 
 func pose_receiver(ads: float,flash: float):
 	if not receiver_material:return
-	# Move the first-person stock cut forward as ADS settles.
-	var limit=lerpf(.42,-.043,smoothstep(.49,.93,ads))
-	receiver_material.set_shader_parameter("rear_limit",limit)
+	var blend=smoothstep(.49,.93,ads)
+	var stock_pose: Vector2=ADS_STOCK_POSES.get(g.active_weapon,Vector2.ZERO)
+	receiver_material.set_shader_parameter("rear_limit",lerpf(.42,-.043,blend) if stock_pose==Vector2.ZERO else 1.)
+	receiver_material.set_shader_parameter("ads_stock_offset",stock_pose*blend)
 	receiver_material.set_shader_parameter("flash_strength",flash)
+
 # Round-local magazines, animated swap/reload, and the continuous tracking emitter.
 const CAP=[15,32,30,12,5,8]
 const SECS=[1.14,1.42,1.56,1.75,2.08,2.35]
@@ -357,6 +364,10 @@ func equip(id):
 		if id>0 and not pulse() and g.mode!=3:
 			receiver_material=g.weapon_mat.duplicate()
 			g.rig.material_override=receiver_material
+			if ADS_STOCK_POSES.has(id):
+				for child in g.rig.get_children():
+					if child.name in ["ReceiverTrim","ReceiverHardware"]:
+						child.material_override=receiver_material
 			pose_receiver(0.,0.)
 		g.moving_part=weapon_piece(g.weapon,id,"cycle",premium,g.weapon_mat)
 		g.moving_part.visible=not pulse()
@@ -391,13 +402,18 @@ func equip(id):
 	if is_instance_valid(g.reticle):
 		g.reticle.queue_redraw()
 func hud():
-	g.panel(18,641,485,61,Color(.021,.043,.073,.89)).z_index=2
-	title=g.label("",34,649,16,g.INK)
-	tipline=g.label("",34,674,14,g.DIM)
+	var width=480 if g.mode==3 else 350
+	g.hud_card(14,655,width,51)
+	title=g.label("",24,660,14,g.INK)
+	tipline=g.label("",24,681,12,g.DIM)
+	for caption in [title,tipline]:
+		caption.size.x=width-20
+		caption.clip_text=true
 	title.z_index=3
 	tipline.z_index=3
-	g.panel(18,700,485,3,Color("263449")).z_index=2
-	bar=g.panel(18,700,1,3,g.accent)
+	g.panel(15,703,width-2,2,Color("263449")).z_index=2
+	bar=g.panel(15,703,1,2,g.accent)
+	bar.set_meta("full_width",width-2)
 	bar.z_index=3
 	if enabled():
 		pop.append(g.panel(828,191,398,396,Color("09131efa")))
@@ -448,7 +464,7 @@ func refresh():
 	if title.text!=info: title.text=info
 	if tipline.text!=note: tipline.text=note
 	title.modulate=g.accent if lock else Color.WHITE
-	bar.size.x=485.*frac
+	bar.size.x=bar.get_meta("full_width")*frac
 func show_menu(open):
 	if not enabled():return
 	menu=open
@@ -468,8 +484,11 @@ func choose(id):
 	if g.online():
 		g.room.game.action("gun",id)
 		return
-	if g.combat() and g.course.fight.player.backup:
-		g.course.fight.say("Chỉ dùng P9 đến khi băng bó")
+	if g.combat() and g.course.fight.player.lost_gun(id):
+		g.course.fight.say("Súng đang dưới đất • %s để nhặt"%g.key_label(g.key(g.PICKUP_KEY)))
+		return
+	if g.combat() and (g.course.fight.player.backup or g.course.fight.player.unarmed()):
+		g.course.fight.say("Tiêm hoặc băng bó để phục hồi tay")
 		return
 	if not enabled() or g.unavailable() or (id==g.active_weapon and changing<=0):return
 	loading=0.0
@@ -482,6 +501,8 @@ func choose(id):
 	swapped=false
 	target=id
 func reload_mag():
+	if not g.online() and g.combat():
+		if not g.course.fight.player.can_attack() or g.course.fight.player.lost_gun(g.active_weapon):return
 	if g.blade.active():return
 	if g.online():
 		g.room.game.action("reload")
@@ -517,6 +538,7 @@ func handle(e,code):
 		return true
 	return false
 func consume():
+	if g.combat() and not g.online() and not g.course.fight.player.can_attack():return false
 	if not enabled():return true
 	if g.unavailable() or busy() or menu:return false
 	if ammo[g.active_weapon]<=0:
@@ -669,9 +691,9 @@ func weapon_piece(parent,id,part,premium,material=null):
 		piece=mesh_piece(parent,meshes[part],material)
 	else:
 		piece=g.art(parent,("u" if premium else "")+part+str(id),material)
-		if part==("cycle" if id==0 else "body"):
-			var irons=mesh_piece(piece,meshes.irons,material)
-			irons.name="IronSights"
+	if part==("cycle" if id==0 else "body"):
+		var irons=mesh_piece(piece,meshes.irons,material)
+		irons.name="IronSights"
 	var quality=int(g.opt("Quality")) if material else g.enemy_tier()
 	if part=="body" and quality>=2:
 		for layer in (["trim","details"] if premium else ["trim"]):
@@ -800,6 +822,8 @@ func build_shotgun_meshes():
 	shotgun_bevel(body,Vector3(0,.059,-.17),Vector3(.104,.026,.295),dark,.006)
 	shotgun_bevel(body,Vector3(0,.057,-.176),Vector3(.087,.031,.179),steel,.005)
 	shotgun_bevel(body,Vector3(0,-.034,.127),Vector3(.093,.072,.249),dark,.015)
+	for i in range(3):
+		shotgun_bevel(body,Vector3(0,.006,.034+i*.021),Vector3(.072,.009,.012),steel,.002)
 	shotgun_bevel(body,Vector3(0,-.071,.227),Vector3(.108,.128,.16),walnut,.021)
 	shotgun_bevel(body,Vector3(0,-.075,.304),Vector3(.113,.136,.039),dark,.012)
 	shotgun_bevel(body,Vector3(0,-.025,.239),Vector3(.119,.038,.158),steel,.011,.86)
@@ -808,7 +832,9 @@ func build_shotgun_meshes():
 	shotgun_shape(body,Vector3(0,-.055,-.52),Vector3(.057,0,.46),dark,true)
 	shotgun_shape(body,Vector3(0,.005,-.801),Vector3(.093,0,.076),dark,true)
 	shotgun_shape(body,Vector3(0,.005,-.823),Vector3(.097,0,.013),bronze,true)
-	iron_sights(body,-.745,.047,.057)
+	var irons=SurfaceTool.new()
+	irons.begin(Mesh.PRIMITIVE_TRIANGLES)
+	iron_sights(irons,-.745,.047,.057)
 	for side in [-1.,1.]:
 		shotgun_shape(body,Vector3(side*.073,.014,-.158),Vector3(.009,.035,.154),dark)
 		shotgun_shape(body,Vector3(side*.078,.008,-.16),Vector3(.006,.009,.104),bronze)
@@ -840,6 +866,9 @@ func build_shotgun_meshes():
 	shotgun_bevel(mag_mesh,Vector3(0,-.122,-.207),Vector3(.105,.12,.132),dark,.011)
 	shotgun_bevel(mag_mesh,Vector3(0,-.177,-.207),Vector3(.112,.023,.14),steel,.006)
 	shotgun_meshes=store_weapon_parts(body,cycle,mag_mesh,trim,details)
+	var iron_mesh=irons.commit()
+	iron_mesh.surface_set_material(0,g.material_for(g.art_shader))
+	shotgun_meshes.irons=iron_mesh
 
 static func pattern(axis,shot_seed=-1,spread=1.):
 	var right=axis.cross(Vector3.UP).normalized()

@@ -148,6 +148,7 @@ func put(row,terrain,map):
 				add(side*.46,.5,0,.08,.86,1,tint)
 				add(0,.5+.46*side,0,1,.08,1,tint)
 		"rock":
+			if map.get_meta("forest_rocks",false):flags=geo.WALK|geo.SHOT
 			add(0,.27,0,.98,.54,.98,tint)
 			add(-.04,.67,0,.76,.26,.75,tint.lightened(.06))
 			add(-.1,.9,.03,.51,.2,.53,tint.lightened(.12))

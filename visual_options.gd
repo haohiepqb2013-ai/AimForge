@@ -7,7 +7,7 @@ const ITEMS={
 	"Decals":["Vết bắn",1,"Tắt","Bật"],
 	"Marks":["Giới hạn vết",1,"20","50","100"],
 	"Helmets":["Văng mũ",1,"Tắt","Bật"],
-	"Parts":["Tách bộ phận",0,"Tắt","Chỉ đòn kết liễu","Toàn bộ"],
+	"Parts":["Tách bộ phận",2,"Tắt","Chỉ đòn kết liễu","Toàn bộ"],
 	"Debris":["Thời gian vật lý",1,"Ngắn","Vừa","Dài"]
 }
 

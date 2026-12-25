@@ -33,7 +33,7 @@ func parse(cfg, bounds: Rect2) -> String:
 	if not cfg is Dictionary:
 		return "terrain cần là đối tượng."
 	for key in cfg:
-		if key not in ["base","cell","ops"]:
+		if key not in ["base","cell","ops","samples"]:
 			return "Trường terrain chưa hỗ trợ • " + str(key).left(32)
 	if not bounds.is_finite() or not bounds.has_area():
 		return "Biên lưới độ cao không hợp lệ."
@@ -57,6 +57,12 @@ func parse(cfg, bounds: Rect2) -> String:
 		return "Lưới độ cao quá lớn, hãy tăng cell."
 	h.resize(cols * rows)
 	h.fill(float(base))
+	if cfg.has("samples"):
+		var samples=cfg.samples
+		if not samples is Array or samples.size()!=rows:return "terrain.samples sai số hàng"
+		for j in rows:
+			if not _nums(samples[j],cols):return "terrain.samples hàng %d sai số cột hoặc cao độ"%j
+			for i in cols:h[j*cols+i]+=float(samples[j][i])
 	var work := 0
 	for k in ops.size():
 		if not _valid_op(ops[k]):

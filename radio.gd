@@ -13,8 +13,8 @@ func noise_hud():
 	noise_left=0.
 	noise_label=null
 	if g.mode==3:return
-	g.panel(1054,18,192,42,Color("0b1526ec")).z_index=2
-	noise_label=g.label("ÂM   ▫ ▫   Im",1070,27,17,Color.WHITE)
+	g.hud_card(1120,12,146,29)
+	noise_label=g.label("ÂM   ▫ ▫   Im",1129,18,13,g.INK)
 	noise_label.modulate=Color("5ce5c6")
 	noise_label.z_index=3
 
@@ -53,12 +53,36 @@ var speaker_on=true
 var music_level=.38
 var stereo=AudioStreamPlayer.new()
 var speaker=AudioStreamPlayer3D.new()
+var room_speaker=AudioStreamPlayer3D.new()
+var room_stereo=AudioStreamPlayer.new()
+var room_live=false
+var room_music_paused=false
 var laser=AudioStreamPlayer.new()
 var request=HTTPRequest.new()
 var pending=""
 var pool=[]
 var spatial=[]
 var effects={}
+const Murmur=preload("res://bot_murmur.gd")
+var taunt_voice: AudioStreamPlayer3D
+
+func play_taunt(origin: Vector3,kind: String,voice: int,text: String,quiet: bool=false) -> float:
+	if g.opt("Volume")<=0.:return 0.
+	if not is_instance_valid(taunt_voice):
+		taunt_voice=AudioStreamPlayer3D.new()
+		taunt_voice.unit_size=6.
+		taunt_voice.bus=combat_audio.bus
+		add_child(taunt_voice)
+	taunt_voice.global_position=origin
+	var blocked=g.course and g.course.blocked(g.cam.global_position,origin)
+	taunt_voice.max_distance=(4.5 if blocked else 9.) if quiet else (16. if blocked else 30.)
+	var gain=.48 if quiet else .80
+	taunt_voice.volume_db=linear_to_db(float(g.opt("Volume"))*gain*(.65 if blocked else 1.))
+	taunt_voice.stream=Murmur.make(text,voice,"pleading" if kind=="plead" else kind)
+	taunt_voice.play()
+	return taunt_voice.stream.get_length()
+
+var combat_audio
 var channel=0
 var pos_channel=0
 var elapsed=0.
@@ -91,9 +115,13 @@ func setup(game):
 	speaker_on=g.cfg.get_value("music","speaker",true)
 	music_level=clampf(g.cfg.get_value("music","level",.38),0.,1.)
 	page=index/5
-	for obj in [stereo,speaker,laser,request]:add_child(obj)
+	for obj in [stereo,speaker,room_speaker,room_stereo,laser,request]:add_child(obj)
 	stereo.finished.connect(ended)
 	speaker.unit_size=14.
+	room_speaker.unit_size=14.
+	room_speaker.max_db=0.
+	room_speaker.volume_db=-80.
+	room_stereo.volume_db=-80.
 	stereo.volume_db=-80.
 	speaker.volume_db=-80.
 	speaker.max_db=0.
@@ -123,11 +151,13 @@ func setup(game):
 		var sample=AudioStreamWAV.load_from_file(PATH+n+".wav")
 		effects[n]=sample
 	effects.casing=effects.drop
-	effects.taunt=AudioStreamWAV.load_from_file(PATH+"taunt.wav") if FileAccess.file_exists(PATH+"taunt.wav") else effects.confirm
+
 	effects.shot5=effects.shot4
 	laser.stream=effects.laser
 	laser.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
 	laser.stream.loop_end=laser.stream.mix_rate/2
+	combat_audio=preload("res://combat_audio.gd").new()
+	combat_audio.setup(self)
 func save():
 	g.cfg.set_value("music","tracks",tracks)
 	g.cfg.set_value("music","current",index)
@@ -175,6 +205,7 @@ func foley(owner,n,gain):
 		snd.position=Vector3(0,-1.22 if step else -.26,-.28 if owner==g.cam else .21)
 		snd.unit_size=1.6 if owner==g.cam else 8.
 		snd.max_db=0.
+		snd.bus=combat_audio.bus
 		snd.panning_strength=1.12 if owner!=g.cam else .3
 		snd.attenuation_filter_cutoff_hz=10500.
 	if owner!=g.cam:
@@ -188,11 +219,12 @@ func foley(owner,n,gain):
 	if clip=="grass":gain*=.72
 	snd.volume_db=linear_to_db(volume*gain*.75)
 	snd.pitch_scale=rng.randf_range(.925,1.062)*(1.12 if n=="sprint" else 1.)
-	if n=="taunt":snd.pitch_scale=1.42 if effects.taunt==effects.confirm else 1.
+
 	if n in ["out","seat","rack"] and owner.get_meta("gun_id",-1)==5:snd.pitch_scale=.73
 	snd.play()
 
 func shot(id,pos=null):
+	if pos!=null:g.shake_nearby_shot(pos)
 	play("shot"+str(id),.92 if pos==null else 1.,pos)
 func fixture():
 	# Fixed, visible sound source above the boundary, outside playable lanes.
@@ -202,6 +234,7 @@ func fixture():
 	if g.custom:
 		var pos=g.custom.doc.speaker
 		speaker.position=Vector3(pos[0],pos[1],pos[2])
+	room_speaker.position=speaker.position
 	if not speaker_on or g.mode==3:return
 	var cabinet=Node3D.new()
 	g.arena.add_child(cabinet)
@@ -223,6 +256,8 @@ func release_voices(root):
 
 func shutdown():
 	set_process(false)
+	if is_instance_valid(taunt_voice):taunt_voice.stop()
+	combat_audio.clear()
 	request.cancel_request()
 	revision+=1
 	for voice in pool+spatial+[laser,stereo,speaker]:
@@ -250,6 +285,8 @@ func _process(dt):
 	last_lock=maxf(0.,last_lock-dt)
 	step_cd=maxf(0.,step_cd-dt)
 	var active=g.playing and g.elapsed>=0.
+	if is_instance_valid(taunt_voice) and (not active or g.opt("Polite") or g.opt("Volume")<=0.):taunt_voice.stop()
+	combat_audio.step(dt,active)
 	var firing=active and (g.mode==1 or (g.mode==3 and g.lab.is_tracking())) and g.held(9)
 	var power=(.27 if g.gear.lock else .145)*g.opt("Volume") if firing else 0.
 	laser_gain=move_toward(laser_gain,power,dt*1.8)
@@ -277,8 +314,14 @@ func _process(dt):
 	duck=maxf(0.,duck-dt)
 	level=move_toward(level,.60 if duck>0 else 0.,dt*(24. if duck>0 else 1.78))
 	var loud=music_level*.57*(1.-level)
-	stereo.volume_db=linear_to_db(maxf(.00001,loud*(1.-fade)))
-	speaker.volume_db=linear_to_db(maxf(.00001,loud*fade))
+	var room_music=g.room and g.room.active() and room_stereo.stream!=null
+	stereo.volume_db=linear_to_db(maxf(.00001,0. if room_music else loud*(1.-fade)))
+	speaker.volume_db=linear_to_db(maxf(.00001,0. if room_music else loud*fade))
+	var shared=loud if room_music and not room_music_paused else 0.
+	# Even far from the map speaker, a subscribed guest can hear a quiet direct mix.
+	var room_fade=fade*.68
+	room_stereo.volume_db=linear_to_db(maxf(.00001,shared*(1.-room_fade)))
+	room_speaker.volume_db=linear_to_db(maxf(.00001,shared*room_fade))
 	if is_instance_valid(led):led.visible=stereo.playing and not paused and (sin(elapsed*11.72)>.0)
 	if is_instance_valid(slider) and slider.is_inside_tree():
 		var now=stereo.get_playback_position() if stereo.stream else 0.
@@ -300,6 +343,61 @@ func decode(data):
 	if data.slice(0,4)=="OggS".to_ascii_buffer():return AudioStreamOggVorbis.load_from_buffer(data)
 	if data.slice(0,3)=="ID3".to_ascii_buffer() or (data[0]==255 and data[1]&224==224):return AudioStreamMP3.load_from_buffer(data)
 	return null
+
+func sync_room_music(stream: AudioStream,position: float,hold: bool):
+	var time=clampf(position,0.,maxf(0.,stream.get_length()-.02))
+	room_music_paused=hold
+	for player in [room_stereo,room_speaker]:
+		if player.stream!=stream:
+			player.stop()
+			player.stream=stream
+		player.stream_paused=hold
+		if hold:
+			player.volume_db=-100.
+		elif not player.playing:
+			player.play(time)
+		elif absf(player.get_playback_position()-time)>1.1:
+			player.seek(time)
+
+func start_live_room_music(rate:int,hold:bool):
+	room_live=true
+	room_music_paused=hold
+	for player in [room_stereo,room_speaker]:
+		var generator=AudioStreamGenerator.new()
+		generator.mix_rate=rate
+		generator.buffer_length=.24
+		player.stream=generator
+
+func pause_live_room_music(hold:bool):
+	if not room_live:return
+	room_music_paused=hold
+	if hold:
+		room_stereo.stop()
+		room_speaker.stop()
+
+func feed_live_room_music(bytes:PackedByteArray):
+	if not room_live or room_music_paused:return
+	var frames=PackedVector2Array()
+	frames.resize(bytes.size()>>1)
+	for i in frames.size():
+		var value=bytes.decode_s16(i*2)/32768.
+		frames[i]=Vector2(value,value)
+	for player in [room_stereo,room_speaker]:
+		if not player.playing:
+			player.play()
+			var initial=PackedVector2Array()
+			initial.resize(frames.size()*5)
+			var started=player.get_stream_playback()
+			if started:started.push_buffer(initial)
+		var playback=player.get_stream_playback()
+		if playback and playback.can_push_buffer(frames.size()):playback.push_buffer(frames)
+
+func stop_room_music():
+	room_live=false
+	room_music_paused=false
+	for player in [room_stereo,room_speaker]:
+		player.stop()
+		player.stream=null
 func track_name(i):
 	return DEMO if i==0 else tracks[i-1].title
 func source(i):

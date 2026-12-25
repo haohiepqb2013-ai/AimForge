@@ -8,6 +8,7 @@ var lost=0.
 var next_frame=0.
 var feed:SubViewport
 var lens:Camera3D
+var treatment_view
 var picture:TextureRect
 var title:Label
 var live:Label
@@ -65,7 +66,7 @@ func setup(g):
 	lens.far=g.cam.far
 	main_camera=g.cam
 	main_mask=g.cam.cull_mask
-	lens.cull_mask=(main_mask & ~MAIN_ONLY) | FEED_ONLY
+	lens.cull_mask=(main_mask & ~MAIN_ONLY & ~g.gear.VIEWMODEL_LAYER) | FEED_ONLY
 	feed.add_child(lens)
 	lens.current=true
 	picture=TextureRect.new()
@@ -116,6 +117,7 @@ func mask_model(model,layer):
 		part.layers=layer
 
 func restore_layers():
+	if is_instance_valid(treatment_view):treatment_view.finish(0.)
 	for pair in hidden_parts:
 		if is_instance_valid(pair[0]):pair[0].layers=pair[1]
 	hidden_parts.clear()
@@ -155,10 +157,12 @@ func tick(game,dt):
 	var own=game.me.c
 	var parts=[g.rig,g.blade.model,own.fight.gun_holder,own.blade.model,
 		pawn.c.fight.gun_holder,pawn.c.blade.model,
-		own.visual_rig.model if own.visual_rig else null,pawn.c.visual_rig.model if pawn.c.visual_rig else null]
+		own.visual_rig.model if own.visual_rig else null,pawn.c.visual_rig.model if pawn.c.visual_rig else null,
+		g.dressing_view.model if is_instance_valid(g.dressing_view) else null]
 	if models!=parts:
 		restore_layers()
 		main_camera.cull_mask=main_mask & ~FEED_ONLY
+		if is_instance_valid(g.dressing_view):g.dressing_view.view.cull_mask=main_camera.cull_mask
 		local_actor=own.actor
 		mask_model(local_actor,FEED_ONLY)
 		mask_model(g.cam,MAIN_ONLY)
@@ -172,5 +176,11 @@ func tick(game,dt):
 	elif pawn.c.blocked(eye,mount):mount=eye
 	lens.global_position=mount
 	lens.rotation=pawn.view()
+	if pawn.body.field_dressing and pawn.body.heal>0.:
+		if not is_instance_valid(treatment_view):
+			treatment_view=preload("res://dressing_view.gd").new()
+			treatment_view.setup(g,lens,FEED_ONLY)
+		treatment_view.pose(pawn.body.treatment_zone,pawn.body.treatment_progress(),g.Prone.from_depth(pawn.crouch)>.75,pawn.body.skin,pawn.body.severed,pawn.body.chest_contact)
+	elif is_instance_valid(treatment_view):treatment_view.finish(PERIOD)
 	title.text="CAM · %s · %d HP"%[game.scores[target][0].left(14),pawn.body.hp]
 	feed.render_target_update_mode=SubViewport.UPDATE_ONCE

@@ -131,6 +131,9 @@ func run():
 	sniper.solids.append(AABB(Vector3(-2,0,.7),Vector3(4,1.42,.25)))
 	assert(sniper.can_see() and sniper.field.leg_point(sniper)==null)
 	sniper.solids.clear()
+	# One ARC leg hit adds 23 damage. Start below the current buckle threshold.
+	sniper.fight.player.damage[4]=12
+	sniper.fight.player.damage[5]=12
 	sniper.solution=sniper.field.leg_point(sniper)
 	sniper.discharge()
 	assert(sniper.fight.player.buckle>0 and sniper.field.finish>0)
@@ -199,7 +202,7 @@ func check_contact():
 		assert(g.squad.talker==c.slot)
 		c.tick(.02,1000000)
 		assert(c.walking and c.tracking and c.locked_at==1000000 and c.phase==c.Phase.STRAFE)
-		assert(g.squad.talker==-1 and c.reaction_ms()==250)
+		assert(g.squad.banter.pending.get("kind","")!="miss" and c.reaction_ms()==250)
 		assert(g.squad.director.hear(c,"seat",g.cam.position))
 		assert(c.reaction_ms()==170)
 		for i in range(1,10):
@@ -216,7 +219,7 @@ func check_contact():
 	c.set_phase(c.Phase.HOLD_SILENT,2.)
 	g.squad.queue_taunt(c)
 	c.fight.strike(c,false,1,10)
-	assert(c.field.incoming and g.squad.talker==-1 and c.phase!=c.Phase.HOLD_SILENT)
+	assert(c.field.incoming and g.squad.banter.pending.get("kind","")!="miss" and c.phase!=c.Phase.HOLD_SILENT)
 	c.tick(.02,1000000)
 	assert(c.walking and c.field.sidestep>0 and not c.fight.recovering)
 	var slid=false

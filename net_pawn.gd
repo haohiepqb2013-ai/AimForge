@@ -12,6 +12,7 @@ var yaw=0.
 var pitch=0.
 var lean=Vector2.ZERO
 var crouch=0.
+var prone=preload("res://prone.gd").new()
 var jump=0.
 var climb
 var climb_weight=0.
@@ -90,7 +91,7 @@ func command(cmd,arg):
 	if climb:return
 	if body.hp<=0:return
 	if cmd=="fire":trigger=true
-	if cmd=="jump" and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
+	if cmd=="jump" and prone.weight<=.02 and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
 		if g.terrain and g.custom and not busy() and c.blade.time<=0.:
 			climb=preload("res://vault.gd").try_vault(g.terrain,g.custom.bounds,base,Vector3.FORWARD.rotated(Vector3.UP,yaw))
 			if climb:
@@ -104,7 +105,7 @@ func command(cmd,arg):
 				return
 		travel.quiet_jump=wants_low()
 		vy=5.6
-	if cmd in ["knife","quick"] and not body.busy() and c.blade.time<=0:
+	if cmd in ["knife","quick"] and body.can_attack() and c.blade.time<=0:
 		if cmd=="quick" and cooldown>0:return
 		reload_time=0.
 		swap_time=0.
@@ -113,17 +114,42 @@ func command(cmd,arg):
 		return
 	if cmd=="gun" and arg>=0 and arg<g.GUNS.size():c.blade.drawn=false
 	if c.blade.active() and cmd=="reload":return
+	if cmd=="treat_press":
+		if not climb and climb_weight<=0.:body.press_treatment()
+		return
+	if cmd=="treat_release":
+		if drag_target:
+			drag_target=null
+			body.treatment_hold=-1.
+			return
+		if body.release_treatment() and not busy():
+			if g.room.game.aid_teammate(self):return
+			if body.start_treatment(false,false,true):g.room.game.emit_sound(id,"wrap")
+		return
 	if busy():return
-	if cmd=="heal" and body.can_heal():
-		body.heal=c.fight.DRESS
+	if cmd=="pickup":
+		var slot=g.pickup_slot(id,base,eye(),body,c)
+		if slot>=0:
+			clip[slot]=g.loose_weapons[Vector2i(id,slot)].rounds
+			g.room.game.collect_drop(id,slot)
+			body.missing&=~(1<<slot)
+			if body.saved==slot:body.saved=-1
+			gun=slot
+			g.room.game.emit_sound(id,"switch")
+		return
+	if cmd=="heal" and body.start_treatment(false,false,true):
 		g.room.game.emit_sound(id,"wrap")
-	if cmd=="gun" and not body.backup and arg>=0 and arg<g.GUNS.size() and gun!=arg:
+	if not body.can_attack():return
+	if cmd=="gun" and not body.backup and arg>=0 and arg<g.GUNS.size() and gun!=arg and not body.lost_gun(arg):
 		target=arg
 		swap_time=g.gear.CHANGE[arg]
 		g.room.game.emit_sound(id,"switch")
-	if cmd=="reload" and clip[gun]<g.gear.CAP[gun]:
+	if cmd=="reload" and not body.lost_gun(gun) and clip[gun]<g.gear.CAP[gun]:
 		reload_time=g.gear.SECS[gun]
 		g.room.game.emit_sound(id,"out")
+
+var drag_target
+var dragged=false
 
 func simulate(dt):
 	fall.tick(dt)
@@ -135,18 +161,31 @@ func simulate(dt):
 	if noise_time<=0:noise=0
 	c.blade.step(dt)
 	stale+=dt
-	if stale>.38:keys=0
+	if stale>.38:
+		keys=0
+		body.release_treatment()
 	if body.drop>0:
 		c.blade.drawn=false
 		reload_time=0.
 		swap_time=0.
 		if body.saved<0:body.saved=gun
+	if body.drop_pending:
+		body.drop_pending=false
+		body.missing|=1<<gun
+		var direction=-Basis.from_euler(view()).z
+		g.room.game.record_drop(id,gun,eye(),direction,clip[gun])
+		g.room.game.emit_sound(id,"drop",gun)
+	var grounded=not climb and climb_weight<=0. and jump<=0. and vy<=0. and travel.remaining<=0.
+	var seated=grounded and not down(14) and ((down(5) and crouch>=.56 and prone.weight<=.08) or (prone.weight>=.80 and not down(5)))
+	if not drag_target and body.update_treatment(dt,grounded,seated):
+		reload_time=0.
+		swap_time=0.
+		c.blade.drawn=false
+		g.room.game.emit_sound(id,"wrap")
 	if body.step(dt):
-		if body.saved>=0:
-			gun=body.saved
-			body.saved=-1
+
 		g.room.game.emit_sound(id,"heal")
-	if body.backup:gun=0
+	if body.backup and not body.lost_gun(0):gun=0
 	cooldown=maxf(0.,cooldown-dt)
 	if swap_time>0:
 		swap_time=maxf(0.,swap_time-dt)
@@ -160,7 +199,12 @@ func simulate(dt):
 		if reload_time<=0:clip[gun]=g.gear.CAP[gun]
 	if climb:
 		fall.fall_peak_y=-INF
+		var previous=climb.elapsed
 		var feet=climb.advance(dt)
+		var destination=climb.settle(g.terrain) if climb.progress()>=1. else feet
+		if not g.actor_motion(base+Vector3.UP*jump,destination,1.20,c).is_equal_approx(destination):
+			climb.elapsed=previous
+			return
 		base=climb.support(g.terrain,feet)
 		jump=maxf(0.,feet.y-base.y)
 		climb_weight=climb.weight()
@@ -177,32 +221,54 @@ func simulate(dt):
 	if clip[gun]==0 and auto_load and cooldown<=0:command("reload",0)
 	var axes=Vector2(int(down(3))-int(down(2)),int(down(0))-int(down(1))).normalized()
 	var low=wants_low()
-	var free_lean=down(8) and not down(14)
+	var request=down(8) and down(1) and (down(5) or crouch>=.50 or prone.latched)
+	var medical_seat=body.requests_treatment_seat() and down(5) and not down(14) and not dragged
+	var staying_down=body.field_dressing and prone.weight>=.80 and not down(14)
+	var forced=dragged or ((staying_down or body.disabled_legs()) and not medical_seat)
+	prone.update(dt,request and not medical_seat,down(15),down(14) or medical_seat,grounded,forced)
+	if medical_seat:axes=Vector2.ZERO
+	var crawling=prone.weight>.02
+	if request:axes.y=maxf(0.,axes.y)
+	var free_lean=down(8) and not down(14) and not crawling and not request
 	var tilt=axes if free_lean else Vector2(int(down(7))-int(down(6)),0)
+	if low:tilt.y=0.
+	if crawling:tilt=Vector2.ZERO
 	if free_lean:axes=Vector2.ZERO
 	lean=lean.move_toward(tilt,dt*6.)
-	if travel.step(dt,down(5),velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
+	if travel.step(dt,down(5) and not crawling and not request,velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
 		g.room.game.emit_sound(id,"skid")
 	var sliding=travel.remaining>0
 	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if low else 0.)),dt*7.)
+	if crawling:crouch=maxf(crouch,lerpf(.62,g.Prone.DEPTH,prone.weight))
 	var airborne=jump>0 or vy>0
 	if not g.terrain and airborne:
 		var state=fall.step(jump,vy,0.,INF,dt)
 		jump=state[0]
 		vy=state[1]
 		if state[2] and travel.landed(low):g.room.game.emit_sound(id,"land")
-	fast=not sliding and down(14) and axes!=Vector2.ZERO and not low and not body.busy()
+	fast=not sliding and not crawling and down(14) and axes!=Vector2.ZERO and not low and not body.busy()
 	ads=not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
 	var speed=c.fight.walk_speed(body,fast)*(.5 if low else 1.)
+	if crawling:speed=prone.crawl_stride(dt,axes!=Vector2.ZERO,body.speed_scale(),ads or body.field_dressing)
+	if drag_target:speed=minf(speed,1.10)
 	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
+	if dragged or (crawling and (ads or body.field_dressing)):goal=base
 	if sliding:goal=base+travel.velocity()*dt
 	goal=fall.steer(base,goal,velocity,airborne,dt)
 	var bounds=g.custom.bounds.grow(-.46) if g.custom else Rect2(-19.4,-36.4,38.8,42.1)
 	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
 	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
 	var before=base
+	var feet=base+Vector3.UP*jump
+	var height=1.65-crouch
+	goal=g.actor_motion(feet,goal+Vector3.UP*jump,height,c)-Vector3.UP*jump
 	if g.terrain:
+		var peak=fall.fall_peak_y
 		var state=g.terrain.advance(base,jump,vy,crouch,goal,dt,fall)
+		var moved=state[0]+Vector3.UP*state[1]
+		if not g.actor_motion(feet,moved,height,c).is_equal_approx(moved):
+			fall.fall_peak_y=peak
+			state=g.terrain.advance(base,jump,vy,crouch,base,dt,fall)
 		base=state[0]
 		jump=state[1]
 		vy=state[2]
@@ -218,7 +284,9 @@ func simulate(dt):
 				trigger=false
 				quick=false
 				return
-	else:base=c.slide(base,goal,.40)
+	else:
+		var safe=c.slide(base,goal,.40)
+		if g.actor_motion(feet,safe+Vector3.UP*jump,height,c).is_equal_approx(safe+Vector3.UP*jump):base=safe
 	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")
 	velocity=(base-before)/maxf(.0001,dt)
 	velocity.y=0.
@@ -237,7 +305,9 @@ func shoot(others):
 	var request=quick or trigger or (not melee and down(9) and gun in [1,2])
 	trigger=false
 	quick=false
-	if not request or busy() or cooldown>0:return
+	if not request or busy() or not body.can_attack() or cooldown>0:return
+	if not melee and body.lost_gun(gun):return
+	body.mark_combat()
 	if melee:
 		c.blade.attack()
 		cooldown=.63
@@ -307,6 +377,42 @@ func shoot(others):
 		if victim.body.hp==0:kills+=1
 	if not melee:g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
 
+func rejoin_practice(point: Vector3):
+	for node in c.actor.find_children("*","MeshInstance3D",true,false):
+		if node.has_meta("combat_wound"):node.queue_free()
+	var skin_id=body.skin
+	var previous_version=body.version
+	for weapon_id in g.gear.CAP.size():
+		if body.lost_gun(weapon_id):g.room.game.collect_drop(id,weapon_id)
+	body=c.fight.Fighter.new()
+	body.dress(skin_id)
+	body.version=previous_version
+	c.fight.enemy=body
+	if id==g.room.uid:g.course.fight.player=body
+	c.last_visual=previous_version
+	c.mask_classic_parts()
+	base=point
+	dest=point
+	last_pos=point
+	jump=0.
+	vy=0.
+	crouch=0.
+	lean=Vector2.ZERO
+	velocity=Vector3.ZERO
+	prone.reset()
+	fall=preload("res://fall.gd").new()
+	travel=Travel.new()
+	c.blade.drawn=false
+	c.blade.time=0.
+	cooldown=0.
+	keys=0
+	reload_time=0.
+	swap_time=0.
+	climb=null
+	climb_weight=0.
+	death_clock=0.
+	clip=g.gear.CAP.duplicate()
+
 func entry_offset(t):
 	if not entry:
 		entry=g.Travel.Entry.new(g,g.room.game.home_gate if g.room.coop else base,yaw)
@@ -316,7 +422,6 @@ func entry_offset(t):
 	return entry.sample(t)-base
 
 func show_death(dt):
-	if not c.visual_rig:return
 	if death_clock==0.:
 		c.age=0.
 		c.begin_fall()
@@ -352,6 +457,8 @@ func pose(dt):
 	c.muzzle.visible=c.actor_flash>.024 and g.opt("Flash")
 	c.actor.position=eye()
 	c.actor.rotation=Vector3(.38*body.fold(),yaw+PI,-view().z)
+	c.prone_pose.weight=g.Prone.from_depth(crouch)
+	c.actor.rotation.x=lerpf(c.actor.rotation.x,1.42,c.prone_pose.weight)
 	c.sprinting=fast
 	c.stride_phase=stride
 	c.crouched=crouch/.62
@@ -363,6 +470,7 @@ func pose(dt):
 	c.actor.rotation.x+=.48*climb_weight
 	c.load_pose=move_toward(c.load_pose,0. if swap_time>0 else (1. if ads else (.32 if fast else .78)),dt*8.)
 	var r=c.actor.rotation.y
+	c.frame_pose(c.actor.rotation,dt)
 	c.articulate(c.actor,Vector2(base.x,base.z),Vector2(cos(r),-sin(r)),absf(lean.x),0.,-1.,-Basis.from_euler(view()).z*25.)
 
 # Snapshot layout is versioned with the room. No client sends these to the host.
@@ -371,13 +479,19 @@ func snapshot():
 	var flags=int(fast) | int(ads)<<1 | int(body.backup)<<2 | int(body.brace)<<3 | int(c.blade.drawn)<<4 | noise<<5 | roundi(climb_weight*255.)<<7
 	# Bits 15..22 fit exactly in a float32, even for five peers.
 	flags|=fall.tier<<15 | roundi(fall.remaining*80.)<<17 | int(body.fell)<<22
+	flags|=int(body.field_dressing)<<23
 	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
-		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])
+		body.flinch,body.wrapped | body.treatment_zone<<3,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])
 
 func apply(s):
 	dest=Vector3(s[1],s[2],s[3])
-	if not synced:
+	var respawned=g.room.drill>=0 and body.hp<=0 and s[18]>0
+	if respawned:
+		death_clock=0.
+		for node in c.actor.find_children("*","MeshInstance3D",true,false):
+			if node.has_meta("combat_wound"):node.queue_free()
+	if not synced or respawned:
 		base=dest
 		last_pos=base
 		synced=true
@@ -399,6 +513,7 @@ func apply(s):
 	body.brace=bool(flags&8)
 	c.blade.drawn=bool(flags&16)
 	body.buckle=s[40]
+	body.field_dressing=bool(flags&(1<<23))
 	travel.remaining=s[41]
 	c.blade.time=s[42]
 	body.unpack_visual(int(s[43]))
@@ -417,8 +532,13 @@ func apply(s):
 	body.drop=s[22]
 	body.clutch=s[23]
 	body.flinch=s[24]
-	body.wrapped=int(s[25])
+	body.wrapped=int(s[25])&7
+	body.treatment_zone=(int(s[25])>>3)&7
 	body.wound=s[26]
 	body.slow=s[27]
-	for i in 6:body.damage[i]=int(s[28+i])
+	for i in 6:
+		var amount=int(s[28+i])
+		if body.damage[i]>0 and amount==0:
+			body.impacts=body.impacts.filter(func(hit):return int(hit.x)!=i)
+		body.damage[i]=amount
 	for i in clip.size():clip[i]=int(s[34+i])

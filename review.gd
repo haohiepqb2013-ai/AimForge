@@ -208,12 +208,16 @@ func describe(e):
 
 func _show_card(e):
 	if is_instance_valid(card):card.queue_free()
-	card=g.panel(240,540,800,70,Color(.03,.06,.1,.92))
+	card=g.panel(240,480,800,84,Color(.03,.06,.1,.92))
 	card.z_index=6
-	for row in [[describe(e),8,15],[e.cause,37,18]]:
-		var l=g.label(row[0],14,row[1],row[2])
+	for row in [[describe(e),8,15,36],[e.cause,45,18,31]]:
+		var l=g.label("",14,row[1],row[2])
 		l.reparent(card,false)
 		l.position=Vector2(14,row[1])
+		l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		l.clip_text=true
+		l.size=Vector2(772,row[3])
+		l.text=row[0]
 	card_left=4.
 
 func rate(pair):

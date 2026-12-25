@@ -109,3 +109,9 @@ Chỉ trả về một đối tượng JSON UTF-8 hoàn chỉnh. Bắt đầu b�
   ]
 }
 ```
+
+## Dùng dữ liệu cao độ khảo sát
+
+Cắt một ô địa hình nhỏ trong GIS. Chọn hệ tọa độ phẳng theo mét, đơn vị độ cao cũng là mét. Xuất ESRI ASCII Grid với 6 dòng tiêu đề gồm ncols, nrows, xllcorner hoặc xllcenter, yllcorner hoặc yllcenter, cellsize và NODATA_value. Điền các ô thiếu trước khi xuất. Bước lưới 0,5–8 m, ít nhất 18 m mỗi chiều, tối đa 15.000 m² và 40.000 điểm. Dùng dấu chấm thập phân.
+
+Chạy `python dem_to_map.py khu_vuc.asc ban_do.json` trong thư mục dự án rồi mở Tạo & quản lý map → Nhập JSON → Kiểm tra. Công cụ giữ chênh cao theo mét, lấy cao độ thấp nhất làm mốc 0. Hàng đầu ở phía bắc (−Z), cột tăng về đông (+X). Xóa meta.source_grid trước khi chia sẻ nếu cần giữ riêng tọa độ khảo sát. Các phần tử terrain.samples là lưới số theo hàng. Có thể thêm terrain.ops để tạo bãi, rãnh hoặc nền trại. Game san lối vào cổng và kiểm tra đường đi. Nếu vách quá dốc hãy bố trí lại cổng, thêm đường vòng, cầu thang hoặc dốc. Hai bản đồ rừng dựng theo địa hình thiết kế, không gắn tọa độ khảo sát thật.

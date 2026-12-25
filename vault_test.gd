@@ -139,6 +139,8 @@ func check_bots():
 		var old=c.anchor()
 		c.follow(.08)
 		assert(c.anchor().distance_to(old)>.01)
+		# The next bot uses the same vault. Vacate its landing before testing it.
+		c.actor.position.x+=3.
 	print("BOT_LEVEL_4_5_VAULT_ANIMATE_REPLAN_OK")
 
 func check_geometry():

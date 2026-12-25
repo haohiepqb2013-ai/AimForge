@@ -43,9 +43,14 @@ func parse(source):
 	return data if report=="" else null
 
 # Built-in missions use a fixed asset list, never a path supplied by JSON.
-const MISSION_MAPS={"garage":"res://examples/garage.json"}
+const MISSION_MAPS={"forest_night":"res://examples/forest_night.json","pine_pass":"res://examples/pine_pass.json","garage":"res://examples/garage.json"}
 func mission_map(key):
 	if not MISSION_MAPS.has(key):return null
+	if key in ["pine_pass","forest_night"]:
+		var data=Layout.new()
+		data.set_meta("forest_rocks",true)
+		report=data.validate(read(MISSION_MAPS[key]))
+		return data if report=="" else null
 	return parse(read(MISSION_MAPS[key]))
 
 func persist():
