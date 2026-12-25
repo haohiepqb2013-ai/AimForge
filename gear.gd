@@ -1,4 +1,53 @@
 extends RefCounted
+
+const ARM_SURFACE="""
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform int quality;
+uniform float flash_strength;
+uniform vec3 bounce;
+uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+varying vec3 local;
+
+void vertex(){ local=VERTEX; }
+
+void fragment(){
+	vec3 color=COLOR.rgb;
+	if(quality>0){
+		vec3 normal=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
+		vec3 view=normalize(-VERTEX);
+		normal*=dot(normal,view)<0.0?-1.0:1.0;
+		float light=max(dot(normal,normalize(vec3(-.42,.69,.59))),0.0);
+		float edge=pow(1.0-max(dot(normal,view),0.0),2.0);
+		color=color*(.78+.33*light)+bounce*.026*edge;
+		if(quality>=2){
+			vec2 uv=vec2(local.z+local.x*.71,local.y+local.x*.28);
+			float fabric=1.0-smoothstep(.03,.14,COLOR.r-COLOR.b);
+			float grain_value=texture(grain,uv*22.0).r;
+			vec2 wave=uv*(quality==3?690.0:275.0);
+			float fade=1.0-smoothstep(.25,2.5,max(fwidth(wave.x),fwidth(wave.y)));
+			float weave=sin(wave.x)*sin(wave.y)*fade;
+			color*=.90+.22*grain_value+weave*fabric*(quality==3?.24:.12);
+			if(quality==3){
+				float spec=pow(max(dot(normal,normalize(view+vec3(-.42,.69,.59))),0.0),16.0);
+				color+=mix(vec3(.095,.084,.068),vec3(.034,.047,.059),fabric)*spec;
+				color+=bounce*.055*edge;
+			}
+		}
+	}
+	ALBEDO=color+vec3(.30,.132,.014)*flash_strength*smoothstep(0.0,.52,-local.z);
+}
+"""
+
+var arm_shader: Shader
+var arm_material: ShaderMaterial
+
+func configure_arms(bounce: Vector3):
+	if not arm_shader:arm_shader=g.make_shader(ARM_SURFACE)
+	arm_material=g.material_for(arm_shader)
+	arm_material.set_shader_parameter("quality",g.opt("Quality"))
+	arm_material.set_shader_parameter("grain",g.grain_map)
+	arm_material.set_shader_parameter("bounce",bounce)
 # Round-local magazines, animated swap/reload, and the continuous tracking emitter.
 const CAP=[15,32,30,12,5,8]
 const SECS=[1.14,1.42,1.56,1.75,2.08,2.35]
@@ -145,10 +194,6 @@ func equip(id):
 	var n=str(2 if id==5 else id)
 	var premium=g.ultra.active
 	var prefix="u" if premium else ""
-	var fabric=g.weapon_mat
-	if premium:
-		fabric=g.weapon_mat.duplicate()
-		fabric.set_shader_parameter("fabric",true)
 	# Acquire the already-instantiated model before creating visual nodes.
 	visual_weapon=equip_visual(id) if not pulse() and g.visual("Weapons") else null
 	attach_arms()
@@ -166,8 +211,8 @@ func equip(id):
 		g.moving_part.visible=not pulse()
 		mag=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
 		empty=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
-	g.hands=pose_anchor() if has_arms else g.art(g.weapon,prefix+"grip"+n,fabric)
-	support=pose_anchor() if has_arms else g.art(g.weapon,prefix+"support"+n,fabric)
+	g.hands=pose_anchor() if has_arms else g.art(g.weapon,prefix+"grip"+n,arm_material)
+	support=pose_anchor() if has_arms else g.art(g.weapon,prefix+"support"+n,arm_material)
 	mag.visible=not pulse() and not visual_weapon
 	empty.visible=false
 	if embedded_sights():
@@ -184,6 +229,7 @@ func equip(id):
 	g.fx_age=1.0
 	g.fire_light=0
 	g.weapon_mat.set_shader_parameter("flash_strength",0.)
+	arm_material.set_shader_parameter("flash_strength",0.)
 	g.ads=0.
 	g.zoomed=false
 	g.cam.fov=g.hip_fov()

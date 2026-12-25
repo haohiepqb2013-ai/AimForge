@@ -1302,6 +1302,7 @@ func build():
 	weapon_mat=ultra.gun_material() if ultra.active else material_for(view_shader)
 	weapon_mat.set_shader_parameter("texture_field",grain_map)
 	weapon_mat.set_shader_parameter("bounce",Vector3(h.r,h.g,h.b))
+	gear.configure_arms(Vector3(h.r,h.g,h.b))
 	gear.fresh()
 	ads=0
 	fx_age=1
@@ -1546,6 +1547,7 @@ func pose_weapon(dt):
 	if a<0.1 or fire_light!=0.0:
 		fire_light=max(0.0,1.0-a/0.058) if opt("Flash") else 0.0
 		weapon_mat.set_shader_parameter("flash_strength",fire_light)
+		gear.arm_material.set_shader_parameter("flash_strength",fire_light)
 	gear.animate()
 	if combat():course.fight.pose_player()
 	if blade.active() and (not combat() or not course.fight.player.busy()):
