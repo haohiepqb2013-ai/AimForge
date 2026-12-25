@@ -104,6 +104,13 @@ func spray(p,dir,force,spark=false):
 	particles.append(node)
 
 func throw_piece(c,zone,p,axis):
+	var sources=[]
+	if c.visual_rig:
+		if zone==-1 and c.visual_rig.helmet:sources=[c.visual_rig.helmet]
+		elif zone>=0:sources=c.visual_rig.parts.get(zone,[])
+	elif zone>=0:
+		sources=c.classic_part_nodes(zone)
+	if sources.is_empty():return
 	var quality=game.visual("Debris")
 	var item
 	if debris.size()>=CAPS[quality]:
@@ -113,31 +120,23 @@ func throw_piece(c,zone,p,axis):
 		body.collision_layer=0
 		body.collision_mask=0
 		body.can_sleep=false
-		var mesh=MeshInstance3D.new()
-		body.add_child(mesh)
 		add_child(body)
-		item={"body":body,"mesh":mesh}
+		item={"body":body}
 	var obj=item.body
-	var src=null
-	if c.visual_rig:
-		if zone==-1:src=c.visual_rig.helmet
-		elif c.visual_rig.parts.get(zone,[]).size():src=c.visual_rig.parts[zone][0]
-	item.mesh.material_override=null
-	if src and src.mesh:
-		item.mesh.mesh=src.mesh
-		item.mesh.material_override=src.material_override
-		item.mesh.scale=src.scale
-		if zone==-1:p=src.global_position
-	else:
-		var shape=BoxMesh.new()
-		shape.size=Vector3(.31,.16,.32) if zone==-1 else Vector3(.15,.31,.15)
-		item.mesh.mesh=shape
-		item.mesh.scale=Vector3.ONE
-		item.mesh.material_override=brass if zone==-1 else ink
+	for child in obj.get_children():
+		obj.remove_child(child)
+		child.queue_free()
+	p=sources[0].global_position
 	obj.freeze=false
 	obj.visible=true
-	obj.position=p
-	obj.rotation=Vector3.ZERO
+	obj.global_transform=Transform3D(Basis.IDENTITY,p)
+	var copied={}
+	for src in sources:
+		var mesh=c.detached_head_mesh() if zone==0 and not c.visual_rig else src.mesh
+		copy_piece(obj,src,mesh,copied)
+		if zone>=2:
+			for child in src.find_children("*","MeshInstance3D",true,false):
+				if child.visible:copy_piece(obj,child,child.mesh,copied)
 	obj.linear_velocity=axis*2.8+Vector3.UP*2.3
 	obj.angular_velocity=Vector3(6.,3.,-5.)
 	item.time=LIVES[quality]
@@ -146,6 +145,16 @@ func throw_piece(c,zone,p,axis):
 	item.bounces=0
 	debris.append(item)
 	set_process(true)
+
+func copy_piece(body,source,mesh,copied):
+	if not mesh or copied.has(source):return
+	copied[source]=true
+	var node=MeshInstance3D.new()
+	node.mesh=mesh
+	node.material_override=source.material_override
+	node.cast_shadow=source.cast_shadow
+	body.add_child(node)
+	node.global_transform=source.global_transform
 
 func effect(c,zone,force,p,axis,normal,flags):
 	if c.visual_rig:c.visual_rig.react(axis)
@@ -166,6 +175,7 @@ func effect(c,zone,force,p,axis,normal,flags):
 	if c.visual_rig:
 		c.visual_rig.mask(c.fight.enemy)
 		if c.visual_rig.helmet:c.visual_rig.helmet.visible=c.fight.enemy.has_helmet
+	else:c.mask_classic_parts()
 
 func _process(dt):
 	for actor in bleeding.keys():

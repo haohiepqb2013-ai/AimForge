@@ -404,8 +404,40 @@ var visual_rig
 var accessory
 var rig_mantle=false
 var checked_rig=false
+var classic_body: MeshInstance3D
+var classic_full_mesh: ArrayMesh
+var detached_mask=0
+
+func classic_part_nodes(zone: int) -> Array:
+	if zone==0:
+		if not g.classic_head_cache.has(classic_full_mesh):
+			g.classic_head_cache[classic_full_mesh]=preload("res://classic_head.gd").split(classic_full_mesh)
+		return [classic_body]
+	if zone in [2,3]:return limbs[zone-2]
+	if zone in [4,5]:return [joints[zone-4][1],joints[zone-4][2]]
+	return []
+
+func detached_head_mesh() -> ArrayMesh:
+	return g.classic_head_cache[classic_full_mesh][0]
+
+func mask_classic_parts():
+	if visual_rig:return
+	var level=g.visual("Parts")
+	var body=fight.enemy
+	var bits=body.severed if level==2 else (body.fatal_parts if level==1 else 0)
+	if detached_mask==bits:return
+	if (bits^detached_mask)&1:
+		if bits&1:
+			classic_part_nodes(0)
+			classic_body.mesh=g.classic_head_cache[classic_full_mesh][1]
+		else:classic_body.mesh=classic_full_mesh
+	for zone in [2,3,4,5]:
+		if (bits^detached_mask)&(1<<zone):
+			for node in classic_part_nodes(zone):node.visible=not bool(bits&(1<<zone))
+	detached_mask=bits
 
 func drive_rig():
+	mask_classic_parts()
 	if not checked_rig:
 		checked_rig=true
 		if g.visual("Models"):
@@ -547,6 +579,8 @@ func _init(game,lead=null,model=[]):
 	g=game
 	actor=g.bot if not lead else model[0]
 	joints=g.actor_joints if not lead else model[1]
+	classic_body=actor.get_child(0)
+	classic_full_mesh=classic_body.mesh
 	if lead and g.squad:slot=g.squad.units.size()
 	skill=clampi(int(g.opt("Bot level")),0,4)
 	trace=g.mesh(g.arena,Vector3.ZERO,Vector3.ONE,Color("ffad55"),false,true)

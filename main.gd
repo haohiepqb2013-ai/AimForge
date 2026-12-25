@@ -210,6 +210,7 @@ const VisualAssets=preload("res://visual_assets.gd")
 var target_visual
 var view_warm_keys={}
 var effects_pool
+var classic_head_cache={}
 func visual(key):
 	return VisualOptions.read(self,key)
 
@@ -576,6 +577,53 @@ func inverse(game,q):
 	return q/(opt("Custom yaw") if game==3 else YAW[game])
 func bounded(v):
 	return clamp(v,0.0,200.0) if opt("Game")==4 else clamp(v,0.001,100.0)
+
+func scoped_sensitivity(power: int,base: float) -> float:
+	var game_id=int(opt("Game"))
+	var section="scope_sensitivity_%d"%game_id
+	var automatic=bounded_for(game_id,inverse(game_id,rate(game_id,base)/power))
+	return bounded_for(game_id,float(cfg.get_value(section,str(power),automatic)))
+
+func mouse_ads_rate() -> float:
+	var game_id=int(opt("Game"))
+	var base=rate(game_id,sens)
+	var blend=ads*ads*(3.-2.*ads)
+	if gear.parts.x>=2:
+		var power=2 if gear.parts.x==2 else 4
+		return lerpf(base,rate(game_id,scoped_sensitivity(power,sens)),blend)
+	return base/lerpf(1.0,magnification(),blend)
+
+func scope_sensitivity_menu():
+	shell(5,"")
+	var game_id=int(opt("Game"))
+	label("Độ nhạy ống ngắm",80,104,32)
+	label("%s   •   Độ nhạy gốc %.3f"%[GAMES[game_id],float(opt("Sensitivity"))],82,164,18,DIM)
+	for i in range(2):
+		var power=2 if i==0 else 4
+		var y=230+i*79
+		label("Ống ngắm %d×"%power,90,y+10,21)
+		var value=SpinBox.new()
+		value.position=Vector2(400,y)
+		value.size=Vector2(280,45)
+		value.min_value=0. if game_id==4 else .001
+		value.max_value=200. if game_id==4 else 100.
+		value.step=.001
+		value.value=scoped_sensitivity(power,float(opt("Sensitivity")))
+		value.value_changed.connect(save_scope_sensitivity.bind(power))
+		ui.add_child(value)
+	btn("Quy đổi từ độ nhạy gốc",90,415,390,convert_scope_sensitivity,true)
+	label("Chia tốc độ quay theo độ phóng đại để giữ cảm giác rê tâm trong kính.",90,483,17,DIM)
+	btn("←  Chuột",90,610,205,settings)
+
+func save_scope_sensitivity(value: float,power: int):
+	cfg.set_value("scope_sensitivity_%d"%int(opt("Game")),str(power),bounded(value))
+	save()
+
+func convert_scope_sensitivity():
+	var game_id=int(opt("Game"))
+	var base=rate(game_id,float(opt("Sensitivity")))
+	for power in [2,4]:save_scope_sensitivity(inverse(game_id,base/power),power)
+	scope_sensitivity_menu()
 func cm():
 	return 914.4/(opt("DPI")*rate(opt("Game"),opt("Sensitivity")))
 const NAMES={"Polite":"Bớt láo","Enemy quality":"Đồ họa kẻ địch","Bots":"Số bot ban đầu","Waves":"Tăng dần   /   n + 1","Damage":"Duel  •  Người chơi nhận sát thương","Bot level":"AI đối thủ","Auto reload":"Tự nạp đạn","Atmosphere":"Hiệu ứng môi trường","Quality":"Đồ họa","Motion":"Chuyển động tay","Flash":"Chớp đầu nòng","Game":"Trò chơi","Sensitivity":"Độ nhạy","Custom yaw":"Yaw riêng","Invert Y":"Đảo trục dọc","Seconds":"Thời gian (s)","Speed":"Tốc độ","Size":"Kích thước","Bot ms":"Bot ms","Target":"Mục tiêu","Adaptive":"Tự điều chỉnh","Head only":"Chỉ tính đầu","Color":"Màu nhấn","Crosshair":"Tâm ngắm","Fullscreen":"Toàn màn hình","Gun":"Hiện súng","Weapon":"Loại súng","Scope":"Ống của súng","Laser scope":"Ống laser","Recoil":"Độ giật","Volume":"Âm lượng","WASD":"Di chuyển"}
@@ -703,6 +751,7 @@ func settings():
 		tip(btn("Tìm sens & FOV trong Chơi",683,318,515,finder,true,64),"Thử các mức độ nhạy và góc nhìn với cả Flick lẫn Tracking, sau đó đối chứng.")
 		tip(btn("So sánh giữa các game",683,398,515,conversion_menu,false,64),"Đổi độ nhạy giữa các game khi cùng DPI và quãng xoay 360°.")
 		label("Minecraft Java   /   0–200%" if opt("Game")==4 else "Quy đổi theo góc xoay ngang, không dùng ADS.",685,497,16,DIM)
+		btn("Độ nhạy ống ngắm 2× / 4×",683,536,515,scope_sensitivity_menu,true,48)
 	if active_tab==1:
 		label("Độ khó AI và nhận sát thương nằm trong mục Duel.",84,554,16,DIM)
 		label("Bot ms",334,623,16,DIM)
@@ -939,11 +988,14 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 uniform int quality;
 uniform float flash_strength=0.0;
 uniform float rear_limit=1.0;
+uniform vec2 ads_stock_offset=vec2(0.0);
 uniform sampler2D texture_field : filter_linear_mipmap,repeat_enable;
 uniform vec3 bounce;
 varying vec3 local;
 void vertex(){
 	local=VERTEX;
+	float stock=smoothstep(-.045,.245,VERTEX.z);
+	VERTEX.yz-=ads_stock_offset*stock;
 }
 void fragment(){
 	if(local.z>rear_limit)discard;
@@ -1975,7 +2027,7 @@ func _input(e):
 		if mode==3 and lab.measured:
 			lab.add_mouse(e.screen_relative)
 			return
-		var v=e.screen_relative*deg_to_rad(rate(opt("Game"),sens))/lerpf(1.0,magnification(),ads*ads*(3.0-2.0*ads))
+		var v=e.screen_relative*deg_to_rad(mouse_ads_rate())
 		cam.rotation.y-=v.x
 		cam.rotation.x=clamp(cam.rotation.x+v.y*(1 if opt("Invert Y") else -1),-1.4,1.4)
 	if not code:

@@ -2,7 +2,7 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=15
+const VERSION=16
 const Coop=preload("res://coop.gd")
 var coop=false
 var stage_index=0
@@ -39,14 +39,17 @@ var epoch=0
 var duration=60
 var selection=0
 var crypto=Crypto.new()
+var music
 
 func _init(owner):
 	g=owner
+	music=preload("res://room_music.gd").new(self)
 
 func active():
 	return wire!=null
 
 func close():
+	music.reset()
 	if wire:
 		if host:broadcast(["bye","Chủ phòng đã đóng phòng."])
 		elif upstream and uid:send(upstream,["leave"])
@@ -139,7 +142,7 @@ func connect_room(as_host):
 	host=as_host
 	wire=ENetConnection.new()
 	if host:
-		if wire.create_host_bound("127.0.0.1" if g.testing else "0.0.0.0",port,14,2)!=OK:
+		if wire.create_host_bound("127.0.0.1" if g.testing else "0.0.0.0",port,14,3)!=OK:
 			wire=null
 			open("Không mở được cổng UDP. Thử cổng khác.")
 			return
@@ -149,7 +152,7 @@ func connect_room(as_host):
 		duration=int(g.opt("Seconds"))
 		select_map(int(g.opt("Scene")))
 	else:
-		if wire.create_host(1,2)==OK:upstream=wire.connect_to_host(address,port,2)
+		if wire.create_host(1,3)==OK:upstream=wire.connect_to_host(address,port,3)
 		if not upstream:
 			wire=null
 			open("Không thể tạo kết nối.")
@@ -257,6 +260,13 @@ hoặc V để chuyển sang bay tự do.",747,325,18,g.DIM)
 		g.btn("Hủy sẵn sàng" if members[uid].ready else "Sẵn sàng",747,484,440,ready_up,true)
 	else:g.label("Bạn sẽ vào xem khi trận bắt đầu.",747,488,18,g.accent)
 	g.btn("Đóng phòng" if host else "Rời phòng",747,548,440,open)
+	var music_key="share_room" if host else "listen_room"
+	var music_toggle=check("Chia sẻ bài đang phát" if host else "Nghe nhạc của chủ phòng",747,599,g.cfg.get_value("music",music_key,not host))
+	if host:
+		music_toggle.size.x=287.
+		g.btn("Phát / dừng",1045,600,141,g.radio.toggle,false,42)
+		g.tip(music_toggle,"Chia sẻ tệp đã nhập từ thư viện cục bộ, tối đa 24 MB. F7 phát hoặc tạm dừng trong trận.")
+	music_toggle.toggled.connect(music.set_preference)
 	notice=g.label(note,747,417,15,Color("ffc17e"))
 	g.hint_line.text="Đổi chế độ, ải hoặc Lv sẽ đặt lại trạng thái sẵn sàng. Rời màn hình này sẽ ngắt kết nối. Chủ phòng cần ở lại trong suốt trận."
 
@@ -297,6 +307,7 @@ func refuse(peer,why):
 	peer.peer_disconnect_later()
 
 func remove_peer(peer):
+	music.subscriptions.erase(peer)
 	pending.erase(peer)
 	if not peers.has(peer):return
 	var id=peers[peer]
@@ -344,7 +355,8 @@ func receive(peer,p):
 			accept_join(peer,p)
 			return
 		var id=peers[peer]
-		if p[0]=="leave":
+		if p[0]=="music_pref":music.preference(peer,p)
+		elif p[0]=="leave":
 			remove_peer(peer)
 			peer.peer_disconnect_later()
 		elif not members[id].watch:
@@ -360,7 +372,11 @@ func receive(peer,p):
 				send(upstream,["join",VERSION,tag,proof(p[1]),nickname,watching,g.visual("Skin")])
 				secret=""
 		"bye":open(p[1])
-		"ok":uid=p[1]
+		"ok":
+			uid=p[1]
+			music.announce()
+		"music_offer","music_data","music_state","music_stop":
+			if uid and peer==upstream:music.receive(p)
 		"list":
 			members=p[1]
 			title=p[2]
@@ -426,6 +442,7 @@ func tick(dt):
 	for peer in pending.keys():
 		if pending[peer][1]<age:refuse(peer,"Hết hạn đăng nhập.")
 	if game:game.tick(dt)
+	if active():music.tick(dt)
 	if active():wire.flush()
 
 func end_trial():

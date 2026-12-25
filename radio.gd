@@ -53,6 +53,8 @@ var speaker_on=true
 var music_level=.38
 var stereo=AudioStreamPlayer.new()
 var speaker=AudioStreamPlayer3D.new()
+var room_speaker=AudioStreamPlayer3D.new()
+var room_music_paused=false
 var laser=AudioStreamPlayer.new()
 var request=HTTPRequest.new()
 var pending=""
@@ -91,9 +93,12 @@ func setup(game):
 	speaker_on=g.cfg.get_value("music","speaker",true)
 	music_level=clampf(g.cfg.get_value("music","level",.38),0.,1.)
 	page=index/5
-	for obj in [stereo,speaker,laser,request]:add_child(obj)
+	for obj in [stereo,speaker,room_speaker,laser,request]:add_child(obj)
 	stereo.finished.connect(ended)
 	speaker.unit_size=14.
+	room_speaker.unit_size=14.
+	room_speaker.max_db=0.
+	room_speaker.volume_db=-80.
 	stereo.volume_db=-80.
 	speaker.volume_db=-80.
 	speaker.max_db=0.
@@ -202,6 +207,7 @@ func fixture():
 	if g.custom:
 		var pos=g.custom.doc.speaker
 		speaker.position=Vector3(pos[0],pos[1],pos[2])
+	room_speaker.position=speaker.position
 	if not speaker_on or g.mode==3:return
 	var cabinet=Node3D.new()
 	g.arena.add_child(cabinet)
@@ -277,8 +283,10 @@ func _process(dt):
 	duck=maxf(0.,duck-dt)
 	level=move_toward(level,.60 if duck>0 else 0.,dt*(24. if duck>0 else 1.78))
 	var loud=music_level*.57*(1.-level)
-	stereo.volume_db=linear_to_db(maxf(.00001,loud*(1.-fade)))
-	speaker.volume_db=linear_to_db(maxf(.00001,loud*fade))
+	var room_music=g.online() and room_speaker.stream!=null
+	stereo.volume_db=linear_to_db(maxf(.00001,0. if room_music else loud*(1.-fade)))
+	speaker.volume_db=linear_to_db(maxf(.00001,0. if room_music else loud*fade))
+	room_speaker.volume_db=linear_to_db(maxf(.00001,loud if room_music and speaker_on and not room_music_paused else 0.))
 	if is_instance_valid(led):led.visible=stereo.playing and not paused and (sin(elapsed*11.72)>.0)
 	if is_instance_valid(slider) and slider.is_inside_tree():
 		var now=stereo.get_playback_position() if stereo.stream else 0.
@@ -300,6 +308,27 @@ func decode(data):
 	if data.slice(0,4)=="OggS".to_ascii_buffer():return AudioStreamOggVorbis.load_from_buffer(data)
 	if data.slice(0,3)=="ID3".to_ascii_buffer() or (data[0]==255 and data[1]&224==224):return AudioStreamMP3.load_from_buffer(data)
 	return null
+
+func sync_room_music(stream: AudioStream,position: float,hold: bool):
+	var time=clampf(position,0.,maxf(0.,stream.get_length()-.02))
+	room_music_paused=hold
+	if room_speaker.stream!=stream:
+		room_speaker.stop()
+		room_speaker.stream=stream
+	if hold:
+		room_speaker.stream_paused=true
+		room_speaker.volume_db=-100.
+		return
+	room_speaker.stream_paused=false
+	if not room_speaker.playing:
+		room_speaker.play(time)
+	elif absf(room_speaker.get_playback_position()-time)>1.1:
+		room_speaker.seek(time)
+
+func stop_room_music():
+	room_music_paused=false
+	room_speaker.stop()
+	room_speaker.stream=null
 func track_name(i):
 	return DEMO if i==0 else tracks[i-1].title
 func source(i):

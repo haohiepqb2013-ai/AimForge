@@ -316,7 +316,6 @@ func entry_offset(t):
 	return entry.sample(t)-base
 
 func show_death(dt):
-	if not c.visual_rig:return
 	if death_clock==0.:
 		c.age=0.
 		c.begin_fall()

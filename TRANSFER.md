@@ -100,3 +100,16 @@
 - Kiểm tra cả sáu khẩu với bốn kiểu ngắm trên Godot 4.8 OpenGL Compatibility. Xác nhận chuyển động nâng súng, FOV chính, hình hai mức phóng đại trong kính và tắt camera phụ khi thoát ngắm hoặc về menu. Đã xem ảnh 2× và 4× trong game.
 - Sửa lỗi nhìn xuyên thân V12, ARC và SG8 khi ADS. Thêm mặt kín theo lát cắt của mô hình khi phần báng sát camera được ẩn. Mặt kín chỉ xuất hiện ở góc nhìn thứ nhất và nằm dưới thước ngắm. Giữ góc ADS và FOV đã chốt.
 - Kiểm tra 24 tổ hợp gồm ba khẩu, thước chữ U hoặc red dot và bốn mức đồ họa. Xem ảnh trên bản đồ Nhà kính ở mức Đẹp, kiểm tra phần thân kín khi ngắm và mặt che biến mất khi hạ súng.
+
+## Bộ phận AFM, nhạc phòng, độ nhạy ống ngắm và báng ADS
+
+- Đòn mạnh đủ điều kiện dùng chính mesh đầu, tay hoặc chân AFM làm phần văng. Phần tương ứng được ẩn trên nhân vật và khôi phục khi xuất hiện lại. Bỏ vật thể giả hình khối cho mũ trên mẫu AFM liền mũ. Mục Tách bộ phận mặc định dùng Toàn bộ với hồ sơ chưa chọn mức.
+- Chủ phòng nhập bài từ thư viện cục bộ rồi bật Chia sẻ bài đang phát trong sảnh. Khách bật Nghe nhạc của chủ phòng để nghe qua loa bản đồ dù chưa có tệp. Giới hạn 24 MiB mỗi bài, truyền theo khối trên kênh ENet riêng, giữ bài trong bộ nhớ khách và đồng bộ phát, dừng, vị trí nghe. Giao thức phòng lên bản 16, các máy cần chạy cùng bản.
+- Cài đặt → Chuột → Độ nhạy ống ngắm 2× / 4× cho chỉnh hai giá trị riêng theo game đã chọn. Nút Quy đổi từ độ nhạy gốc giữ tỉ lệ theo độ phóng đại bằng tốc độ quay trên mỗi count. Giá trị gốc không đổi.
+- Mặt kín ADS của V12, ARC và SG8 lấy dáng và màu ngay từ các mặt thân cắt qua, giữ vị trí thước ngắm, hướng bắn và FOV.
+- Qua kiểm tra tách đủ đầu, hai tay, hai chân và khôi phục bot, quy đổi Valorant và Minecraft, cùng 24 tổ hợp đóng thân ADS. Audio thử ở localhost trên máy chủ, khách và khán giả vào muộn, gồm tạm dừng, phát tiếp và tắt nhận. Bài thử dùng hiệu ứng WAV có sẵn trong dự án. Smoke tổng và hồi quy Online đã qua. Chưa thử nhạc phòng giữa hai máy vật lý.
+
+## Báng gốc trong ADS của V12, ARC và SG8
+
+- Bỏ nắp phẳng tại lát cắt cũ. Góc nhìn thứ nhất giữ lưới, cạnh vát và màu báng riêng của từng khẩu, rồi hạ phần báng ra khỏi đường nhìn khi vào ADS. Các phần ốp đi cùng thân súng. SG8 có thêm ba gờ ngang nhỏ nối thân với báng. Hạ súng trả lại vị trí gốc.
+- Godot 4.8 OpenGL Compatibility qua 48 tổ hợp của ba khẩu, bốn kiểu ngắm và bốn mức đồ họa. Kiểm tra FOV, vị trí thước ngắm và khôi phục tư thế thường. Bài kiểm tra tổng có AIMFORGE_TEST_OK.
