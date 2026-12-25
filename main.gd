@@ -931,6 +931,7 @@ void fragment(){
 	view_shader=make_shader("""
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
+uniform int quality;
 uniform float flash_strength=0.0;
 uniform sampler2D texture_field : filter_linear_mipmap,repeat_enable;
 uniform vec3 bounce;
@@ -940,13 +941,23 @@ void vertex(){
 }
 void fragment(){
 	vec3 c=COLOR.rgb;
-	float hatch=0.006*sin(dot(local.xy,vec2(520.0,690.0))+local.z*713.0);
-	float rim=0.05*pow(max(0.0,1.0-abs(normalize(cross(dFdx(VERTEX),dFdy(VERTEX))).z)),3.0);
-	vec3 n=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
-	float surface=texture(texture_field,local.xz*4.2+local.y*vec2(.72,2.7)).r;
-	float spec=pow(max(0.,dot(n,normalize(vec3(-.33,.68,.54)))),8.);
-	vec3 coating=c*(.89+.18*surface)+bounce*rim+vec3(hatch+spec*.105);
-	ALBEDO=coating+vec3(0.30,0.132,0.014)*flash_strength*smoothstep(0.0,0.52,-local.z);
+	if(quality>0){
+		vec3 n=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
+		vec3 v=normalize(-VERTEX);
+		n*=dot(n,v)<0.0?-1.0:1.0;
+		vec3 key=normalize(vec3(-.33,.68,.54));
+		float light=max(dot(n,key),0.0);
+		c=c*(.70+.50*light)+vec3(light*.022);
+		if(quality>=2){
+			vec2 uv=local.xz+local.y*vec2(.73,1.16);
+			float grain=texture(texture_field,uv*18.0).r;
+			float brush=texture(texture_field,uv*vec2(6.0,38.0)).r;
+			float rim=pow(1.0-max(dot(n,v),0.0),2.0);
+			float spec=pow(max(dot(n,normalize(v+key)),0.0),12.0);
+			c=c*(.82+.24*grain+.10*brush)+bounce*.085*rim+vec3(.17,.15,.13)*spec;
+		}
+	}
+	ALBEDO=c+vec3(0.30,0.132,0.014)*flash_strength*smoothstep(0.0,0.52,-local.z);
 }
 """)
 	level_shader=make_shader("""
@@ -1300,6 +1311,7 @@ func build():
 	cam.near=0.013
 	weapon.visible=opt("Gun")
 	weapon_mat=ultra.gun_material() if ultra.active else material_for(view_shader)
+	if not ultra.active:weapon_mat.set_shader_parameter("quality",opt("Quality"))
 	weapon_mat.set_shader_parameter("texture_field",grain_map)
 	weapon_mat.set_shader_parameter("bounce",Vector3(h.r,h.g,h.b))
 	gear.configure_arms(Vector3(h.r,h.g,h.b))

@@ -24,14 +24,15 @@ void fragment(){
 			vec2 uv=vec2(local.z+local.x*.71,local.y+local.x*.28);
 			float fabric=1.0-smoothstep(.03,.14,COLOR.r-COLOR.b);
 			float grain_value=texture(grain,uv*22.0).r;
-			vec2 wave=uv*(quality==3?690.0:275.0);
+			vec2 wave=uv*(quality==3?530.0:190.0);
 			float fade=1.0-smoothstep(.25,2.5,max(fwidth(wave.x),fwidth(wave.y)));
 			float weave=sin(wave.x)*sin(wave.y)*fade;
-			color*=.90+.22*grain_value+weave*fabric*(quality==3?.24:.12);
+			float ribs=sin(wave.x*.27)*fade;
+			color*=.81+.38*grain_value+fabric*(weave*(quality==3?.29:.17)+ribs*.12);
 			if(quality==3){
 				float spec=pow(max(dot(normal,normalize(view+vec3(-.42,.69,.59))),0.0),16.0);
 				color+=mix(vec3(.095,.084,.068),vec3(.034,.047,.059),fabric)*spec;
-				color+=bounce*.055*edge;
+				color+=bounce*.082*edge;
 			}
 		}
 	}
@@ -204,13 +205,12 @@ func equip(id):
 		mag=pose_anchor()
 		empty=pose_anchor()
 	else:
-		g.rig=g.art(g.weapon,"pulse" if pulse() else prefix+"body"+n,g.weapon_mat)
-		if premium and not pulse():g.art(g.weapon,"kit"+n,g.weapon_mat)
-		if id==5:shotgun_parts(g.weapon)
-		g.moving_part=g.art(g.weapon,prefix+"cycle"+n,g.weapon_mat)
+		g.rig=g.art(g.weapon,"pulse",g.weapon_mat) if pulse() else weapon_piece(g.weapon,id,"body",premium,g.weapon_mat)
+		if premium and not pulse() and id!=5:g.art(g.weapon,"kit"+n,g.weapon_mat)
+		g.moving_part=weapon_piece(g.weapon,id,"cycle",premium,g.weapon_mat)
 		g.moving_part.visible=not pulse()
-		mag=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
-		empty=g.art(g.weapon,prefix+"mag"+n,g.weapon_mat)
+		mag=weapon_piece(g.weapon,id,"mag",premium,g.weapon_mat)
+		empty=weapon_piece(g.weapon,id,"mag",premium,g.weapon_mat)
 	g.hands=pose_anchor() if has_arms else g.art(g.weapon,prefix+"grip"+n,arm_material)
 	support=pose_anchor() if has_arms else g.art(g.weapon,prefix+"support"+n,arm_material)
 	mag.visible=not pulse() and not visual_weapon
@@ -496,12 +496,87 @@ func trace(dt):
 	dot.scale=Vector3.ONE*clampf(distance*.009,.006,.16)
 	dot.mesh.material.albedo_color=glow
 
-func shotgun_parts(parent):
-	# Tubular fore-end and ribbed pump on the existing carbine grip/bolt rig.
-	g.mesh(parent,Vector3(0,-.048,-.607),Vector3(.058,.054,.422),Color("273340"))
-	g.mesh(parent,Vector3(0,-.002,-.77),Vector3(.065,.065,.138),Color("151f29"))
-	for i in 8:
-		g.mesh(parent,Vector3(0,-.051,-.386-.023*i),Vector3(.072,.065,.014),Color("ad572a"))
+var shotgun_meshes={}
+
+func weapon_piece(parent,id,part,premium,material=null):
+	if id!=5:
+		return g.art(parent,("u" if premium else "")+part+str(id),material)
+	if shotgun_meshes.is_empty():build_shotgun_meshes()
+	var piece=MeshInstance3D.new()
+	piece.mesh=shotgun_meshes[part]
+	piece.material_override=material
+	piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(piece)
+	if part=="body" and premium:
+		var details=MeshInstance3D.new()
+		details.mesh=shotgun_meshes.details
+		details.material_override=material
+		details.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.add_child(details)
+	return piece
+
+func shotgun_shape(surface,at: Vector3,size: Vector3,color: Color,rounded=false):
+	var shape: PrimitiveMesh
+	var basis=Basis.IDENTITY
+	if rounded:
+		shape=CylinderMesh.new()
+		shape.top_radius=size.x*.5
+		shape.bottom_radius=size.x*.5
+		shape.height=size.z
+		shape.radial_segments=12
+		shape.rings=0
+		basis=Basis(Vector3.RIGHT,PI*.5)
+	else:
+		shape=BoxMesh.new()
+		shape.size=size
+	var arrays=shape.get_mesh_arrays()
+	var colors=PackedColorArray()
+	for normal in arrays[Mesh.ARRAY_NORMAL]:
+		colors.append(color.darkened(.16 if (basis*normal).y<-.2 else 0.))
+	arrays[Mesh.ARRAY_COLOR]=colors
+	var mesh=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	surface.append_from(mesh,0,Transform3D(basis,at))
+
+func build_shotgun_meshes():
+	var steel=Color("343e48")
+	var dark=Color("1c252e")
+	var bronze=Color("a46e44")
+	var body=SurfaceTool.new()
+	body.begin(Mesh.PRIMITIVE_TRIANGLES)
+	shotgun_shape(body,Vector3(0,-.003,-.15),Vector3(.149,.144,.34),steel)
+	shotgun_shape(body,Vector3(0,.057,-.17),Vector3(.116,.034,.30),bronze)
+	shotgun_shape(body,Vector3(0,-.032,.135),Vector3(.095,.082,.27),dark)
+	shotgun_shape(body,Vector3(0,-.077,.232),Vector3(.116,.147,.13),bronze)
+	shotgun_shape(body,Vector3(0,-.078,.307),Vector3(.125,.158,.035),dark)
+	shotgun_shape(body,Vector3(0,-.104,-.036),Vector3(.079,.116,.08),dark)
+	shotgun_shape(body,Vector3(0,.004,-.55),Vector3(.08,0,.58),steel,true)
+	shotgun_shape(body,Vector3(0,-.055,-.52),Vector3(.057,0,.46),dark,true)
+	shotgun_shape(body,Vector3(0,.005,-.803),Vector3(.106,0,.074),bronze,true)
+	shotgun_shape(body,Vector3(0,.062,-.744),Vector3(.021,.047,.023),bronze)
+	var details=SurfaceTool.new()
+	details.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.,1.]:
+		for z in [-.265,-.06]:
+			shotgun_shape(details,Vector3(side*.075,.022,z),Vector3(.008,.024,.024),bronze)
+		for i in range(5):
+			shotgun_shape(details,Vector3(side*.075,-.023,-.23+i*.021),Vector3(.009,.026,.011),dark)
+	for i in range(5):
+		shotgun_shape(details,Vector3(0,-.13+i*.022,.327),Vector3(.111,.008,.012),steel)
+	var cycle=SurfaceTool.new()
+	cycle.begin(Mesh.PRIMITIVE_TRIANGLES)
+	shotgun_shape(cycle,Vector3(0,-.043,-.438),Vector3(.126,.11,.211),bronze)
+	for i in range(7):
+		shotgun_shape(cycle,Vector3(0,-.043,-.354-.028*i),Vector3(.138,.12,.013),dark)
+	shotgun_shape(cycle,Vector3(-.077,.014,-.104),Vector3(.035,.029,.083),steel)
+	var mag_mesh=SurfaceTool.new()
+	mag_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	shotgun_shape(mag_mesh,Vector3(0,-.122,-.207),Vector3(.108,.12,.134),dark)
+	shotgun_shape(mag_mesh,Vector3(0,-.18,-.207),Vector3(.115,.022,.14),bronze)
+	for data in [["body",body],["cycle",cycle],["mag",mag_mesh],["details",details]]:
+		var mesh=data[1].commit()
+		mesh.surface_set_material(0,g.material_for(g.art_shader))
+		shotgun_meshes[data[0]]=mesh
 
 static func pattern(axis,shot_seed=-1):
 	var right=axis.cross(Vector3.UP).normalized()

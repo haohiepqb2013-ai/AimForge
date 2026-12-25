@@ -60,3 +60,9 @@
 
 - Hai tay và găng AFM dùng chất liệu riêng theo mục Đồ họa. Tốc độ giữ màu phẳng, Cân bằng thêm độ sáng theo mặt, Đẹp thêm hạt và vân vải, Ultra tăng chi tiết sợi và độ bắt sáng ở phần cứng của găng. Hiệu ứng ánh sáng đầu nòng vẫn đi cùng hai tay.
 - Godot 4.8 OpenGL Compatibility đã kiểm tra cả hai tay của sáu khẩu trên cả bốn mức, gồm vật liệu được chọn và ánh chớp khi bắn. Đã đối chiếu ảnh trong game ở mức Đẹp và Ultra.
+
+## Mẫu SG8 và phân cấp đồ họa
+
+- SG8 trước đây lấy thân, bộ phận chuyển động và băng đạn của ARC rồi gắn thêm ống cùng gân bơm. Nay SG8 có thân thép, ốp màu đồng, nòng, bơm và hộp đạn riêng ở cả góc nhìn người chơi và góc nhìn thấy bot hoặc đồng đội. Mẫu tay AFM vẫn dùng điểm cầm hiện có.
+- Tốc độ dùng màu phẳng. Cân bằng thêm sáng tối theo mặt. Đẹp có vân vải rõ hơn và bề mặt kim loại có hạt, vết xước mịn và phản sáng. Ultra có thêm chi tiết hình học trên thân và báng SG8, cùng chất liệu tay và kim loại chi tiết hơn.
+- Godot 4.8 OpenGL Compatibility đã mở đủ sáu khẩu ở cả bốn mức, xác nhận SG8 có mẫu riêng, bắn trừ đạn và nạp lại từ 7 lên 8. Bài kiểm tra Duel xác nhận SG8 của cả người chơi và AI hoạt động, và bài thử Online đạt bước đồng bộ đạn SG8.

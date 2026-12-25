@@ -216,10 +216,8 @@ func mirror_weapon(c,scope=-1):
 	c.rifle.add_child(gun_holder)
 	gun_holder.rotation.y=PI
 	gun_holder.scale=Vector3.ONE*.9
-	var prefix="u" if g.enemy_tier()==3 else ""
 	for part in ["body","cycle","mag"]:
-		g.art(gun_holder,prefix+part+str(2 if active_id==5 else active_id))
-	if active_id==5:g.gear.shotgun_parts(gun_holder)
+		g.gear.weapon_piece(gun_holder,active_id,part,g.enemy_tier()==3)
 	c.actor.set_meta("gun_id",active_id)
 	if not (active_id in [0,1,2,5] and g.visual("Weapons") and preload("res://visual_assets.gd").scene("weapons/"+str(active_id))):
 		g.art(gun_holder,"lens"+str(active_scope))
