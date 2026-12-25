@@ -1,0 +1,1513 @@
+{
+  "source": "codmw2_-_custom_velikan_gmodgarrys_mod.glb",
+  "display_name": "Velikan",
+  "joints": [
+    {
+      "name": "_rootJoint",
+      "parent": "Object_4",
+      "motion": "Root",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_Pelvis_00",
+      "parent": "_rootJoint",
+      "motion": "Hips",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_Spine_01",
+      "parent": "ValveBiped.Bip01_Pelvis_00",
+      "motion": "Spine",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_Spine1_02",
+      "parent": "ValveBiped.Bip01_Spine_01",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_Spine2_03",
+      "parent": "ValveBiped.Bip01_Spine1_02",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_Spine4_04",
+      "parent": "ValveBiped.Bip01_Spine2_03",
+      "motion": "Chest",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_Neck1_05",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "Neck",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_Head1_06",
+      "parent": "ValveBiped.Bip01_Neck1_05",
+      "motion": "Head",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.forward_07",
+      "parent": "ValveBiped.Bip01_Head1_06",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.forward_end_0104",
+      "parent": "ValveBiped.forward_07",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Clavicle_08",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "RightShoulder",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_UpperArm_09",
+      "parent": "ValveBiped.Bip01_R_Clavicle_08",
+      "motion": "RightUpperArm",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Forearm_010",
+      "parent": "ValveBiped.Bip01_R_UpperArm_09",
+      "motion": "RightLowerArm",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Hand_011",
+      "parent": "ValveBiped.Bip01_R_Forearm_010",
+      "motion": "RightHand",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Anim_Attachment_RH_012",
+      "parent": "ValveBiped.Bip01_R_Hand_011",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Anim_Attachment_RH_end_096",
+      "parent": "ValveBiped.Anim_Attachment_RH_012",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger4_013",
+      "parent": "ValveBiped.Bip01_R_Hand_011",
+      "motion": "RightHandPinky1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger41_014",
+      "parent": "ValveBiped.Bip01_R_Finger4_013",
+      "motion": "RightHandPinky2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger42_015",
+      "parent": "ValveBiped.Bip01_R_Finger41_014",
+      "motion": "RightHandPinky3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger42_end_079",
+      "parent": "ValveBiped.Bip01_R_Finger42_015",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger3_016",
+      "parent": "ValveBiped.Bip01_R_Hand_011",
+      "motion": "RightHandRing1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger31_017",
+      "parent": "ValveBiped.Bip01_R_Finger3_016",
+      "motion": "RightHandRing2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger32_018",
+      "parent": "ValveBiped.Bip01_R_Finger31_017",
+      "motion": "RightHandRing3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger32_end_090",
+      "parent": "ValveBiped.Bip01_R_Finger32_018",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger2_019",
+      "parent": "ValveBiped.Bip01_R_Hand_011",
+      "motion": "RightHandMiddle1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger21_020",
+      "parent": "ValveBiped.Bip01_R_Finger2_019",
+      "motion": "RightHandMiddle2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger22_021",
+      "parent": "ValveBiped.Bip01_R_Finger21_020",
+      "motion": "RightHandMiddle3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger22_end_0113",
+      "parent": "ValveBiped.Bip01_R_Finger22_021",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger1_022",
+      "parent": "ValveBiped.Bip01_R_Hand_011",
+      "motion": "RightHandIndex1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger11_023",
+      "parent": "ValveBiped.Bip01_R_Finger1_022",
+      "motion": "RightHandIndex2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger12_024",
+      "parent": "ValveBiped.Bip01_R_Finger11_023",
+      "motion": "RightHandIndex3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger12_end_086",
+      "parent": "ValveBiped.Bip01_R_Finger12_024",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger0_025",
+      "parent": "ValveBiped.Bip01_R_Hand_011",
+      "motion": "RightHandThumb1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger01_026",
+      "parent": "ValveBiped.Bip01_R_Finger0_025",
+      "motion": "RightHandThumb2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger02_027",
+      "parent": "ValveBiped.Bip01_R_Finger01_026",
+      "motion": "RightHandThumb3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Finger02_end_083",
+      "parent": "ValveBiped.Bip01_R_Finger02_027",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Ulna_028",
+      "parent": "ValveBiped.Bip01_R_Forearm_010",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Ulna_end_094",
+      "parent": "ValveBiped.Bip01_R_Ulna_028",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Wrist_029",
+      "parent": "ValveBiped.Bip01_R_Forearm_010",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Wrist_end_0106",
+      "parent": "ValveBiped.Bip01_R_Wrist_029",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Shoulder_030",
+      "parent": "ValveBiped.Bip01_R_UpperArm_09",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Shoulder_end_099",
+      "parent": "ValveBiped.Bip01_R_Shoulder_030",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Trapezius_031",
+      "parent": "ValveBiped.Bip01_R_Clavicle_08",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Trapezius_end_088",
+      "parent": "ValveBiped.Bip01_R_Trapezius_031",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Clavicle_032",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "LeftShoulder",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_UpperArm_033",
+      "parent": "ValveBiped.Bip01_L_Clavicle_032",
+      "motion": "LeftUpperArm",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Forearm_034",
+      "parent": "ValveBiped.Bip01_L_UpperArm_033",
+      "motion": "LeftLowerArm",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Hand_035",
+      "parent": "ValveBiped.Bip01_L_Forearm_034",
+      "motion": "LeftHand",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Anim_Attachment_LH_036",
+      "parent": "ValveBiped.Bip01_L_Hand_035",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Anim_Attachment_LH_end_0109",
+      "parent": "ValveBiped.Anim_Attachment_LH_036",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger4_037",
+      "parent": "ValveBiped.Bip01_L_Hand_035",
+      "motion": "LeftHandPinky1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger41_038",
+      "parent": "ValveBiped.Bip01_L_Finger4_037",
+      "motion": "LeftHandPinky2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger42_039",
+      "parent": "ValveBiped.Bip01_L_Finger41_038",
+      "motion": "LeftHandPinky3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger42_end_087",
+      "parent": "ValveBiped.Bip01_L_Finger42_039",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger3_040",
+      "parent": "ValveBiped.Bip01_L_Hand_035",
+      "motion": "LeftHandRing1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger31_041",
+      "parent": "ValveBiped.Bip01_L_Finger3_040",
+      "motion": "LeftHandRing2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger32_042",
+      "parent": "ValveBiped.Bip01_L_Finger31_041",
+      "motion": "LeftHandRing3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger32_end_093",
+      "parent": "ValveBiped.Bip01_L_Finger32_042",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger2_043",
+      "parent": "ValveBiped.Bip01_L_Hand_035",
+      "motion": "LeftHandMiddle1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger21_044",
+      "parent": "ValveBiped.Bip01_L_Finger2_043",
+      "motion": "LeftHandMiddle2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger22_045",
+      "parent": "ValveBiped.Bip01_L_Finger21_044",
+      "motion": "LeftHandMiddle3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger22_end_082",
+      "parent": "ValveBiped.Bip01_L_Finger22_045",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger1_046",
+      "parent": "ValveBiped.Bip01_L_Hand_035",
+      "motion": "LeftHandIndex1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger11_047",
+      "parent": "ValveBiped.Bip01_L_Finger1_046",
+      "motion": "LeftHandIndex2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger12_048",
+      "parent": "ValveBiped.Bip01_L_Finger11_047",
+      "motion": "LeftHandIndex3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger12_end_0108",
+      "parent": "ValveBiped.Bip01_L_Finger12_048",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger0_049",
+      "parent": "ValveBiped.Bip01_L_Hand_035",
+      "motion": "LeftHandThumb1",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger01_050",
+      "parent": "ValveBiped.Bip01_L_Finger0_049",
+      "motion": "LeftHandThumb2",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger02_051",
+      "parent": "ValveBiped.Bip01_L_Finger01_050",
+      "motion": "LeftHandThumb3",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Finger02_end_092",
+      "parent": "ValveBiped.Bip01_L_Finger02_051",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Ulna_052",
+      "parent": "ValveBiped.Bip01_L_Forearm_034",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Ulna_end_095",
+      "parent": "ValveBiped.Bip01_L_Ulna_052",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Wrist_053",
+      "parent": "ValveBiped.Bip01_L_Forearm_034",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Wrist_end_0114",
+      "parent": "ValveBiped.Bip01_L_Wrist_053",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Shoulder_054",
+      "parent": "ValveBiped.Bip01_L_UpperArm_033",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Shoulder_end_085",
+      "parent": "ValveBiped.Bip01_L_Shoulder_054",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Trapezius_055",
+      "parent": "ValveBiped.Bip01_L_Clavicle_032",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Trapezius_end_081",
+      "parent": "ValveBiped.Bip01_L_Trapezius_055",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_bag_01_056",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_bag_01_end_0111",
+      "parent": "j_cosmetic_bag_01_056",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_bag_flaps_01_057",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_bag_flaps_01_end_080",
+      "parent": "j_cosmetic_bag_flaps_01_057",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_bag_flaps_01_a_058",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_bag_flaps_01_a_end_0105",
+      "parent": "j_cosmetic_bag_flaps_01_a_058",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_bag_flaps_01_b_059",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_bag_flaps_01_b_end_0110",
+      "parent": "j_cosmetic_bag_flaps_01_b_059",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_bag_flaps_01_c_060",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_bag_flaps_01_c_end_097",
+      "parent": "j_cosmetic_bag_flaps_01_c_060",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_zippouch_02_061",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_zippouch_02_end_091",
+      "parent": "j_cosmetic_zippouch_02_061",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_zippouch_02_b_062",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_zippouch_02_b_end_084",
+      "parent": "j_cosmetic_zippouch_02_b_062",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_zippouch_02_c_063",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_zippouch_02_c_end_0103",
+      "parent": "j_cosmetic_zippouch_02_c_063",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_zippouch_02_d_064",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_zippouch_02_d_end_0102",
+      "parent": "j_cosmetic_zippouch_02_d_064",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_ziptie_01_065",
+      "parent": "ValveBiped.Bip01_Spine4_04",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_ziptie_02_066",
+      "parent": "j_cosmetic_ziptie_01_065",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_ziptie_02_end_098",
+      "parent": "j_cosmetic_ziptie_02_066",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_groinprotector_067",
+      "parent": "ValveBiped.Bip01_Spine_01",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_groinprotector_end_0101",
+      "parent": "j_cosmetic_groinprotector_067",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_knife_068",
+      "parent": "ValveBiped.Bip01_Spine_01",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_knife_end_0100",
+      "parent": "j_cosmetic_knife_068",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_grenade_pouch_a_069",
+      "parent": "ValveBiped.Bip01_Spine_01",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_grenade_pouch_a_end_0107",
+      "parent": "j_cosmetic_grenade_pouch_a_069",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "j_cosmetic_grenade_pouch_070",
+      "parent": "ValveBiped.Bip01_Spine_01",
+      "motion": "",
+      "role": "follows parent"
+    },
+    {
+      "name": "j_cosmetic_grenade_pouch_end_089",
+      "parent": "j_cosmetic_grenade_pouch_070",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Thigh_071",
+      "parent": "ValveBiped.Bip01_Pelvis_00",
+      "motion": "RightUpperLeg",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Calf_072",
+      "parent": "ValveBiped.Bip01_R_Thigh_071",
+      "motion": "RightLowerLeg",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Foot_073",
+      "parent": "ValveBiped.Bip01_R_Calf_072",
+      "motion": "RightFoot",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Toe0_074",
+      "parent": "ValveBiped.Bip01_R_Foot_073",
+      "motion": "RightToeBase",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_R_Toe0_end_0115",
+      "parent": "ValveBiped.Bip01_R_Toe0_074",
+      "motion": "",
+      "role": "terminal"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Thigh_075",
+      "parent": "ValveBiped.Bip01_Pelvis_00",
+      "motion": "LeftUpperLeg",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Calf_076",
+      "parent": "ValveBiped.Bip01_L_Thigh_075",
+      "motion": "LeftLowerLeg",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Foot_077",
+      "parent": "ValveBiped.Bip01_L_Calf_076",
+      "motion": "LeftFoot",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Toe0_078",
+      "parent": "ValveBiped.Bip01_L_Foot_077",
+      "motion": "LeftToeBase",
+      "role": "motion"
+    },
+    {
+      "name": "ValveBiped.Bip01_L_Toe0_end_0112",
+      "parent": "ValveBiped.Bip01_L_Toe0_078",
+      "motion": "",
+      "role": "terminal"
+    }
+  ],
+  "aliases": {
+    "_rootJoint": "Root",
+    "ValveBiped.Bip01_Pelvis_00": "Hips",
+    "ValveBiped.Bip01_Spine_01": "Spine",
+    "ValveBiped.Bip01_Spine4_04": "Chest",
+    "ValveBiped.Bip01_Neck1_05": "Neck",
+    "ValveBiped.Bip01_Head1_06": "Head",
+    "ValveBiped.Bip01_R_Clavicle_08": "RightShoulder",
+    "ValveBiped.Bip01_R_UpperArm_09": "RightUpperArm",
+    "ValveBiped.Bip01_R_Forearm_010": "RightLowerArm",
+    "ValveBiped.Bip01_R_Hand_011": "RightHand",
+    "ValveBiped.Bip01_R_Finger4_013": "RightHandPinky1",
+    "ValveBiped.Bip01_R_Finger41_014": "RightHandPinky2",
+    "ValveBiped.Bip01_R_Finger42_015": "RightHandPinky3",
+    "ValveBiped.Bip01_R_Finger3_016": "RightHandRing1",
+    "ValveBiped.Bip01_R_Finger31_017": "RightHandRing2",
+    "ValveBiped.Bip01_R_Finger32_018": "RightHandRing3",
+    "ValveBiped.Bip01_R_Finger2_019": "RightHandMiddle1",
+    "ValveBiped.Bip01_R_Finger21_020": "RightHandMiddle2",
+    "ValveBiped.Bip01_R_Finger22_021": "RightHandMiddle3",
+    "ValveBiped.Bip01_R_Finger1_022": "RightHandIndex1",
+    "ValveBiped.Bip01_R_Finger11_023": "RightHandIndex2",
+    "ValveBiped.Bip01_R_Finger12_024": "RightHandIndex3",
+    "ValveBiped.Bip01_R_Finger0_025": "RightHandThumb1",
+    "ValveBiped.Bip01_R_Finger01_026": "RightHandThumb2",
+    "ValveBiped.Bip01_R_Finger02_027": "RightHandThumb3",
+    "ValveBiped.Bip01_L_Clavicle_032": "LeftShoulder",
+    "ValveBiped.Bip01_L_UpperArm_033": "LeftUpperArm",
+    "ValveBiped.Bip01_L_Forearm_034": "LeftLowerArm",
+    "ValveBiped.Bip01_L_Hand_035": "LeftHand",
+    "ValveBiped.Bip01_L_Finger4_037": "LeftHandPinky1",
+    "ValveBiped.Bip01_L_Finger41_038": "LeftHandPinky2",
+    "ValveBiped.Bip01_L_Finger42_039": "LeftHandPinky3",
+    "ValveBiped.Bip01_L_Finger3_040": "LeftHandRing1",
+    "ValveBiped.Bip01_L_Finger31_041": "LeftHandRing2",
+    "ValveBiped.Bip01_L_Finger32_042": "LeftHandRing3",
+    "ValveBiped.Bip01_L_Finger2_043": "LeftHandMiddle1",
+    "ValveBiped.Bip01_L_Finger21_044": "LeftHandMiddle2",
+    "ValveBiped.Bip01_L_Finger22_045": "LeftHandMiddle3",
+    "ValveBiped.Bip01_L_Finger1_046": "LeftHandIndex1",
+    "ValveBiped.Bip01_L_Finger11_047": "LeftHandIndex2",
+    "ValveBiped.Bip01_L_Finger12_048": "LeftHandIndex3",
+    "ValveBiped.Bip01_L_Finger0_049": "LeftHandThumb1",
+    "ValveBiped.Bip01_L_Finger01_050": "LeftHandThumb2",
+    "ValveBiped.Bip01_L_Finger02_051": "LeftHandThumb3",
+    "ValveBiped.Bip01_R_Thigh_071": "RightUpperLeg",
+    "ValveBiped.Bip01_R_Calf_072": "RightLowerLeg",
+    "ValveBiped.Bip01_R_Foot_073": "RightFoot",
+    "ValveBiped.Bip01_R_Toe0_074": "RightToeBase",
+    "ValveBiped.Bip01_L_Thigh_075": "LeftUpperLeg",
+    "ValveBiped.Bip01_L_Calf_076": "LeftLowerLeg",
+    "ValveBiped.Bip01_L_Foot_077": "LeftFoot",
+    "ValveBiped.Bip01_L_Toe0_078": "LeftToeBase"
+  },
+  "markers": [
+    {
+      "name": "Mũ",
+      "group": "gear",
+      "bone": "ValveBiped.Bip01_Head1_06",
+      "offset": [
+        3.38827,
+        -2.16765,
+        -0.00757
+      ]
+    },
+    {
+      "name": "Kính",
+      "group": "gear",
+      "bone": "ValveBiped.Bip01_Head1_06",
+      "offset": [
+        3.60073,
+        -5.18572,
+        -8e-05
+      ]
+    },
+    {
+      "name": "Áo giáp",
+      "group": "gear",
+      "bone": "ValveBiped.Bip01_Spine4_04",
+      "offset": [
+        -6.02668,
+        4.13438,
+        -0.01097
+      ]
+    },
+    {
+      "name": "Túi áo",
+      "group": "gear",
+      "bone": "ValveBiped.Bip01_Spine4_04",
+      "offset": [
+        -7.8436,
+        13.60639,
+        -0.33164
+      ]
+    },
+    {
+      "name": "Đai",
+      "group": "gear",
+      "bone": "ValveBiped.Bip01_Pelvis_00",
+      "offset": [
+        0.22682,
+        2.80851,
+        -1.1292
+      ]
+    },
+    {
+      "name": "Lòng bàn tay T",
+      "group": "hand",
+      "bone": "ValveBiped.Bip01_L_Hand_035",
+      "offset": [
+        2.32882,
+        0.12882,
+        0.24016
+      ]
+    },
+    {
+      "name": "Gót T",
+      "group": "sole",
+      "bone": "ValveBiped.Bip01_L_Foot_077",
+      "offset": [
+        0.0461,
+        5.1319,
+        -1.74285
+      ]
+    },
+    {
+      "name": "Mũi T",
+      "group": "sole",
+      "bone": "ValveBiped.Bip01_L_Toe0_078",
+      "offset": [
+        2.95494,
+        0.1914,
+        2.15653
+      ]
+    },
+    {
+      "name": "Lòng bàn tay P",
+      "group": "hand",
+      "bone": "ValveBiped.Bip01_R_Hand_011",
+      "offset": [
+        2.32881,
+        0.12681,
+        -0.24122
+      ]
+    },
+    {
+      "name": "Gót P",
+      "group": "sole",
+      "bone": "ValveBiped.Bip01_R_Foot_073",
+      "offset": [
+        -0.00887,
+        5.18639,
+        1.69151
+      ]
+    },
+    {
+      "name": "Mũi P",
+      "group": "sole",
+      "bone": "ValveBiped.Bip01_R_Toe0_074",
+      "offset": [
+        2.88931,
+        0.36188,
+        -2.13051
+      ]
+    }
+  ],
+  "equipment": [
+    {
+      "mesh": "Object_123",
+      "material": "xmaterial_6b1b561385554883",
+      "influences": {
+        "ValveBiped.Bip01_Spine4_04": 0.649,
+        "ValveBiped.Bip01_Spine1_02": 0.242,
+        "ValveBiped.Bip01_R_Trapezius_031": 0.026,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.015,
+        "j_cosmetic_zippouch_02_b_062": 0.011,
+        "j_cosmetic_zippouch_02_061": 0.01
+      }
+    },
+    {
+      "mesh": "Object_124",
+      "material": "xmaterial_85fd59910ec17b9",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 0.792,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.121,
+        "ValveBiped.Bip01_R_Trapezius_031": 0.087
+      }
+    },
+    {
+      "mesh": "Object_125",
+      "material": "xmaterial_77b2bd3501ecb5d3",
+      "influences": {
+        "j_cosmetic_ziptie_02_066": 1.0
+      }
+    },
+    {
+      "mesh": "Object_126",
+      "material": "xmaterial_1dd51122c2cb9fed",
+      "influences": {
+        "j_cosmetic_ziptie_01_065": 1.0
+      }
+    },
+    {
+      "mesh": "Object_128",
+      "material": "xmaterial_43e74f4c4ed31f2",
+      "influences": {
+        "ValveBiped.Bip01_L_Calf_076": 0.317,
+        "ValveBiped.Bip01_R_Calf_072": 0.313,
+        "ValveBiped.Bip01_L_Thigh_075": 0.187,
+        "ValveBiped.Bip01_R_Thigh_071": 0.184
+      }
+    },
+    {
+      "mesh": "Object_129",
+      "material": "xmaterial_267c015c8e8277b3",
+      "influences": {
+        "ValveBiped.Bip01_L_Calf_076": 0.382,
+        "ValveBiped.Bip01_R_Calf_072": 0.382,
+        "ValveBiped.Bip01_R_Thigh_071": 0.118,
+        "ValveBiped.Bip01_L_Thigh_075": 0.117
+      }
+    },
+    {
+      "mesh": "Object_131",
+      "material": "xmaterial_2801aa1a8a194306",
+      "influences": {
+        "ValveBiped.Bip01_L_Thigh_075": 0.544,
+        "ValveBiped.Bip01_R_Thigh_071": 0.222,
+        "ValveBiped.Bip01_Pelvis_00": 0.121,
+        "ValveBiped.Bip01_Spine_01": 0.094,
+        "ValveBiped.Bip01_L_Calf_076": 0.019
+      }
+    },
+    {
+      "mesh": "Object_132",
+      "material": "xmaterial_19a095414dc82df8",
+      "influences": {
+        "ValveBiped.Bip01_L_Thigh_075": 0.833,
+        "ValveBiped.Bip01_Spine_01": 0.11,
+        "ValveBiped.Bip01_Pelvis_00": 0.049
+      }
+    },
+    {
+      "mesh": "Object_133",
+      "material": "xmaterial_7b7bb1490ee616b2",
+      "influences": {
+        "ValveBiped.Bip01_R_Thigh_071": 0.474,
+        "ValveBiped.Bip01_L_Thigh_075": 0.44,
+        "ValveBiped.Bip01_Pelvis_00": 0.072,
+        "ValveBiped.Bip01_R_Calf_072": 0.011
+      }
+    },
+    {
+      "mesh": "Object_134",
+      "material": "xmaterial_2dab9a11537df480",
+      "influences": {
+        "ValveBiped.Bip01_R_Thigh_071": 0.868,
+        "ValveBiped.Bip01_Spine_01": 0.081,
+        "ValveBiped.Bip01_Pelvis_00": 0.051
+      }
+    },
+    {
+      "mesh": "Object_136",
+      "material": "xmaterial_6de75368ba9c8cbc",
+      "influences": {
+        "ValveBiped.Bip01_L_Thigh_075": 1.0
+      }
+    },
+    {
+      "mesh": "Object_137",
+      "material": "xmaterial_753a44e3a50a0455",
+      "influences": {
+        "ValveBiped.Bip01_L_Thigh_075": 1.0
+      }
+    },
+    {
+      "mesh": "Object_138",
+      "material": "xmaterial_273481b4ebc387d7",
+      "influences": {
+        "ValveBiped.Bip01_L_Thigh_075": 1.0
+      }
+    },
+    {
+      "mesh": "Object_140",
+      "material": "xmaterial_616e9dd5dbdaebd3",
+      "influences": {
+        "ValveBiped.Bip01_R_Thigh_071": 1.0
+      }
+    },
+    {
+      "mesh": "Object_141",
+      "material": "xmaterial_726f5a6be8035c30",
+      "influences": {
+        "ValveBiped.Bip01_R_Thigh_071": 1.0
+      }
+    },
+    {
+      "mesh": "Object_142",
+      "material": "xmaterial_64ddd3d4a851b2a9",
+      "influences": {
+        "ValveBiped.Bip01_R_Thigh_071": 1.0
+      }
+    },
+    {
+      "mesh": "Object_143",
+      "material": "xmaterial_59187a3eca5a57fc",
+      "influences": {
+        "ValveBiped.Bip01_R_Thigh_071": 1.0
+      }
+    },
+    {
+      "mesh": "Object_145",
+      "material": "xmaterial_2801aa1a8a194306",
+      "influences": {
+        "ValveBiped.Bip01_L_Shoulder_054": 0.304,
+        "ValveBiped.Bip01_R_Shoulder_030": 0.277,
+        "ValveBiped.Bip01_R_UpperArm_09": 0.225,
+        "ValveBiped.Bip01_L_UpperArm_033": 0.166,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.026
+      }
+    },
+    {
+      "mesh": "Object_146",
+      "material": "xmaterial_23ecb26e6ec6a1a7",
+      "influences": {
+        "ValveBiped.Bip01_L_Shoulder_054": 0.297,
+        "ValveBiped.Bip01_R_Shoulder_030": 0.297,
+        "ValveBiped.Bip01_L_UpperArm_033": 0.131,
+        "ValveBiped.Bip01_R_UpperArm_09": 0.131,
+        "ValveBiped.Bip01_Spine4_04": 0.082,
+        "ValveBiped.Bip01_Spine1_02": 0.039,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.011,
+        "ValveBiped.Bip01_R_Trapezius_031": 0.011
+      }
+    },
+    {
+      "mesh": "Object_147",
+      "material": "xmaterial_19a095414dc82df8",
+      "influences": {
+        "ValveBiped.Bip01_L_Shoulder_054": 0.329,
+        "ValveBiped.Bip01_R_Shoulder_030": 0.32,
+        "ValveBiped.Bip01_R_UpperArm_09": 0.163,
+        "ValveBiped.Bip01_L_UpperArm_033": 0.154,
+        "ValveBiped.Bip01_Spine4_04": 0.029
+      }
+    },
+    {
+      "mesh": "Object_148",
+      "material": "xmaterial_7b7bb1490ee616b2",
+      "influences": {
+        "ValveBiped.Bip01_L_Shoulder_054": 0.163,
+        "ValveBiped.Bip01_L_Ulna_052": 0.159,
+        "ValveBiped.Bip01_R_Ulna_028": 0.159,
+        "ValveBiped.Bip01_R_Shoulder_030": 0.156,
+        "ValveBiped.Bip01_R_UpperArm_09": 0.128,
+        "ValveBiped.Bip01_L_UpperArm_033": 0.12,
+        "ValveBiped.Bip01_R_Wrist_029": 0.057,
+        "ValveBiped.Bip01_L_Wrist_053": 0.057
+      }
+    },
+    {
+      "mesh": "Object_149",
+      "material": "xmaterial_7c32031edfed3a11",
+      "influences": {
+        "ValveBiped.Bip01_R_Shoulder_030": 0.568,
+        "ValveBiped.Bip01_R_UpperArm_09": 0.432
+      }
+    },
+    {
+      "mesh": "Object_151",
+      "material": "xmaterial_26dd8f87fabf9125",
+      "influences": {
+        "ValveBiped.Bip01_Spine4_04": 0.36,
+        "ValveBiped.Bip01_R_Shoulder_030": 0.207,
+        "ValveBiped.Bip01_L_Shoulder_054": 0.193,
+        "ValveBiped.Bip01_R_UpperArm_09": 0.089,
+        "ValveBiped.Bip01_L_UpperArm_033": 0.084,
+        "ValveBiped.Bip01_Spine1_02": 0.05
+      }
+    },
+    {
+      "mesh": "Object_153",
+      "material": "xmaterial_2801aa1a8a194306",
+      "influences": {
+        "ValveBiped.Bip01_Spine4_04": 0.604,
+        "ValveBiped.Bip01_Spine1_02": 0.386
+      }
+    },
+    {
+      "mesh": "Object_154",
+      "material": "xmaterial_6a783e77b132d52b",
+      "influences": {
+        "j_cosmetic_groinprotector_067": 1.0
+      }
+    },
+    {
+      "mesh": "Object_155",
+      "material": "xmaterial_84ace4c24e3f31b",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 0.409,
+        "ValveBiped.Bip01_Spine4_04": 0.269,
+        "ValveBiped.Bip01_Spine_01": 0.251,
+        "ValveBiped.Bip01_R_Trapezius_031": 0.031,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.028
+      }
+    },
+    {
+      "mesh": "Object_156",
+      "material": "xmaterial_2ab17acd23ad2058",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 0.736,
+        "ValveBiped.Bip01_Spine4_04": 0.225,
+        "ValveBiped.Bip01_R_Trapezius_031": 0.02,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.017
+      }
+    },
+    {
+      "mesh": "Object_157",
+      "material": "xmaterial_35448c0f32278471",
+      "influences": {
+        "ValveBiped.Bip01_Spine_01": 1.0
+      }
+    },
+    {
+      "mesh": "Object_159",
+      "material": "xmaterial_85fd59910ec17b9",
+      "influences": {
+        "ValveBiped.Bip01_Spine4_04": 0.44,
+        "ValveBiped.Bip01_Spine1_02": 0.35,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.135,
+        "ValveBiped.Bip01_Head1_06": 0.064,
+        "ValveBiped.Bip01_Neck1_05": 0.011
+      }
+    },
+    {
+      "mesh": "Object_160",
+      "material": "xmaterial_21e198cda18d6ba0",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_161",
+      "material": "xmaterial_195f2f703a2ed289",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_162",
+      "material": "xmaterial_60c321f41664f567",
+      "influences": {
+        "ValveBiped.Bip01_Spine4_04": 0.727,
+        "ValveBiped.Bip01_Spine1_02": 0.273
+      }
+    },
+    {
+      "mesh": "Object_163",
+      "material": "xmaterial_3c776becdfc668d4",
+      "influences": {
+        "ValveBiped.Bip01_Spine4_04": 0.73,
+        "ValveBiped.Bip01_Spine1_02": 0.27
+      }
+    },
+    {
+      "mesh": "Object_164",
+      "material": "xmaterial_32ca1e021d9f6bbd",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 0.721,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.279
+      }
+    },
+    {
+      "mesh": "Object_166",
+      "material": "xmaterial_67336a40dab6f16",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_167",
+      "material": "xmaterial_3740dc05b9d5a480",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_168",
+      "material": "xmaterial_dd7b307d2f53780",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_169",
+      "material": "xmaterial_4e75be9b95bb9be0",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_170",
+      "material": "xmaterial_728476102944066e",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_171",
+      "material": "xmaterial_794fb90b71eb963c",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_172",
+      "material": "xmaterial_419df2eca49c6aad",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_173",
+      "material": "xmaterial_6de75368ba9c8cbc",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_174",
+      "material": "xmaterial_6c1d3854499bad5b",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_175",
+      "material": "xmaterial_69d24e3f25cf870e",
+      "influences": {
+        "ValveBiped.Bip01_Spine1_02": 1.0
+      }
+    },
+    {
+      "mesh": "Object_176",
+      "material": "xmaterial_420e1623c58f7f5f",
+      "influences": {
+        "j_cosmetic_grenade_pouch_070": 0.5,
+        "j_cosmetic_grenade_pouch_a_069": 0.5
+      }
+    },
+    {
+      "mesh": "Object_177",
+      "material": "xmaterial_64145f6b1bf5ce4d",
+      "influences": {
+        "j_cosmetic_grenade_pouch_070": 0.5,
+        "j_cosmetic_grenade_pouch_a_069": 0.5
+      }
+    },
+    {
+      "mesh": "Object_179",
+      "material": "xmaterial_85fd59910ec17b9",
+      "influences": {
+        "ValveBiped.Bip01_Spine4_04": 0.693,
+        "ValveBiped.Bip01_Neck1_05": 0.127,
+        "ValveBiped.Bip01_R_Trapezius_031": 0.096,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.085
+      }
+    },
+    {
+      "mesh": "Object_180",
+      "material": "xmaterial_3148e45442c9199c",
+      "influences": {
+        "ValveBiped.Bip01_Spine4_04": 0.777,
+        "ValveBiped.Bip01_R_Trapezius_031": 0.08,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.074,
+        "ValveBiped.Bip01_Neck1_05": 0.051,
+        "ValveBiped.Bip01_Spine1_02": 0.017
+      }
+    },
+    {
+      "mesh": "Object_182",
+      "material": "xmaterial_6cc80639de3cbaeb",
+      "influences": {
+        "j_cosmetic_groinprotector_067": 1.0
+      }
+    },
+    {
+      "mesh": "Object_183",
+      "material": "xmaterial_6b1b561385554883",
+      "influences": {
+        "j_cosmetic_groinprotector_067": 0.866,
+        "ValveBiped.Bip01_Spine_01": 0.127
+      }
+    },
+    {
+      "mesh": "Object_184",
+      "material": "xmaterial_6a783e77b132d52b",
+      "influences": {
+        "j_cosmetic_groinprotector_067": 1.0
+      }
+    },
+    {
+      "mesh": "Object_185",
+      "material": "xmaterial_85fd59910ec17b9",
+      "influences": {
+        "ValveBiped.Bip01_Spine_01": 1.0
+      }
+    },
+    {
+      "mesh": "Object_187",
+      "material": "xmaterial_c6bac8677541862",
+      "influences": {
+        "j_cosmetic_knife_068": 1.0
+      }
+    },
+    {
+      "mesh": "Object_189",
+      "material": "xmaterial_26dd8f87fabf9125",
+      "influences": {
+        "j_cosmetic_groinprotector_067": 1.0
+      }
+    },
+    {
+      "mesh": "Object_191",
+      "material": "orange",
+      "influences": {
+        "ValveBiped.Bip01_L_Calf_076": 0.153,
+        "ValveBiped.Bip01_R_Calf_072": 0.099,
+        "ValveBiped.Bip01_R_Thigh_071": 0.074,
+        "ValveBiped.Bip01_L_Thigh_075": 0.072,
+        "ValveBiped.Bip01_L_Ulna_052": 0.07,
+        "ValveBiped.Bip01_R_Ulna_028": 0.068,
+        "ValveBiped.Bip01_L_UpperArm_033": 0.065,
+        "ValveBiped.Bip01_R_UpperArm_09": 0.06,
+        "ValveBiped.Bip01_L_Shoulder_054": 0.059,
+        "ValveBiped.Bip01_R_Wrist_029": 0.052,
+        "ValveBiped.Bip01_L_Wrist_053": 0.051,
+        "ValveBiped.Bip01_R_Shoulder_030": 0.05,
+        "ValveBiped.Bip01_Pelvis_00": 0.037,
+        "ValveBiped.Bip01_Spine_01": 0.028,
+        "ValveBiped.Bip01_Spine4_04": 0.026,
+        "ValveBiped.Bip01_Spine1_02": 0.016
+      }
+    },
+    {
+      "mesh": "Object_193",
+      "material": "xmaterial_64858bcfb8af6f3f",
+      "influences": {
+        "ValveBiped.Bip01_R_Wrist_029": 0.117,
+        "ValveBiped.Bip01_L_Wrist_053": 0.117,
+        "ValveBiped.Bip01_L_Hand_035": 0.071,
+        "ValveBiped.Bip01_R_Hand_011": 0.07,
+        "ValveBiped.Bip01_L_Finger3_040": 0.033,
+        "ValveBiped.Bip01_R_Finger3_016": 0.032,
+        "ValveBiped.Bip01_L_Finger1_046": 0.032,
+        "ValveBiped.Bip01_R_Finger1_022": 0.032,
+        "ValveBiped.Bip01_L_Finger2_043": 0.029,
+        "ValveBiped.Bip01_R_Finger2_019": 0.029,
+        "ValveBiped.Bip01_R_Finger4_013": 0.027,
+        "ValveBiped.Bip01_L_Finger4_037": 0.027,
+        "ValveBiped.Bip01_R_Finger02_027": 0.027,
+        "ValveBiped.Bip01_L_Finger02_051": 0.027,
+        "ValveBiped.Bip01_R_Finger32_018": 0.021,
+        "ValveBiped.Bip01_L_Finger32_042": 0.021,
+        "ValveBiped.Bip01_R_Finger22_021": 0.02,
+        "ValveBiped.Bip01_L_Finger22_045": 0.02,
+        "ValveBiped.Bip01_L_Finger42_039": 0.02,
+        "ValveBiped.Bip01_R_Finger42_015": 0.02,
+        "ValveBiped.Bip01_L_Finger12_048": 0.02,
+        "ValveBiped.Bip01_R_Finger12_024": 0.02,
+        "ValveBiped.Bip01_L_Finger21_044": 0.017,
+        "ValveBiped.Bip01_R_Finger21_020": 0.017,
+        "ValveBiped.Bip01_R_Finger0_025": 0.016,
+        "ValveBiped.Bip01_L_Finger0_049": 0.016,
+        "ValveBiped.Bip01_R_Finger01_026": 0.015,
+        "ValveBiped.Bip01_L_Finger01_050": 0.015,
+        "ValveBiped.Bip01_R_Finger11_023": 0.014,
+        "ValveBiped.Bip01_L_Finger11_047": 0.014,
+        "ValveBiped.Bip01_L_Finger41_038": 0.014,
+        "ValveBiped.Bip01_R_Finger41_014": 0.014,
+        "ValveBiped.Bip01_L_Finger31_041": 0.011,
+        "ValveBiped.Bip01_R_Finger31_017": 0.011
+      }
+    },
+    {
+      "mesh": "Object_194",
+      "material": "xmaterial_75e26d92a7921181",
+      "influences": {
+        "ValveBiped.Bip01_Spine4_04": 0.163,
+        "ValveBiped.Bip01_Spine1_02": 0.149,
+        "ValveBiped.Bip01_Spine_01": 0.088,
+        "ValveBiped.Bip01_L_Ulna_052": 0.072,
+        "ValveBiped.Bip01_L_Shoulder_054": 0.068,
+        "ValveBiped.Bip01_R_Wrist_029": 0.068,
+        "ValveBiped.Bip01_L_Wrist_053": 0.067,
+        "ValveBiped.Bip01_R_Ulna_028": 0.066,
+        "ValveBiped.Bip01_R_UpperArm_09": 0.065,
+        "ValveBiped.Bip01_R_Shoulder_030": 0.063,
+        "ValveBiped.Bip01_L_UpperArm_033": 0.063,
+        "ValveBiped.Bip01_R_Trapezius_031": 0.016,
+        "ValveBiped.Bip01_L_Trapezius_055": 0.016,
+        "ValveBiped.Bip01_Neck1_05": 0.012
+      }
+    },
+    {
+      "mesh": "Object_195",
+      "material": "xmaterial_5e1174fa6168f7ca",
+      "influences": {
+        "ValveBiped.Bip01_R_Calf_072": 0.375,
+        "ValveBiped.Bip01_L_Calf_076": 0.37,
+        "ValveBiped.Bip01_L_Foot_077": 0.066,
+        "ValveBiped.Bip01_L_Toe0_078": 0.063,
+        "ValveBiped.Bip01_R_Toe0_074": 0.063,
+        "ValveBiped.Bip01_R_Foot_073": 0.062
+      }
+    },
+    {
+      "mesh": "Object_196",
+      "material": "xmaterial_e778d86e4847299",
+      "influences": {
+        "ValveBiped.Bip01_R_Calf_072": 0.211,
+        "ValveBiped.Bip01_L_Calf_076": 0.211,
+        "ValveBiped.Bip01_R_Thigh_071": 0.186,
+        "ValveBiped.Bip01_L_Thigh_075": 0.164,
+        "ValveBiped.Bip01_Spine_01": 0.154,
+        "ValveBiped.Bip01_Pelvis_00": 0.075
+      }
+    },
+    {
+      "mesh": "Object_198",
+      "material": "xmaterial_51f390dd773dd85d",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 0.74,
+        "ValveBiped.Bip01_Neck1_05": 0.152,
+        "ValveBiped.Bip01_Spine4_04": 0.105
+      }
+    },
+    {
+      "mesh": "Object_199",
+      "material": "xmaterial_2801aa1a8a194306",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 0.86,
+        "ValveBiped.Bip01_Neck1_05": 0.14
+      }
+    },
+    {
+      "mesh": "Object_200",
+      "material": "xmaterial_14b12824b8979cc8",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 0.998
+      }
+    },
+    {
+      "mesh": "Object_201",
+      "material": "xmaterial_60a44814dcd1d9d1",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 0.976,
+        "ValveBiped.Bip01_Neck1_05": 0.024
+      }
+    },
+    {
+      "mesh": "Object_202",
+      "material": "xmaterial_ad162be722ca799",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 0.981,
+        "ValveBiped.Bip01_Neck1_05": 0.019
+      }
+    },
+    {
+      "mesh": "Object_203",
+      "material": "xmaterial_52b92ab2e3b907a2",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 1.0
+      }
+    },
+    {
+      "mesh": "Object_204",
+      "material": "xmaterial_6e0aeb4e4073cf4",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 1.0
+      }
+    },
+    {
+      "mesh": "Object_205",
+      "material": "xmaterial_4b64e42c93cbf18e",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 1.0
+      }
+    },
+    {
+      "mesh": "Object_206",
+      "material": "xmaterial_5134f91c9d874951",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 1.0
+      }
+    },
+    {
+      "mesh": "Object_207",
+      "material": "xmaterial_5aedbed654b7fdda",
+      "influences": {
+        "ValveBiped.Bip01_Head1_06": 1.0
+      }
+    }
+  ],
+  "hidden_alternatives": []
+}

@@ -1,98 +1,100 @@
 # AimForge — TRANSFER.md
 
-Điểm vào cho tài khoản mới: mở `TRANSFER.md` trên nhánh `handoff/native-rig-20261225` của `haohiepqb2013-ai/AimForge`. Đối chiếu HEAD trên GitHub trước khi sửa. Phần dưới mô tả bản đang được đại ka chơi, các mục lịch sử giữ thông tin để khôi phục NativeRig.
+## Hướng phát triển hiện tại
 
-## Bản hiện tại
+**Đại ka đã chốt chỉ phát triển bản cổ điển.** Dùng nhân vật AFM và sáu súng P9, V12, ARC, L40, S7, SG8. Không khôi phục NativeRig, skin Sketchfab, model súng thay thế, texture BC7 của chúng hoặc khu Kiểm tra dành cho các rig GLB. Tên nhánh bàn giao mang tính lịch sử và không đổi hướng phát triển này.
 
-- AimForge chạy bằng Godot 4.8, OpenGL Compatibility. Giao tiếp tiếng Việt, xưng đệ và gọi người dùng là đại ka.
-- Máy Windows chạy trực tiếp `E:/đại ka test/AimForge/AimForge.exe`. Launcher đọc project tại thư mục đó, hiện là thư mục triển khai không có `.git`. Bản Git riêng có thể nằm tại `C:/Users/HaoHiep/AimForge-Git` và chứa sửa đổi chưa commit từ thử nghiệm trước. Dùng bản chạy tại ổ E làm nguồn đối chiếu khi đại ka yêu cầu đồng bộ bản đang chơi. Kiểm tra diff, không ghi đè thay đổi cục bộ.
-- Từ mốc `caffc06`, nhánh đã có khu **Kiểm tra**. F4 luân phiên qua vai, góc trước và góc nhìn thứ nhất. F6 thêm tối đa năm địch đứng yên, F5 xóa địch, Esc thoát. Tia thử báo vùng trúng. F3 xem ba mẫu súng tối ưu, F4/Esc quay lại khu.
-- Bia người và bot Duel offline dùng vùng nhận đạn bám các khớp NativeRig, gồm cẳng chân và bàn chân. Bài tập có tùy chọn chỉ tính đầu. Luồng hitbox online vẫn dùng cơ chế trước đó.
-- Ba mẫu súng thay trong trận: ô 1 **9mm Pistol**, ô 3 **Colt M4A1**, ô 6 **Mossberg 590 Mariner**. GLB tối ưu dùng chung cho gameplay và F3; tổng dung lượng khoảng 11,1 MB, texture màu tối đa 1K, các map còn lại tối đa 512 px. Số liệu đạn và cơ chế bắn giữ theo ô cũ. Khi ADS dùng sight trên model và ẩn reticle đỏ cũ. Bản mẫu trên GitHub có thể dùng model dự phòng nếu chưa lắp GLB cục bộ.
-- **Cài đặt → Đồ họa → Nhân vật & chiến đấu → Trang phục GLB** có tám mẫu. Mặc định Black Division, sau đó Shturman, Umbrella, Velikan, Polish Soldier, SWAT Operator, SWAT Remastered và SWAT 4K Remaster. Áp dụng ở trận mới cho tay góc nhìn thứ nhất, nhân vật của khu Kiểm tra và bot GLB. Chế độ nhân vật/vũ khí cổ điển dùng đường xử lý cũ. Tám skin dùng chung rig NativeRig 78 xương và khoảng 41 MB dữ liệu dựng sẵn.
-- Không đổi hoặc xóa `art/characters/native.glb` hoặc bản SWAT gốc `input/s.w.a.t._operator-_remastered.glb`. Không chuyển về rig 17 xương. Giữ `radio.gd`, `youtube.gd` và phần đồng bộ co-op trừ khi đại ka giao việc liên quan.
-
-## Mở bản đầy đủ từ GitHub
-
-1. Checkout nhánh bàn giao vào một bản Git riêng. Đọc `NATIVE_SETUP.md` và các mục lịch sử bên dưới nếu cần khôi phục gói NativeRig.
-2. Từ thư mục chạy ổ E của đại ka hoặc bản sao do đại ka cung cấp, lấy đúng đường dẫn của 24 tệp trong `visual_assets.sha256.json` và 11 GLB tối ưu trong `local_visual_assets.sha256.json`. So SHA-256 từng tệp trước khi chép. Bản trên máy tại thời điểm bàn giao khớp cả hai danh sách. Giữ `art/animations/tactical.glb` cùng bản mã nguồn.
-3. Đặt các tệp đúng đường dẫn tương đối rồi mở project bằng Godot 4.8 hoặc launcher cục bộ. GitHub có mã, công cụ và các GLB mẫu đã có từ trước. Các GLB tải từ Sketchfab, bản đã xử lý và tài nguyên NativeRig đầy đủ cần lấy từ tệp của đại ka. Không commit profile, cache, tài liệu cá nhân, nhạc hoặc tài sản chưa xác minh quyền phân phối.
-4. Nếu cần dựng GLB tối ưu lại, chạy `python tools/prepare_soldier_skins.py` với NumPy và Pillow từ tám tệp trong `Sketchfab/soldier/`. Chạy `python tools/prepare_sketchfab_weapons.py` với Pillow và ba nguồn `Sketchfab/9mm_pistol.glb`, `Sketchfab/colt_m4a1_carbine.glb`, `Sketchfab/mossberg_590_mariner.glb`. Ba nguồn súng không còn trong thư mục Sketchfab đang quan sát ở ổ E. Các bản tối ưu đã có ở `art/weapons/sketchfab/`, nên không cần tải lại nếu các hash khớp. Tệp tạo lại bằng phiên bản thư viện khác có thể có hash khác, khi đó cần xác minh lại hình ảnh và cập nhật manifest.
-
-## Kiểm tra và phần còn mở
-
-- Đã chạy `native_test.gd` ở bản ổ E với tài nguyên đầy đủ sau khi thay súng, thấy `BONES 78`, `SWAP_OK 0/1/2`, `BC7_ACTIVE 19`, `VISUAL_FIX_OK`. Kiểm tra riêng xác nhận ba mẫu mới nạp được và vào ADS. Các mốc trên là kết quả của bản có dữ liệu cục bộ, không suy ra bản GitHub trần có đủ dữ liệu.
-- Đã kiểm tra riêng khu Kiểm tra và tám skin: vòng camera, địch đứng yên, nhận vùng chân, tay góc nhìn thứ nhất, tư thế ngồi, render Velikan sau khi sửa bind và sự tách biệt với AFM. Chưa rà hết reload, đi ngồi trên mặt dốc, xuyên mesh tay, độ bám chân trong toàn bộ chu kỳ, hoặc co-op. Ống nhòm chưa được tích hợp.
-- Sửa đổi đang dở trên nhánh Git cục bộ `work/native-rig-fixes-20261226` không phải nguồn của bản đang chơi ở ổ E. Nếu cần tiếp tục tính năng đi khập khiễng hoặc đổi tay khi bị thương, đọc diff và kiểm tra hiện trạng trước khi chuyển các thay đổi đó.
-- Mỗi lần chốt một thay đổi mới, cập nhật mục bản hiện tại, cách khôi phục, kết quả đã kiểm tra và phần còn mở ngay trong `TRANSFER.md` tại cùng commit đưa mã lên GitHub. Giữ nhánh bàn giao làm địa chỉ đọc cố định.
-
----
-
-## Lịch sử trước khu Kiểm tra
-
-## 1. Mốc mã nguồn để tiếp tục
-
-- Repository: `haohiepqb2013-ai/AimForge`.
-- Nhánh dành cho bàn giao: `handoff/native-rig-20261225`.
-- Tích hợp NativeRig tại commit `6471e14fc777956d5375b384781975aa846d17e2` trên `aimforge-native-rig-runtime`.
-- PR #22 đã merge vào main tại `fb79ae297a02b4e33dbaceaa4413b060f960d546`. Nhánh bàn giao được fast-forward đến mốc hợp nhất này trước khi tạo tài liệu.
-- Kiểm tra HEAD và diff thực tế mỗi lần tiếp nhận. Nếu có commit mới hơn, ưu tiên đọc những thay đổi đó. Không ghi đè bản cục bộ đã được người dùng chỉnh sửa.
-- Đọc tiếp `NATIVE_SETUP.md`, `HANDOFF.md`, `README.txt`, `MAP_PROMPT.md` (nếu tồn tại), cùng các tệp được nêu bên dưới. HANDOFF.md chứa lịch sử các chặng trước; tài liệu này cập nhật trạng thái NativeRig mới hơn.
-
-## 2. Mã nguồn đã tích hợp
-
-AimForge là game luyện aim/FPS nguyên bản trên Godot. Phiên bản dùng để thử NativeRig là Godot 4.8, renderer OpenGL Compatibility.
-
-- Các mốc bản đồ: PR #20 và commit `19c348e`, sau đó nhánh `aimforge-character-rigs` tại `5000a1b`. Giữ bản đồ JSON, terrain, vault, physics, AI, chế độ Duel/mission, các bài luyện aim và chế độ online đã triển khai. HANDOFF.md và các test tương ứng mô tả chúng.
-- Visual Runtime Fix: xử lý cache GLB cũ, giữ tài nguyên trong bộ nhớ, bỏ lớp lens AFM/glass trùng trên ba vũ khí GLB, căn ADS theo model, nạp trước PackedScene và dùng lại instance. Làm nóng render ở startup và khi vào màn chơi. Hỗ trợ 19 texture BPTC (BC7) có mipmap.
-- NativeRig: nhân vật SWAT 78 khớp, giữ mesh và trọng số từ skin nguồn, chuẩn hóa trục bind và tên bone, scale đều. Có xương vai, cẳng tay, cổ tay và các ngón. Viewmodel dùng mesh tay trích từ SWAT. Tư thế tay và ngón có IK, có điều chỉnh độ xoắn cẳng tay; Bot dùng rig và IK tương ứng.
-- Các clip tactical cũ được chuyển sang rig mới và điều chỉnh chuyển động hông, nhịp bước và blend. Chưa thay bằng mocap mới.
-- Các tệp chính: `main.gd`, `gear.gd`, `weapon_rig.gd`, `weapon_mount.gd`, `character_rig.gd`, `character_weapon_ik.gd`, `view_arms.gd`, `native_grip.gd`, `support_hand_ik.gd`, `visual_assets.gd`, `combat.gd`.
-- Công cụ: `blender_prepare_assets.py`, `verify_asset_contract.gd`, `import_visuals.py`, `visual_assets.sha256.json`. Các test bổ sung: `visual_fix_test.gd`, `native_test.gd`.
-
-## 3. Tài nguyên cục bộ và cách khôi phục
-
-Kho công khai chỉ có mã nguồn tích hợp và các tài nguyên được phép phân phối. Các GLB mẫu nguyên gốc đã có trên GitHub. 24 tệp model/texture của gói thay thế chưa được đưa lên GitHub vì cần xác minh quyền phân phối tài sản nguồn.
-
-Để chạy đúng hình ảnh của bản đã thử, cần ba gói ZIP do người dùng lưu trên máy hoặc trong Library tài khoản cũ:
-
-1. AimForge-Staged-Models.zip
-2. AimForge-Visual-Runtime-Fix.zip
-3. AimForge-NativeRig.zip
-
-Tài khoản mới không nên giả định có quyền đọc Library của tài khoản cũ. Nếu thiếu gói, xin người dùng cung cấp lại hoặc dùng tài nguyên hiện có trong thư mục game của họ. Không cần cài lại nếu các hash đã khớp.
-
-Đối chiếu `visual_assets.sha256.json` với các tệp cài sẵn. Khi dựng bản sao từ GitHub, đọc `NATIVE_SETUP.md` rồi chạy `python import_visuals.py "ZIP_DIRECTORY"` từ thư mục gốc dự án, trỏ tới thư mục chứa ba ZIP. Công cụ xác minh hash và sao lưu trước khi ghi. Không chạy các installer ZIP cũ chồng lên mã nguồn mới.
-
-Tài nguyên phải giữ đồng bộ:
-- `art/weapons/0.glb`, `1.glb`, `2.glb`: ba model thay thế đã căn ADS.
-- `art/characters/operator.glb`: nguồn vật liệu của SWAT.
-- `art/characters/native.glb`: rig 78 khớp, dùng cùng vật liệu ở operator.glb.
-- `art/visual_bc7/`: bộ 19 texture nén.
-- `art/animations/tactical.glb`: thư viện clip chuyển động hiện tại.
-
-## 4. Kiểm thử và giới hạn đã biết
-
-Đã có lần kiểm thử trên bản sao Windows với Godot 4.8 và RTX 4050:
-- Với đủ tài nguyên, `native_test.gd` nhận BONES 78, SWAP_OK 0/1/2, BC7_ACTIVE 19, VISUAL_FIX_OK.
-- Kiểm tra các motion walk, run, crouch, low, idle. Sai số cổ tay tới điểm neo đã chọn nhỏ hơn 2 mm ở tư thế nghỉ; điều này chưa chứng minh các ngón không xuyên mesh trong lúc chuyển động.
-- Ảnh render đã được kiểm tra hip/ADS của 3 model và bot. Người dùng xác nhận ADS và lỗi lens cũ đã được giải quyết ở phiên bản trước NativeRig. Chưa có xác nhận chơi thực tế sau NativeRig.
-- Chưa kiểm chứng toàn bộ reload, đổi tay, animation chuyển tiếp, chạy/ngồi/nghiêng, co-op/net đồng bộ hoặc FPS trong mọi trận. Cần kiểm tra lại trên commit GitHub hiện tại. Bản tích hợp GitHub có thêm kiểm tra thiếu bone ngón.
-- Mũ vẫn chung mesh đầu, mesh thân skinned. Hiệu ứng mũ/chi rời là giới hạn của model hiện tại. Không ẩn cả đầu để mô phỏng văng mũ.
-- Chưa có khóa chân theo địa hình và chưa xác minh độ tự nhiên của từng chuyển động. Không tuyên bố đạt AA hay hết stutter tuyệt đối.
-
-Chạy từ thư mục gốc dự án trên bản sao có tài nguyên tương ứng:
-
-```sh
-godot --path . --script res://native_test.gd -- --test
-```
-
-Chạy các bài test khác như trong HANDOFF.md; đọc log và rà lỗi, sau đó kiểm tra trực tiếp hình ảnh, hiệu năng và multiplayer. `visual_test.gd` cũ có giả định về mesh mũ/chi rời, cần đánh giá lại nếu test không phù hợp model mới.
-
-## 5. Yêu cầu khi tiếp tục
-
+- Repo: `haohiepqb2013-ai/AimForge`. Nhánh tiếp nhận: `handoff/native-rig-20261225`. Kiểm tra HEAD trên GitHub trước khi bắt đầu.
 - Giao tiếp bằng tiếng Việt, xưng đệ và gọi người dùng là đại ka.
-- Bước đầu chỉ tiếp nhận: đọc mã, báo mốc GitHub, xác minh có đủ tài nguyên và hỏi nhiệm vụ tiếp theo nếu chưa được giao.
-- Giữ ADS, camera/FOV, raycast/hitbox, xử lý gameplay, âm thanh và các tính năng đang hoạt động. Tách sửa đổi ngoại hình khỏi cơ chế gameplay. Giữ radio.gd và youtube.gd.
-- Ưu tiên sửa dựa trên phản hồi mới và ảnh thực tế; kiểm tra độ biến dạng cổ tay/ngón, reload, pose bot và trượt chân trên dốc trước khi thay rig lần nữa.
-- Sao lưu, kiểm tra diff và thử trên bản sao. Chỉ merge hoặc phát hành theo yêu cầu. Không công khai profile người dùng, dữ liệu cá nhân, cache hay tài sản chưa có quyền phân phối.
+- Engine: Godot 4.8, renderer OpenGL Compatibility. Ở Windows, bản đang chơi nằm tại `E:/đại ka test/AimForge`. `AimForge.exe` ở đó đọc project cùng thư mục. Thư mục triển khai không có `.git`; tiếp tục công việc Git trong checkout riêng. Kiểm tra diff trước khi chép mã vào bản đang chơi.
+
+## Cách chạy
+
+1. Lấy checkout sạch ở HEAD nhánh bàn giao rồi mở `project.godot` trong Godot 4.8, hoặc mở launcher sẵn có ở bản triển khai.
+2. Dùng tài nguyên bản đồ, đạo cụ sân, AFM và âm thanh đã có. Bản cổ điển không cần tải thêm GLB nhân vật hoặc súng, không cần chạy bộ cài `import_visuals.py` hay các công cụ tái tạo rig và skin. GLB đạo cụ sân là một phần của bản đồ hiện có.
+3. `visual_options.gd` buộc chế độ nhân vật và vũ khí về cổ điển kể cả với profile cũ từng bật GLB. `main.gd` dùng lại tên sáu khẩu cổ điển và đã bỏ đường vào khu Kiểm tra GLB.
+
+## Phần cần giữ khi sửa
+
+- Giữ phát triển nhân vật và súng trên đường AFM/cổ điển. Giữ gameplay hiện có, bản đồ, đạo cụ, ADS/FOV, âm thanh, co-op và dữ liệu người dùng khi sửa phần hiển thị.
+- Các hồ sơ rig, script kiểm tra GLB và tài liệu trước mốc chuyển hướng chỉ có giá trị lịch sử. Không dùng chúng làm điều kiện để dựng hoặc xác nhận bản cổ điển. Muốn đối chiếu lịch sử, xem Git trước mốc chuyển hướng.
+- Không commit profile, cache, nhạc cá nhân, hoặc tệp tài sản tải về. Cập nhật tài liệu này cùng mã mỗi lần đưa tiến trình mới lên GitHub.
+
+## Kiểm tra hồi quy bản cổ điển
+
+- Godot 4.8 chạy trên bản sao của bản triển khai ở ổ E, với dữ liệu thử đặt riêng. Chạy được cả headless và OpenGL Compatibility.
+- **25/25 lượt kiểm tra** trên năm bản đồ Băng nguyên, Hẻm đá đỏ, Bến cảng, Phố đêm và Nhà kính. Mỗi bản đồ vào được Flick, Tracking, Peek, Sensitivity Lab và Duel, qua đếm ngược và bắt đầu lượt.
+- **11/11 bản đồ JSON** đọc được và vào được Duel có bot, gồm bốn bản đồ mẫu và bảy bản đồ có sẵn ở máy. Bài kiểm tra tổng còn xác nhận lưu bản đồ mẫu, xuất, nhập lại và khôi phục lựa chọn sau khi tải lại thư viện.
+- **6/6 khẩu** P9, V12, ARC, L40, S7 và SG8 dùng hình AFM, đổi được, vào ADS, bắn trừ đạn và nạp lại đầy. Bản sao chỉ giữ AFM và GLB đạo cụ sân cũng chạy qua cùng ma trận khi cấu hình thử bật lại các tùy chọn GLB cũ.
+- Bài kiểm tra tổng có `AIMFORGE_TEST_OK` và không báo lỗi. `mission_test.gd`, `terrain_test.gd`, `coach_test.gd` và `online_test.gd` đều trả mã thoát 0. Online đã thử kết nối loopback và co-op trong cùng máy. Chưa kiểm tra kết nối giữa hai máy.
+- Lần chạy đầu vướng quyền ghi `user://map_tests` khi lưu bản đồ thử. Chạy lại với `APPDATA` trỏ vào thư mục ghi được thì bước lưu, xuất và nhập đều qua. Không phát hiện lỗi gameplay cần sửa trong phạm vi kiểm tra này.
+
+## Kiểm tra co-op hai cửa sổ
+
+- Mở hai tiến trình Godot 4.8 trên cùng máy Windows, với hai cửa sổ OpenGL Compatibility và hai bộ dữ liệu thử riêng. Phiên khách vào phòng qua IPv4 của adapter Radmin VPN, cổng UDP mặc định `27711`.
+- Chủ phòng chọn **Nhà xe 07, Lv 1** sau khi khách vào. Máy khách nhận đúng bản đồ và cấp độ, báo sẵn sàng. Hai phiên vào cùng lượt với hai người chơi và bốn bot.
+- Với ARC, hai phiên đều ghi nhận từng người bắn một phát, đạn từ **30 xuống 29**, thấy trạng thái **đang nạp**, rồi về **30** khi nạp xong. Cả hai log có `COOP_TWO_PROCESSES_OK`.
+- Phiên khách từ môi trường chạy lệnh ban đầu không vào được qua địa chỉ Radmin. Hai tiến trình mở trực tiếp trên desktop kết nối được. Không cần sửa mã game. Khả năng kết nối Radmin hoặc LAN giữa hai máy vật lý vẫn chưa được kiểm tra.
+
+## Nhận diện đồng đội trong co-op
+
+- Người chơi có băng tay và dấu lưng xanh lam, cùng bảng tên lấy từ biệt danh trong phòng, gắn ở ngực. Bảng tên quay theo thân nhân vật và bị vật cản che. Boss và bot dùng ngoại hình AFM hiện có.
+- Đã kiểm tra tên và dấu hiệu trên máy chủ, máy khách và góc khán giả. Đã xem ảnh dựng bằng OpenGL Compatibility để căn bảng tên cao hơn phần tay cầm súng.
+- Bộ kiểm tra Online và co-op chạy lại sau khi căn bảng tên đã qua kiểm tra đồng bộ SG8. Một lượt thử trước đó có viên đạn ghém đồng bộ đúng hướng nhưng mục tiêu còn 3 HP, nên bài khẳng định hạ gục trượt ở lượt đó.
+
+## Nhận diện phe bằng băng tay
+
+- Co-op dùng băng xanh lam ở bắp tay trái cho người chơi và băng đỏ cùng vị trí cho boss, bot địch. Phương án này thay bảng tên trước ngực và dấu lưng cũ.
+- Duel Online 1 đấu 1 dùng băng xanh cho chủ phòng và đỏ cho khách. Màu của mỗi người giống nhau trên hai máy và ở góc khán giả.
+- Godot 4.8 xác nhận đúng màu, đúng tay và không còn bảng tên trong cả hai chế độ. Bài thử có `DUEL_OPPOSITE_ARMBANDS_OK` và `COOP_LEFT_ARMBANDS_OK`.
+- Băng xanh có một vạch sáng, băng đỏ có hai vạch sáng chạy quanh băng. Bài thử co-op và Duel 1 đấu 1 xác nhận số vạch trên máy chủ, máy khách và góc khán giả.
+- Trong co-op, phím mặc định `T` mở camera mũ của đồng đội ở góc trên bên phải. Nhấn tiếp để đổi đồng đội hoặc tắt.
+
+## Trèo vật cản và trang phục bot
+
+- Bot AI từ Lv 1 đến Lv 5 có thể vượt tường thấp khi di chuyển. Bản đồ có địa hình dùng cùng kiểm tra khoảng hở, chiều cao và điểm đáp như người chơi. Bot không bắn trong lúc trèo, rồi tìm lại đường sau khi đáp.
+- Có bốn phối màu bot mới trên mẫu AFM cổ điển gồm xanh đá, cát sa mạc, ô liu và xám than. Chế độ theo ải và ngẫu nhiên dùng bốn phối màu này. Co-op áp dụng phối màu qua dữ liệu bot hiện có.
+- Godot 4.8 qua kiểm tra trèo của cả năm cấp AI, từ chối tường cao và điểm đáp thiếu khoảng trống. Bài thử Nhà xe 07 xác nhận bốn phối màu trên máy chủ, máy khách và góc khán giả. Bài thử Duel bản đồ mặc định có `MVP_VAULT_OK`.
+
+## Chất liệu tay góc nhìn thứ nhất
+
+- Hai tay và găng AFM dùng chất liệu riêng theo mục Đồ họa. Tốc độ giữ màu phẳng, Cân bằng thêm độ sáng theo mặt, Đẹp thêm hạt và vân vải, Ultra tăng chi tiết sợi và độ bắt sáng ở phần cứng của găng. Hiệu ứng ánh sáng đầu nòng vẫn đi cùng hai tay.
+- Godot 4.8 OpenGL Compatibility đã kiểm tra cả hai tay của sáu khẩu trên cả bốn mức, gồm vật liệu được chọn và ánh chớp khi bắn. Đã đối chiếu ảnh trong game ở mức Đẹp và Ultra.
+
+## Mẫu SG8 và phân cấp đồ họa
+
+- SG8 trước đây lấy thân, bộ phận chuyển động và băng đạn của ARC rồi gắn thêm ống cùng gân bơm. Nay SG8 có thân thép, ốp màu đồng, nòng, bơm và hộp đạn riêng ở cả góc nhìn người chơi và góc nhìn thấy bot hoặc đồng đội. Mẫu tay AFM vẫn dùng điểm cầm hiện có.
+- Tốc độ dùng màu phẳng. Cân bằng thêm sáng tối theo mặt. Đẹp có vân vải rõ hơn và bề mặt kim loại có hạt, vết xước mịn và phản sáng. Ultra có thêm chi tiết hình học trên thân và báng SG8, cùng chất liệu tay và kim loại chi tiết hơn.
+- Godot 4.8 OpenGL Compatibility đã mở đủ sáu khẩu ở cả bốn mức, xác nhận SG8 có mẫu riêng, bắn trừ đạn và nạp lại từ 7 lên 8. Bài kiểm tra Duel xác nhận SG8 của cả người chơi và AI hoạt động, và bài thử Online đạt bước đồng bộ đạn SG8.
+- Đợt chỉnh ngoại hình SG8 tiếp theo vát cạnh thân, báng và hộp đạn. Báng cùng ốp bơm dùng tông gỗ sẫm, thân là thép xám và chỉ giữ các điểm nhấn đồng nhỏ. Đã xem ảnh Ultra trong trận và kiểm tra lại cả bốn mức, mẫu góc nhìn thứ ba, bắn và nạp SG8.
+
+## Cấu hình cơ bản và soi súng
+
+- P9, V12, ARC, L40, S7 và SG8 có thân, báng hoặc tay cầm vát và dáng riêng theo từng khẩu. Người chơi, đồng đội và bot dùng cùng mẫu cơ bản với thước ngắm cơ khí 1×. Gỡ các phụ kiện gắn sẵn, ẩn chọn ống ngắm cho sáu súng và bỏ chấm đỏ khi ADS. Lưu lựa chọn ống ngắm cũ trong hồ sơ để dùng khi cần. Chớp đầu nòng khi bắn và ống ngắm của súng laser Tracking vẫn hoạt động.
+- Phím mặc định `I` soi súng trong trận, đổi được ở Cài đặt → Điều khiển. Ngắm, bắn, đổi hoặc nạp đạn ngắt thao tác soi.
+- Tốc độ dựng 3D ở 70% thay cho 80%. Cân bằng giữ nguyên phần dựng cảnh và khử răng cưa 2×. Đẹp dùng 4× và thêm hạt, vết xước lên bề mặt gần. Ultra giữ bóng động, chất liệu và chi tiết hình học riêng. Chưa đo mức tăng FPS.
+- Godot 4.8 OpenGL Compatibility qua 24 lượt kiểm tra kết hợp sáu khẩu với bốn mức, gồm soi, ADS 1×, bắn và nạp lại. Qua kiểm tra mẫu cả sáu khẩu ở góc nhìn thứ ba, smoke tổng và hồi quy Online trên cùng máy.
+- Cả sáu súng dùng thước ngắm sau thấp, có đế liền và khe chữ U. Đẹp thêm ốp và gờ mảnh trên thân, Ultra giữ các chi tiết đó và thêm chốt, rãnh gia công. Tốc độ và Cân bằng dùng thân cơ bản.
+- Đã chạy 24 tổ hợp súng và mức đồ họa trên OpenGL Compatibility, kiểm tra đúng lớp hình học, soi súng, ADS, bắn và nạp. Đã xem ảnh ADS của ARC sau khi hạ thước ngắm.
+
+## ADS và phụ kiện offline
+
+- Góc ADS cơ khí của P9, V12, ARC, L40, S7 và SG8 đẩy súng xa camera hơn, hạ thân và căn lại đầu ruồi. Giữ thước chữ U, FOV, điểm bắn và hướng ray. Giá trị ADS của súng laser và bài đo Sensitivity giữ như trước.
+- Cài đặt → Vũ khí → Phụ kiện vũ khí lưu cấu hình riêng theo từng khẩu. Có thước chữ U, red dot 1×, ống ngắm 2× và 4×, đèn gắn bên hông và năm lựa chọn nòng tính cả nòng tiêu chuẩn. Ống 2× và 4× dựng cảnh trong kính trên mô hình súng qua camera phụ. FOV chính giữ nguyên. Phím mặc định `L` bật tắt đèn và đổi được ở mục Điều khiển.
+- Năm lựa chọn nòng thay đổi thời gian ADS, độ giật, độ tán đạn ghém của SG8 hoặc độ sáng chớp đầu nòng. Mục phụ kiện hiện hệ số so với nòng tiêu chuẩn trước khi vào trận.
+- Bật Tự chọn theo vai trò ở mục Bot tập luyện và Vượt ải để bot nhận bộ phụ kiện theo khẩu, vị trí trong đội và ải. Tính năng phụ kiện hiện áp dụng offline. Duel Online và Co-op dùng cấu hình súng cơ bản, đồng thời nhận phần căn lại ADS.
+- Godot 4.8 OpenGL Compatibility xác nhận ADS 1× giữ FOV trên cả sáu khẩu, red dot, ống 2× và 4×, đèn, nạp đạn và cấu hình bot trong Duel tập luyện và Vượt ải Nhà xe 07. Smoke tổng đạt.
+
+## Phong cách súng và kiểu ngắm
+
+- Red dot 1× dùng khung kính vát và đế của mẫu AFM cổ điển. Bổ sung kính bán trong phản sáng nhẹ, núm chỉnh bên hông có vạch chỉ và khía ở Ultra. Giữ chấm đỏ nhỏ giữa kính khi ADS.
+- P9, V12, ARC, L40 và S7 dùng thân, thoi và băng đạn AFM chi tiết với ốp và dải màu riêng ở Đẹp, chốt và đường khía ở Ultra. SG8 giữ mẫu riêng và thêm ốp báng, gân nóc cùng dải khía.
+- ADS cơ khí giữ khe chữ U. Red dot căn qua cửa kính, ống 2× và 4× dùng khung phóng đại riêng. Vật liệu thân súng góc nhìn thứ nhất loại phần báng sát camera khi ADS với các súng dài, giữ thân súng đầy đủ khi thoát ADS hoặc ở góc nhìn thứ ba. FOV và hướng bắn giữ nguyên.
+- Kiểm tra 24 tổ hợp sáu súng với bốn mức đồ họa, gồm red dot, chớp đầu nòng, bắn và nạp đạn. Kiểm tra riêng thước cơ khí, red dot và hai ống phóng đại trên OpenGL Compatibility, đồng thời đối chiếu ảnh ARC trước và trong ADS.
+
+## Tư thế ADS và khung nhìn trong ống ngắm
+
+- Cả sáu khẩu kéo sát về camera khi nâng súng. Thước chữ U và red dot có vị trí riêng. Báng súng dài nằm ngoài vùng ngắm ở góc nhìn thứ nhất khi ADS.
+- Ống 2× và 4× có thân, đế và viền cao su. Khi nâng súng, vùng sáng trong kính mở dần theo độ căn mắt. Camera phụ dựng góc nhìn phóng đại qua kính, loại lớp tay và súng góc nhìn thứ nhất khỏi ảnh trong ống. Tâm 2× đơn giản, tâm 4× có vạch chia. Camera phụ ngừng dựng khi hạ súng hoặc về menu.
+- FOV camera chính và hướng bắn giữ nguyên. Phụ kiện vẫn áp dụng offline theo phạm vi hiện có.
+- Kiểm tra cả sáu khẩu với bốn kiểu ngắm trên Godot 4.8 OpenGL Compatibility. Xác nhận chuyển động nâng súng, FOV chính, hình hai mức phóng đại trong kính và tắt camera phụ khi thoát ngắm hoặc về menu. Đã xem ảnh 2× và 4× trong game.

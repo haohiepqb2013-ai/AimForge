@@ -5,6 +5,12 @@ const DRESS=2.35
 const HANDOVER=1.13
 const LABELS=["Đầu","Thân","Tay phải","Tay trái","Chân phải","Chân trái"]
 const REGEN=45
+const BOT_CLOTH=[
+	Vector3(.62,.91,1.52), # Slate blue
+	Vector3(1.43,1.10,.59), # Desert sand
+	Vector3(.72,1.33,.68), # Woodland olive
+	Vector3(.74,.74,.84), # Charcoal
+]
 const Travel=preload("res://stealth.gd")
 const SPEED=Travel.RUN
 static func run_sway(phase):
@@ -159,6 +165,7 @@ var controller
 var primary=-1
 var active_id=-1
 var active_scope=-1
+var bot_parts=Vector3i.ZERO
 var gun_holder
 var player_kit
 var bot_kit
@@ -194,11 +201,13 @@ func med_kit(parent):
 		g.mesh(kit,Vector3(0,row[0],0),Vector3(row[2],row[1],row[2]),Color(row[3]))
 	kit.visible=false
 	return kit
-func mirror_weapon(c,scope=-1):
+func mirror_weapon(c,_scope=-1):
 	var requested=0 if enemy.backup else primary
-	if scope<0:scope=g.optic(requested)
-	if active_id==requested and active_scope==scope:return
-	active_scope=scope
+	var stage=g.mission.selected if g.mission.active else g.current_map
+	var fitted=g.gear.Attachments.bot_preset(g.opt("Bot attachments"),requested,c.slot,stage) if not g.online() else Vector3i.ZERO
+	if active_id==requested and active_scope==0 and fitted==bot_parts:return
+	bot_parts=fitted
+	active_scope=0
 	active_id=requested
 	bot_reload=0.
 	burst_count=0
@@ -210,14 +219,11 @@ func mirror_weapon(c,scope=-1):
 	c.rifle.add_child(gun_holder)
 	gun_holder.rotation.y=PI
 	gun_holder.scale=Vector3.ONE*.9
-	var prefix="u" if g.enemy_tier()==3 else ""
 	for part in ["body","cycle","mag"]:
-		g.art(gun_holder,prefix+part+str(2 if active_id==5 else active_id))
-	if active_id==5:g.gear.shotgun_parts(gun_holder)
+		g.gear.weapon_piece(gun_holder,active_id,part,g.enemy_tier()==3)
+	if bot_parts!=Vector3i.ZERO:g.gear.Attachments.build_visual(g,gun_holder,active_id,bot_parts)
 	c.actor.set_meta("gun_id",active_id)
-	if not (active_id in [0,1,2,5] and g.visual("Weapons") and preload("res://visual_assets.gd").scene("weapons/"+str(active_id))):
-		g.art(gun_holder,"lens"+str(active_scope))
-	c.muzzle.position.z=g.MUZZLES[active_id]*.9+.04
+	c.muzzle.position.z=(g.MUZZLES[active_id]+g.gear.Attachments.MUZZLE_EXTRA[bot_parts.y])*.9+.04
 	c.aim_dot.position.z=.12
 func reset_player():
 	if player.saved>=0:g.gear.equip(player.saved)
@@ -236,6 +242,25 @@ func reset_player():
 	g.gear.changing=0.
 	g.cooldown=0.
 
+var applied_bot_skin=-1
+
+func apply_bot_uniform(c):
+	if applied_bot_skin==enemy.skin:return
+	applied_bot_skin=enemy.skin
+	var pieces=[c.actor.get_child(0)]
+	for leg in c.joints:pieces.append_array([leg[1],leg[2]])
+	for arm in c.limbs:pieces.append_array(arm)
+	for piece in pieces:
+		if not piece.has_meta("base_uniform_material"):
+			piece.set_meta("base_uniform_material",piece.get_active_material(0))
+		var base: ShaderMaterial=piece.get_meta("base_uniform_material")
+		var key="%d/%d"%[base.get_instance_id(),enemy.skin]
+		if not g.bot_uniform_cache.has(key):
+			var material=base.duplicate()
+			material.set_shader_parameter("bot_cloth",BOT_CLOTH[enemy.skin])
+			g.bot_uniform_cache[key]=material
+		piece.material_override=g.bot_uniform_cache[key]
+
 func dress_bot(c):
 	var id=(c.slot+g.current_map)%4
 	if g.visual("Bot skins"):
@@ -243,6 +268,7 @@ func dress_bot(c):
 		rng.randomize()
 		id=rng.randi_range(0,3)
 	enemy.dress(id)
+	apply_bot_uniform(c)
 
 func reset_wave(c):
 	if primary<0:primary=g.active_weapon
@@ -512,6 +538,9 @@ static func capsule(o,d,a,b,r):
 		if dist>0. and extent>=0. and extent<=1.:best=minf(best,dist)
 	return best
 static func rig_point(sk: Skeleton3D, bone: String) -> Vector3:
+	if sk.has_meta("original_skin_pose"):
+		var appearance = sk.get_meta("original_skin_pose")
+		if is_instance_valid(appearance):return appearance.bone_point(bone)
 	return sk.to_global(sk.get_bone_global_pose(sk.find_bone(bone)).origin)
 
 static func rig_volumes(sk: Skeleton3D) -> Array:
@@ -753,7 +782,8 @@ func volley(c,human,origin,axis):
 	var first_unit=null
 	var nearest=INF
 	var first=-1
-	for dir in g.gear.pattern(axis):
+	var barrel=bot_parts.y if human else g.gear.parts.y
+	for dir in g.gear.pattern(axis,-1,g.gear.Attachments.SPREAD[barrel]):
 		var victim=null
 		var zone=-1
 		var dist=INF

@@ -29,8 +29,6 @@ func mount():
 	if ended!="":return
 	for id in units:
 		scores[id]=[g.room.members[id].name,0]
-		# A small shoulder band distinguishes teammates without a through-wall HUD.
-		g.mesh(units[id].c.actor,Vector3(0,-.43,0),Vector3(.52,.075,.36),g.accent,false,true)
 	g.squad=preload("res://squad.gd").new(g)
 	if g.room.host:
 		g.squad.begin(g.DuelCourse.new(g,g.course,g.make_actor()))
@@ -41,6 +39,7 @@ func mount():
 			c.actor.visible=false
 			g.squad.units.append(c)
 			poses.append(null)
+	for c in g.squad.units:add_armband(c,TEAM_RED)
 	update_badge()
 
 func update_badge():
@@ -154,6 +153,7 @@ func replicate(c,s,dt):
 	var b=c.fight.enemy
 	b.hp=int(s[11])
 	b.unpack_visual(int(s[36]))
+	c.fight.apply_bot_uniform(c)
 	c.rig_mantle=bool(int(s[36])&(1<<17))
 	if phase==c.Phase.DOWN:
 		if c.phase!=phase:

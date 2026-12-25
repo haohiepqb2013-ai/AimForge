@@ -12,16 +12,105 @@ const BC7_SOURCE={
 }
 const LIVE_MODELS=["characters/operator","weapons/0","weapons/1","weapons/2"]
 const SKETCHFAB_WEAPONS = ["weapons/0", "weapons/2", "weapons/5"]
+const OriginalSkinPose = preload("res://original_skin_pose.gd")
+const ORIGINAL_SKINS = "characters/original_skins/"
+const RIG_PROFILES = [
+	"black_division", "shturman", "umbrella", "velikan",
+	"polish_soldier", "swat_operator", "swat_remastered", "swat_4k_remaster",
+]
+static var original_skin_maps: Array = []
+static var rig_profiles := {}
+
+static func rig_profile(skin_id: int) -> Dictionary:
+	if skin_id<0 or skin_id>=RIG_PROFILES.size():return {}
+	if not rig_profiles.has(skin_id):
+		var path := "res://art/rig_profiles/%s.json" % RIG_PROFILES[skin_id]
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		rig_profiles[skin_id]=parsed if parsed is Dictionary else {}
+	return rig_profiles[skin_id]
 
 static func character(skin_id: int) -> Node3D:
-	var key := "characters/skins/%d" % skin_id
-	# Keep only the selected skin in the packed scene cache. Active instances
-	# still own their resources until their round is closed.
-	for file in scenes.keys():
-		if str(file).begins_with("characters/skins/") and file != key:
-			scenes.erase(file)
-	var model: Node3D = instance(key)
-	return model if model else instance("characters/operator")
+	var driver: Node3D = instance("characters/operator")
+	if driver:
+		driver.ready.connect(attach_original_skin.bind(driver,skin_id),CONNECT_ONE_SHOT)
+	return driver
+
+static func original_skin_path(skin_id: int) -> String:
+	var path := ORIGINAL_SKINS + str(skin_id)
+	for key in scenes.keys():
+		if str(key).begins_with(ORIGINAL_SKINS) and key!=path:scenes.erase(key)
+	return path
+
+static func attach_original_skin(driver: Node3D, skin_id: int) -> void:
+	var key := original_skin_path(skin_id)
+	if not FileAccess.file_exists("res://art/"+key+".glb"):return
+	if original_skin_maps.is_empty():
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://art/"+ORIGINAL_SKINS+"bones.json"))
+		if parsed is Array:original_skin_maps=parsed
+	if skin_id<0 or skin_id>=original_skin_maps.size():return
+	var native := driver.find_children("*","Skeleton3D",true,false)
+	if native.is_empty():return
+	var meshes := driver.find_children("*","MeshInstance3D",true,false)
+	var source: Node3D = instance(key)
+	if not source:return
+	var rigs := source.find_children("*","Skeleton3D",true,false)
+	if rigs.is_empty():
+		source.free()
+		return
+	var shell := Node3D.new()
+	shell.name="OriginalSkin"
+	driver.add_child(shell)
+	shell.add_child(source)
+	var rig: Skeleton3D = rigs[0]
+	var source_bones := {}
+	var aliases: Dictionary = original_skin_maps[skin_id]
+	var profile := rig_profile(skin_id)
+	if profile.has("aliases"):aliases=profile.aliases
+	for i in rig.get_bone_count():
+		var label := OriginalSkinPose.source_label(aliases,str(rig.get_bone_name(i)))
+		if not label.is_empty() and not source_bones.has(label):source_bones[label]=i
+	for label in ["Head","LeftFoot","RightFoot","LeftUpperArm","RightUpperArm"]:
+		if not source_bones.has(label):
+			push_warning("Original skin %d has no mapped %s" % [skin_id,label])
+			shell.free()
+			return
+	var rest := func(label: String) -> Vector3:
+		return driver.to_local(rig.to_global(rig.get_bone_global_rest(source_bones[label]).origin))
+	var shoulders: Vector3 = rest.call("LeftUpperArm")-rest.call("RightUpperArm")
+	var feet: Vector3 = (rest.call("LeftFoot")+rest.call("RightFoot"))*.5
+	var height: Vector3 = rest.call("Head")-feet
+	var up := Vector3.UP
+	for axis in range(3):
+		if absf(height[axis]) > absf(height.dot(up)):
+			up=Vector3.ZERO
+			up[axis]=signf(height[axis])
+	if height.dot(up)<0.:up=-up
+	var across := (shoulders-up*shoulders.dot(up)).normalized()
+	if across.length_squared()<.9 or absf(height.dot(up))<.001:
+		shell.free()
+		return
+	var rotation := Basis(across,up,across.cross(up)).orthonormalized().inverse()
+	var ref: Skeleton3D = native[0]
+	var head_height := ref.get_bone_global_rest(ref.find_bone("Head")).origin.y
+	var ankle_height := ref.get_bone_global_rest(ref.find_bone("LeftFoot")).origin.y
+	var scale_factor := (head_height-ankle_height)/height.dot(up)
+	var reference_feet := (rotation*feet)*scale_factor
+	shell.transform=Transform3D(rotation.scaled(Vector3.ONE*scale_factor),
+		Vector3(-reference_feet.x,ankle_height-reference_feet.y,-reference_feet.z))
+	# Disable only the clips bundled with the model. Their scene resources,
+	# including binds and vertex weights, stay as authored.
+	for clip in source.find_children("*","AnimationPlayer",true,false):clip.active=false
+	var link := OriginalSkinPose.new()
+	if not link.setup(ref,shell,rig,aliases,profile.get("markers",[])):
+		link.free()
+		shell.free()
+		return
+	driver.set_meta("original_skin_pose",link)
+	ref.set_meta("original_skin_pose",link)
+	for mesh in meshes:mesh.hide()
+	for name in profile.get("hidden_alternatives",[]):
+		var alternative := source.find_child(name,true,false) as MeshInstance3D
+		if alternative:alternative.hide()
 
 static func active_model_key(file: String) -> String:
 	if file in SKETCHFAB_WEAPONS:

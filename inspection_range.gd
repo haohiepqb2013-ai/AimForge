@@ -5,6 +5,7 @@ const Geometry = preload("res://combat.gd")
 const GunRig = preload("res://weapon_rig.gd")
 const WeaponIK = preload("res://character_weapon_ik.gd")
 const SketchfabPreview = preload("res://sketchfab_preview.gd")
+const RigOverlay = preload("res://inspection_rig_overlay.gd")
 const FOOT_BONES = ["LeftToeBase", "RightToeBase"]
 const VIEW_NAMES = ["Góc qua vai", "Góc trước", "Góc nhìn thứ nhất"]
 const MAX_TARGETS = 5
@@ -28,6 +29,8 @@ var motion := "idle"
 var feedback := ""
 var feedback_time := 0.0
 var preview: Control
+var rig_overlay: MeshInstance3D
+var rig_feedback: Label
 
 func _init(host):
 	game = host
@@ -68,6 +71,13 @@ func begin() -> void:
 		weapon_ik.character = self
 		weapon_ik.align_wrist = true
 		skeleton.add_child(weapon_ik)
+		if player.has_meta("original_skin_pose"):
+			var original = player.get_meta("original_skin_pose")
+			skeleton.move_child(original,-1)
+			if not original.markers.is_empty():
+				rig_overlay = RigOverlay.new()
+				player.add_child(rig_overlay)
+				rig_overlay.setup(original)
 	camera = Camera3D.new()
 	camera.environment = game.cam.environment
 	camera.far = game.cam.far
@@ -76,6 +86,10 @@ func begin() -> void:
 	camera.make_current()
 	game.panel(12, 85, 820, 38, Color(0.03, 0.06, 0.1, .85)).z_index = 2
 	game.label("F3 Xem mẫu Sketchfab    •    F4 Đổi góc    •    F6 Thêm địch    •    F5 Xóa địch    •    Esc Thoát", 20, 92, 17).z_index = 3
+	if rig_overlay:
+		game.panel(12, 127, 820, 35, Color(.03,.06,.10,.85)).z_index=2
+		rig_feedback=game.label("",20,133,16)
+		rig_feedback.z_index=3
 	preview = SketchfabPreview.new()
 	game.ui.add_child(preview)
 	add_target()
@@ -108,6 +122,12 @@ func handle(code: int) -> bool:
 		if code in [KEY_ESCAPE, KEY_F4]:preview.close_preview()
 		return true
 	match code:
+		KEY_F2:
+			if not rig_overlay:return false
+			if view==2:
+				view=1
+				game.reticle.queue_redraw()
+			rig_overlay.advance()
 		KEY_F4:
 			view = (view + 1) % VIEW_NAMES.size()
 			game.reticle.queue_redraw()
@@ -146,7 +166,9 @@ func ground_player(dt: float) -> void:
 	if game.jump_y <= .01:
 		var lowest := INF
 		for name in FOOT_BONES:
-			lowest = minf(lowest, player.to_local(Geometry.rig_point(skeleton, name)).y)
+			var toe := skeleton.find_bone(name)
+			var point := skeleton.to_global(skeleton.get_bone_global_pose(toe).origin)
+			lowest = minf(lowest, player.to_local(point).y)
 		desired = clampf(rest_toe_height - lowest, -.65, .24)
 	ground_offset = move_toward(ground_offset, desired, dt * 4.5)
 	player.position.y += ground_offset if game.jump_y <= .01 else 0.0
@@ -171,6 +193,12 @@ func pose_gun(aim: Vector3, flat_forward: Vector3, right: Vector3) -> void:
 	gun.look_at(gun.global_position + direction)
 	gun.rotate_object_local(Vector3.FORWARD, .26 * reload)
 	gun.pose(age, game.gear.loading, game.opt("Flash"))
+	if player.has_meta("original_skin_pose"):
+		var original = player.get_meta("original_skin_pose")
+		original.gun=gun
+		if not original.markers.is_empty():
+			original.use_inspection_gun_frame=true
+			original.inspection_gun_frame=gun.global_transform
 	muzzle_flash.position = gun.socket()
 	muzzle_flash.visible = game.opt("Flash") and age < .034
 
@@ -204,6 +232,13 @@ func update(dt: float) -> void:
 		animation.speed_scale = clampf(local_speed / reference, .3, 1.5) if walking else 1.0
 		animation.advance(dt)
 		ground_player(dt)
+		if player.has_meta("original_skin_pose"):
+			var is_low_walk := next.begins_with("low")
+			var original = player.get_meta("original_skin_pose")
+			original.update_crouch(dt,next=="crouch" or is_low_walk,is_low_walk)
+			var stationary := next in ["idle","crouch","reload"]
+			original.inspection_ground=game.base_pos.y if game.jump_y<=.01 and (stationary or is_low_walk) else INF
+			original.inspection_plant_both=stationary
 		player.visible = view != 2
 		pose_gun(aim, flat_forward, right)
 	camera.fov = game.hip_fov()
@@ -211,8 +246,10 @@ func update(dt: float) -> void:
 		if not game.cam.current:game.cam.make_current()
 	elif view == 1:
 		if not camera.current:camera.make_current()
-		camera.global_position = eye + flat_forward * 3.2 + right * .55 + Vector3.UP * .4
-		camera.look_at(eye - Vector3.UP * .65)
+		# Inspect body proportions from near torso height in both stances.
+		var focus: Vector3 = game.base_pos+Vector3.UP*(game.jump_y+1.0-.38*clampf(game.crouch/.62,0.,1.))
+		camera.global_position = focus+flat_forward*3.2+right*.55+Vector3.UP*.15
+		camera.look_at(focus)
 	else:
 		if not camera.current:camera.make_current()
 		camera.global_position = eye - flat_forward * 3.0 + right * .82 + Vector3.UP * .62
@@ -227,3 +264,8 @@ func update(dt: float) -> void:
 	feedback_time = maxf(0.0, feedback_time - dt)
 	var status: String = feedback if feedback_time > 0.0 else VIEW_NAMES[view]
 	game.hud.text = "KIỂM TRA    •    %d/%d địch    •    %s" % [targets.size(), MAX_TARGETS, status]
+	if rig_feedback:
+		var stance := "Đi ngồi" if motion.begins_with("low") else ("Ngồi" if motion=="crouch" else "Đứng" if motion=="idle" else motion)
+		var legend := "  •  Cam: đồ / lục: đế / hồng: tay / vàng: điểm cầm" if rig_overlay.mode==2 else ""
+		var skin: String = game.VisualOptions.ITEMS["GLB skin"][2+game.visual("GLB skin")]
+		rig_feedback.text="F2 %s: %s  •  %s%s" % [skin,RigOverlay.MODES[rig_overlay.mode],stance,legend]

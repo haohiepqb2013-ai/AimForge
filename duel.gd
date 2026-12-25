@@ -226,7 +226,7 @@ func discharge():
 	var origin=aim_from()
 	var dir=(solution-origin).normalized()
 	if sprinting:
-		var offset=fight.run_error(stride_phase)
+		var offset=fight.run_error(stride_phase)*g.gear.Attachments.RECOIL[fight.bot_parts.y]
 		dir=(dir+actor.global_basis.x*offset.x-Vector3.UP*offset.y).normalized()
 	var entry=fight.ray(self,true,origin,dir)
 	var struck=entry[1]
@@ -441,7 +441,7 @@ var vault_check=0.
 
 # Test the entire arc against expanded cover, not just the landing cell.
 func try_climb(dest):
-	if climb or skill<3 or not g.custom or vault_check>0 or glide.remaining>0 or visual_jump>0 or field.jump_speed>0:return false
+	if climb or not g.custom or vault_check>0 or glide.remaining>0 or visual_jump>0 or field.jump_speed>0:return false
 	if phase not in [Phase.CLOSE,Phase.RUN,Phase.STRAFE,Phase.SWING] or shift.length()>.02:return false
 	if fight.enemy.limp() or fight.enemy.busy() or fight.bot_reload>0 or blade.time>0:return false
 	var start=anchor()
@@ -476,7 +476,7 @@ func try_climb(dest):
 
 func try_vault(dest):
 	if g.terrain:return try_climb(dest)
-	if skill<2 or not g.free_zone() or fight.enemy.limp() or fight.enemy.busy():return false
+	if not g.free_zone() or fight.enemy.limp() or fight.enemy.busy():return false
 	if vault_check>0 or field.jump_cd>0 or glide.remaining>0 or visual_jump>0 or shift.length()>.02:return false
 	if phase not in [Phase.RUN,Phase.CLOSE,Phase.STRAFE] or field.silent(self):return false
 	vault_check=.24
@@ -525,6 +525,7 @@ func vault_step(dt):
 		if vault_left<=0.:
 			climb=null
 			climb_weight=0.
+			rig_mantle=false
 			visual_jump=0.
 			vault_check=0.
 			bot_sound("land",.84)
@@ -745,7 +746,7 @@ func plan(dest,deck=null):
 			goal=Vector3(known.x,target_floor,known.z)
 		var path=g.terrain.path(start3,goal)
 		# A mantle can end on an isolated top that the walking graph pruned.
-		if skill>=3 and path.size() and absf(path[0].y-floor_y)>.44 and floor_y>g.terrain.soil(start3)+.44:
+		if (path.is_empty() or absf(path[0].y-floor_y)>.44) and floor_y>g.terrain.soil(start3)+.44:
 			route=PackedVector2Array([dest])
 			return
 		route.clear()
@@ -773,6 +774,7 @@ func enter():
 	vault_left=0.
 	climb=null
 	climb_weight=0.
+	rig_mantle=false
 	vault_check=0.
 	field=Field.new()
 	rifle.visible=true
@@ -1008,8 +1010,9 @@ func moving_fire(now):
 	if (sprinting or load_pose>=.81) and now-locked_at>=reaction_ms()*1000:discharge()
 
 func reaction_ms():
-	if skill<2 or field.punish<=0:return range_ms
-	return maxi(80,roundi(range_ms*[1.,1.,.92,.78,.68][skill]))
+	var time=range_ms*g.gear.Attachments.ADS_TIME[fight.bot_parts.y]
+	if skill<2 or field.punish<=0:return roundi(time)
+	return maxi(80,roundi(time*[1.,1.,.92,.78,.68][skill]))
 
 func gravity_step(dt):
 	gravity.tick(dt)
@@ -1176,7 +1179,7 @@ func trigger():
 		# A pellet can hit a different unit than the one nearest the reticle.
 		g.review.shot(contact[3] if g.active_weapon==5 else self,zone,shot_stop)
 	if g.opt("Recoil"):
-		g.cam.rotation.x=min(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042,.074][g.active_weapon])
+		g.cam.rotation.x=min(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042,.074][g.active_weapon]*g.gear.Attachments.RECOIL[g.gear.parts.y])
 func tick(dt,simulated_usec=-1):
 	var now=Time.get_ticks_usec() if simulated_usec<0 else simulated_usec
 	blade.step(dt)

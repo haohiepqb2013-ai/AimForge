@@ -2,12 +2,13 @@
   "art/weapons/sketchfab/0.glb": "fac9460d92dd15374741be537accdac5fec4251b3cd857e9d858e50f0ce6af50",
   "art/weapons/sketchfab/2.glb": "6029c4e210aab8384c2f87d00ebe81157e713d1103100f761c88c68f61014be3",
   "art/weapons/sketchfab/5.glb": "470fe64549d9abf675dda66d045ea3f8f3062d6dc873f2b616fc135baf14f946",
-  "art/characters/skins/0.glb": "0269cf53f217081939ddf2ad3da81da7b3e923034624d0ecf142c825cfbd2d97",
-  "art/characters/skins/1.glb": "9dd8c86fc4ad7366fa6203e9bed866f806e6c12a504f68067f8b978b54c9eecf",
-  "art/characters/skins/2.glb": "b9ec7502e1b2fc2d2e5f802cd8853e5351518e012eb5bf17dadf577f1b962694",
-  "art/characters/skins/3.glb": "bac5fc2a5f8134cb00ca7dab695577c17bd6a4d71966da3122a679ed49541628",
-  "art/characters/skins/4.glb": "98139d395fd79bb2d634bfd7a5d280734f7ccd324f45bec3d2794f06b4e38db4",
-  "art/characters/skins/5.glb": "27e2a3042c40d8efb54d75304a18f937f894772f674bd2feff261c2e911cdb32",
-  "art/characters/skins/6.glb": "237da8e6ef8b1c670d81daff871b3aa7bff671f927e354bfc4f558654c67c371",
-  "art/characters/skins/7.glb": "18288566e6cdb05eec5ef43ff202e7050a3218577ac9e9da0eaad05d35a62034"
+  "art/characters/original_skins/0.glb": "f63d14fe818a6d46423237140c660acff4fd019921cb52169cb1e9d09c078b73",
+  "art/characters/original_skins/1.glb": "b5246cea85b9a8d855f3035d28c5225ab55578521fcfb8769830a4321e559b08",
+  "art/characters/original_skins/2.glb": "7a96770b1d6f0bf1f79d79ef37636c5e3fdfb48e24f162af039f6a4d2d18c1cc",
+  "art/characters/original_skins/3.glb": "43ddbb79ef3be8f8308bc999a292a0e9e2cfafa15eadb738116f10759ad29ab4",
+  "art/characters/original_skins/4.glb": "a1d8e9daa577ce08908d382a6b5fbefe0e4aeee0e74ba74b5e53d62c40d7d8cd",
+  "art/characters/original_skins/5.glb": "71be5579afcbd373487da5e17749f5c40a0883f42f357cc2e7f982cf2cf7a2f4",
+  "art/characters/original_skins/6.glb": "4aae04a0cbe415b95f4281aa6ef8c676d50df211a6d05cbb0e4f74a66314a6da",
+  "art/characters/original_skins/7.glb": "a27d402bdf6989adb9ea3fb6d5317ed4571ab4c45fd17492b5512c6568016a21",
+  "art/characters/original_skins/bones.json": "99e668ff603e0c5d566136d47246831bcad5ab22cd4d502d89050fc8cdf98aa2"
 }

@@ -1,5 +1,7 @@
 extends RefCounted
 const Pawn=preload("res://net_pawn.gd")
+const TEAM_BLUE=Color("38c8ff")
+const TEAM_RED=Color("f03545")
 var g
 var units={}
 var loaded={1:true}
@@ -104,6 +106,8 @@ func mount():
 		if r.members[id].watch:continue
 		var p=Pawn.new(g,id,spots[units.size()] if r.host else g.base_pos)
 		units[id]=p
+		if r.coop or count==2:
+			add_armband(p.c,TEAM_BLUE if r.coop or id==1 else TEAM_RED)
 		if id==r.uid:
 			me=p
 			g.course.fight.player=p.body
@@ -123,6 +127,16 @@ func mount():
 	g.weapon.visible=false
 	g.reticle.visible=false
 	if r.host:received=true
+
+func add_armband(character,color: Color):
+	var band=g.mesh(character.limbs[1][0],Vector3(0,-.08,0),Vector3(.22,.115,.23),color,false,true)
+	band.name="TeamArmband"
+	band.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The stripes wrap around the band so the sides remain distinguishable from any angle.
+	var stripe_offsets=[0.] if color==TEAM_BLUE else [-.23,.23]
+	for offset in stripe_offsets:
+		var stripe=g.mesh(band,Vector3(0,offset,0),Vector3(1.02,.12,1.02),Color("f3f7fb"),false,true)
+		stripe.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func depart(id):
 	if not units.has(id):return
@@ -201,7 +215,7 @@ func controls(cmd="",arg=0):
 		for i in 15:
 			if g.raw_held(i):mask|=1<<i
 	seq+=1
-	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),g.optic(me.gun),me.gun]
+	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),0,me.gun]
 	if g.room.coop:
 		var pose=int(me.crouch>.25) | int(me.jump>0)<<1 | int(me.travel.remaining>0)<<2
 		p.append_array([me.base+Vector3.UP*me.jump,pose,me.noise])
@@ -230,7 +244,6 @@ func receive_input(id,p):
 			pawn.reported_noise=p[13]
 	if p[2]>pawn.seq:
 		pawn.seq=p[2]
-		if p[10]==pawn.gun:pawn.scope=p[9]
 		pawn.keys=p[3]
 		pawn.yaw=wrapf(p[4],-PI,PI)
 		pawn.pitch=clampf(p[5],-1.4,1.4)

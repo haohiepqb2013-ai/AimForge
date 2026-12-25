@@ -24,7 +24,7 @@ var quick=false
 var fast=false
 var ads=false
 var gun=2
-var scope=1
+var scope=0
 var clip
 var reload_time=0.
 var swap_time=0.
