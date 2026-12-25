@@ -344,8 +344,10 @@ func ramp_hit(a,b):
 	return nearest
 
 func build_graph(region,spawn):
-	# Each deck gets a separate vertex, even directly above another path.
+	# Restrict box checks during graph construction to the current row plus link clearance.
+	var all_boxes=boxes
 	for z in range(region.position.y,region.end.y):
+		boxes=all_boxes.filter(func(b):return b.position.z<=z*.5+2. and b.end.z>=z*.5-2.)
 		for x in range(region.position.x,region.end.x):
 			var cell=Vector2i(x,z)
 			var p=Vector3(x*.5,0,z*.5)
@@ -363,7 +365,9 @@ func build_graph(region,spawn):
 				p.y=h
 				if not walk_clear(p,HEIGHT,.43):continue
 				var id=graph.get_point_count()
-				if id>=70000:return false
+				if id>=70000:
+					boxes=all_boxes
+					return false
 				graph.add_point(id,p)
 				if not nodes.has(cell):nodes[cell]=[]
 				nodes[cell].append(id)
@@ -372,6 +376,7 @@ func build_graph(region,spawn):
 						var q=graph.get_point_position(other)
 						if not linked(p,q,cell,back):continue
 						graph.connect_points(id,other)
+	boxes=all_boxes
 	# Ignore unreachable rooftops when picking the nearest firing position.
 	var root_id=nearest(spawn)
 	if root_id<0:return false

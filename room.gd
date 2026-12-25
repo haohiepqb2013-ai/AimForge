@@ -2,7 +2,10 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=18
+const VERSION=27
+const DRILLS=["Flick / Chuyển tâm","Tracking / Bám mục tiêu","Peek / Giữ góc","Duel / Đấu phản xạ"]
+var drill=-1
+var drill_players=0
 const Coop=preload("res://coop.gd")
 var coop=false
 var stage_index=0
@@ -40,15 +43,19 @@ var duration=60
 var selection=0
 var crypto=Crypto.new()
 var music
+var voice
 
 func _init(owner):
 	g=owner
 	music=preload("res://room_music.gd").new(self)
+	voice=preload("res://room_voice.gd").new()
+	voice.setup(self)
 
 func active():
 	return wire!=null
 
 func close():
+	voice.reset()
 	music.reset()
 	if wire:
 		if host:broadcast(["bye","Chủ phòng đã đóng phòng."])
@@ -59,6 +66,7 @@ func close():
 	game=null
 	end_trial()
 	coop=false
+	drill=-1
 	result.clear()
 	replay_requested=false
 	revision=0
@@ -142,7 +150,7 @@ func connect_room(as_host):
 	host=as_host
 	wire=ENetConnection.new()
 	if host:
-		if wire.create_host_bound("127.0.0.1" if g.testing else "0.0.0.0",port,14,3)!=OK:
+		if wire.create_host_bound("127.0.0.1" if g.testing else "0.0.0.0",port,14,4)!=OK:
 			wire=null
 			open("Không mở được cổng UDP. Thử cổng khác.")
 			return
@@ -152,7 +160,7 @@ func connect_room(as_host):
 		duration=int(g.opt("Seconds"))
 		select_map(int(g.opt("Scene")))
 	else:
-		if wire.create_host(1,3)==OK:upstream=wire.connect_to_host(address,port,3)
+		if wire.create_host(1,4)==OK:upstream=wire.connect_to_host(address,port,4)
 		if not upstream:
 			wire=null
 			open("Không thể tạo kết nối.")
@@ -162,20 +170,21 @@ func connect_room(as_host):
 		g.btn("Hủy",180,352,220,open)
 	fields.clear()
 
-func select_map(i):
+func select_map(i,practice: int=-1):
 	if game or not host:return
 	var data=null
 	var raw=""
 	if i>=g.MAPS.size():
 		raw=FileAccess.get_file_as_string("res://examples/harbor.json") if i==g.MAPS.size() else g.maps.read_entry(i-g.MAPS.size()-1)
 		data=g.maps.parse(raw)
-		if data and data.terrain:
+		if data and data.terrain and practice<0:
 			lobby("Chọn Vượt ải Co-op để dùng Nhà xe 07.")
 			return
 		if not data:
 			lobby("Map không hợp lệ. Hãy kiểm tra lại trong Kho map.")
 			return
-	coop=false
+	drill=practice
+	coop=drill>=0
 	layout=data
 	source=raw
 	scene=data.theme if data else i
@@ -214,7 +223,7 @@ func update_room():
 func lobby(note=""):
 	g.shell(7,"")
 	g.label("Phòng  /  "+tag,60,101,27)
-	g.label("UDP  %d     •     "%port+("Vượt ải Co-op" if coop else "%d giây     •     Duel Online"%duration),841,111,17,g.accent)
+	g.label("UDP  %d     •     "%port+("Tập chung Co-op" if drill>=0 else ("Vượt ải Co-op" if coop else "%d giây     •     Duel Online"%duration)),841,111,17,g.accent)
 	g.panel(60,165,636,490)
 	g.panel(716,165,504,490)
 	g.label("NGƯỜI CHƠI   %d / 5          KHÁN GIẢ   %d / %d"%[count_role(false),count_role(true),5 if allow else 0],88,192,16,g.accent)
@@ -225,10 +234,11 @@ func lobby(note=""):
 		g.label("Chủ phòng" if id==1 else ("Khán giả" if m.watch else ("Sẵn sàng" if m.ready else "Đang chờ")),523,y,16,g.accent if m.ready else g.DIM)
 		y+=40
 	if host:
-		g.btn("Duel Online",747,185,211,select_map.bind(selection),not coop,39)
-		g.btn("Vượt ải Co-op",968,185,219,select_trial.bind(stage_index),coop,39)
-	else:g.label("NHIỆM VỤ" if coop else "BẢN ĐỒ",747,193,16,g.accent)
-	if coop:trial_picker()
+		g.btn("Duel Online",747,185,136,select_map.bind(selection),not coop,39)
+		g.btn("Tập chung",892,185,143,select_map.bind(selection,maxi(0,drill)),drill>=0,39)
+		g.btn("Vượt ải Co-op",1044,185,143,select_trial.bind(stage_index),coop and drill<0,39)
+	else:g.label("BÀI TẬP" if drill>=0 else ("NHIỆM VỤ" if coop else "BẢN ĐỒ"),747,193,16,g.accent)
+	if coop and drill<0:trial_picker()
 	elif host:
 		var picker=OptionButton.new()
 		for n in g.MAPS:picker.add_item(n)
@@ -239,7 +249,7 @@ func lobby(note=""):
 		picker.select(selection)
 		picker.position=Vector2(747,236)
 		picker.size=Vector2(440,49)
-		picker.item_selected.connect(select_map)
+		picker.item_selected.connect(select_map.bind(drill))
 		g.ui.add_child(picker)
 	else:g.label(title.left(32),747,236,20)
 	if host:
@@ -250,7 +260,8 @@ func lobby(note=""):
 			var ip_line=g.label("IPv4   •   "+", ".join(ips).left(48),747,447,14,g.accent)
 			ip_line.mouse_filter=Control.MOUSE_FILTER_STOP
 			ip_line.tooltip_text="\n".join(ips)
-	if not coop:g.label("Người sống cuối cùng thắng.
+	if drill>=0:practice_picker()
+	elif not coop:g.label("Người sống cuối cùng thắng.
 Khi bị hạ, dùng Q / E để theo dõi
 hoặc V để chuyển sang bay tự do.",747,325,18,g.DIM)
 	if host:
@@ -265,10 +276,10 @@ hoặc V để chuyển sang bay tự do.",747,325,18,g.DIM)
 	if host:
 		music_toggle.size.x=287.
 		g.btn("Phát / dừng",1045,600,141,g.radio.toggle,false,42)
-		g.tip(music_toggle,"Chia sẻ tệp đã nhập từ thư viện cục bộ, tối đa 24 MB. F7 phát hoặc tạm dừng trong trận.")
+		g.tip(music_toggle,"Chia sẻ bài có sẵn hoặc tệp đã nhập trong sảnh và trong trận. Bài lớn phát trực tiếp. F7 phát hoặc tạm dừng.")
 	music_toggle.toggled.connect(music.set_preference)
 	notice=g.label(note,747,417,15,Color("ffc17e"))
-	g.hint_line.text="Đổi chế độ, ải hoặc Lv sẽ đặt lại trạng thái sẵn sàng. Rời màn hình này sẽ ngắt kết nối. Chủ phòng cần ở lại trong suốt trận."
+	g.hint_line.text="%s để nói với đội trong sảnh và trận co-op."%g.radio_key_hint(g.TEAM_RADIO_KEY)
 
 func load_msg():
 	return ["load",epoch,scene,source,duration,settings()]
@@ -277,19 +288,19 @@ func launch():
 	if not can_start():return
 	result.clear()
 	replay_requested=false
+	drill_players=count_role(false)
 	epoch+=1
 	broadcast(load_msg())
 	wire.flush()
 	begin()
 
 func begin():
-	if coop:
+	if coop and drill<0:
 		previous_stage=g.mission.selected
 		g.mission.selected=stage_index
 		g.mission.prepare()
 		g.mission.options["Bot level"]=level-1
-		game=Coop.new(g)
-	else:game=MatchScript.new(g)
+	game=Coop.new(g) if coop else MatchScript.new(g)
 	g.start(4)
 	if not host:send(upstream,["loaded",epoch])
 
@@ -319,7 +330,7 @@ func remove_peer(peer):
 func accept_join(peer,p):
 	if not pending.has(peer):return
 	if p.size()!=7 or not p[6] is int or p[0]!="join" or p[1]!=VERSION or not p[2] is String or not p[3] is PackedByteArray or not p[4] is String or not p[5] is bool:
-		refuse(peer,"Cần cùng bản AimForge (giao thức 14).")
+		refuse(peer,"Cần cùng bản AimForge (giao thức %d)."%VERSION)
 		return
 	if p[2]!=tag or p[3].size()!=32 or not crypto.constant_time_compare(proof(pending[peer][0]),p[3]):
 		refuse(peer,"Sai ID phòng hoặc mật khẩu.")
@@ -347,6 +358,7 @@ func accept_join(peer,p):
 	if game:
 		send(peer,load_msg())
 		if coop:game.sync_floor(peer)
+		game.sync_loose_weapons(peer)
 
 func receive(peer,p):
 	if not p is Array or p.is_empty() or not p[0] is String:return
@@ -355,7 +367,10 @@ func receive(peer,p):
 			accept_join(peer,p)
 			return
 		var id=peers[peer]
-		if p[0]=="music_pref":music.preference(peer,p)
+		if p[0]=="ptt":
+			if p.size()==3 and p[1] is int and p[2] is PackedByteArray:voice.host_team(id,p[1],p[2])
+
+		elif p[0]=="music_pref":music.preference(peer,p)
 		elif p[0]=="leave":
 			remove_peer(peer)
 			peer.peer_disconnect_later()
@@ -375,7 +390,9 @@ func receive(peer,p):
 		"ok":
 			uid=p[1]
 			music.announce()
-		"music_offer","music_data","music_state","music_stop":
+		"voice":
+			if p.size()==4 and p[1]==epoch and p[2] is int and p[3] is PackedByteArray:voice.play_team(p[2],p[3])
+		"music_offer","music_data","music_state","music_stop","music_live","music_live_pause","music_pcm":
 			if uid and peer==upstream:music.receive(p)
 		"list":
 			members=p[1]
@@ -400,8 +417,8 @@ func receive(peer,p):
 			if not apply_settings(p[5]):
 				open("Không tải được cấu hình ải.")
 				return
-			if not coop:layout=null if source=="" else g.maps.parse(source)
-			if (source!="" and (not layout or layout.terrain)) or scene<0 or scene>=g.MAPS.size():
+			if not coop or drill>=0:layout=null if source=="" else g.maps.parse(source)
+			if (source!="" and (not layout or (layout.terrain and drill<0))) or scene<0 or scene>=g.MAPS.size():
 				open("Không đọc được map của chủ phòng.")
 			else:begin()
 		"end":finish(p[1])
@@ -411,7 +428,7 @@ func receive(peer,p):
 			if not game and p[1]==epoch:
 				result.clear()
 				lobby()
-		"state","fx","visual_hit","bots","blast","impact","floor","cue":
+		"state","fx","visual_hit","bots","blast","impact","floor","cue","loose","taunt","drill","intel":
 			if game and p[1]==epoch:game.receive_state(p)
 
 func tick(dt):
@@ -442,7 +459,9 @@ func tick(dt):
 	for peer in pending.keys():
 		if pending[peer][1]<age:refuse(peer,"Hết hạn đăng nhập.")
 	if game:game.tick(dt)
-	if active():music.tick(dt)
+	if active():
+		music.tick(dt)
+		voice.tick()
 	if active():wire.flush()
 
 func end_trial():
@@ -451,9 +470,18 @@ func end_trial():
 		g.mission.selected=previous_stage
 		previous_stage=-1
 
+func ensure_trial(stage):
+	if stage.map is String and not g.mission.maps.has(stage.map):
+		var data=g.maps.mission_map(stage.map)
+		if not data:return false
+		g.mission.maps[stage.map]=data
+	return true
+
 func configure_trial(index,lv):
-	var stage=g.mission.stages[index]
+	var stage=g.mission.trials[index]
+	if not ensure_trial(stage):return
 	coop=true
+	drill=-1
 	level=lv
 	stage_index=index
 	layout=g.mission.maps.get(stage.map)
@@ -462,7 +490,7 @@ func configure_trial(index,lv):
 	title=g.mission.map_name(stage)
 
 func select_trial(index):
-	if not host or game or index<0 or index>=g.mission.stages.size():return
+	if not host or game or index<0 or index>=g.mission.trials.size():return
 	configure_trial(index,level)
 	reset_ready()
 
@@ -474,6 +502,7 @@ func choose_level(lv):
 # Peers use the same built-in mission and collision data, never a remote file path.
 var signatures={}
 func signature(stage):
+	if not ensure_trial(stage):return ""
 	if not signatures.has(stage.id):
 		var data=g.mission.maps.get(stage.map)
 		var geometry=data.doc if data else JSON.parse_string(FileAccess.get_file_as_string("res://art/routes.json"))[int(stage.map)]
@@ -481,36 +510,60 @@ func signature(stage):
 	return signatures[stage.id]
 
 func settings():
+	if drill>=0:return ["practice",drill,drill_players]
 	if not coop:return []
-	var stage=g.mission.stages[stage_index]
+	var stage=g.mission.trials[stage_index]
 	return [stage.id,stage.map,level,signature(stage)]
 
 func apply_settings(spec):
 	if not spec is Array:return false
+	drill=-1
+	if spec.size()==3 and spec[0]=="practice" and spec[1] is int and spec[1]>=0 and spec[1]<DRILLS.size() and spec[2] is int and spec[2]>=0 and spec[2]<=LIMIT:
+		drill=spec[1]
+		drill_players=spec[2]
+		coop=true
+		return true
 	if spec.is_empty():
 		coop=false
 		return true
 	if spec.size()!=4 or not spec[2] is int or spec[2]<1 or spec[2]>5:return false
-	for i in g.mission.stages.size():
-		var stage=g.mission.stages[i]
+	for i in g.mission.trials.size():
+		var stage=g.mission.trials[i]
 		if stage.id==spec[0] and stage.map==spec[1] and signature(stage)==spec[3]:
 			configure_trial(i,spec[2])
 			return true
 	return false
 
 func best_key():
-	return "best_%s_lv%d_ms"%[g.mission.stages[stage_index].id,level]
+	return "best_%s_lv%d_ms"%[g.mission.trials[stage_index].id,level]
 
 func best():
 	var n=g.cfg.get_value("coop",best_key(),0)
 	return n if n is int and n>0 else 0
 
-func trial_picker():
-	var stage=g.mission.stages[stage_index]
+func practice_picker():
 	if host:
 		var picker=OptionButton.new()
-		for i in g.mission.stages.size():
-			picker.add_item("%02d    /    %s"%[i+1,g.mission.stages[i].name])
+		for name in DRILLS:picker.add_item(name)
+		picker.select(drill)
+		picker.position=Vector2(747,294)
+		picker.size=Vector2(440,42)
+		picker.item_selected.connect(select_drill)
+		g.ui.add_child(picker)
+	else:g.label(DRILLS[drill],747,294,20,g.accent)
+	g.label("Đạn trúng đồng đội • Hồi sinh sau 3 giây",747,355,16,g.DIM)
+
+func select_drill(index):
+	if not host or game or not coop or drill<0 or index<0 or index>=DRILLS.size():return
+	drill=index
+	reset_ready()
+
+func trial_picker():
+	var stage=g.mission.trials[stage_index]
+	if host:
+		var picker=OptionButton.new()
+		for i in g.mission.trials.size():
+			picker.add_item("%02d    /    %s"%[i+1,g.mission.trials[i].name])
 		picker.select(stage_index)
 		picker.position=Vector2(747,236)
 		picker.size=Vector2(440,42)
@@ -523,6 +576,7 @@ func trial_picker():
 			g.btn("Lv %d"%(i+1),747+i*89,324,82,choose_level.bind(i+1),level==i+1,37)
 	else:g.label("Một mạng mỗi người    •    Q / E theo dõi",747,329,16,g.DIM)
 	g.label("Kỷ lục đội   /   "+(g.mission.stamp(best()) if best() else "Chưa hoàn thành"),747,378,16,g.DIM)
+	g.label("Hạ hết địch • Thu 2 hồ sơ trong lều • Có đạn lạc" if stage.objective.type=="intel" else "Đạn có thể trúng đồng đội",747,399,13,g.DIM)
 
 func complete(report):
 	if host:broadcast(["result",epoch,report])
@@ -553,7 +607,7 @@ func return_lobby():
 
 func summary():
 	g.shell(7,"")
-	var stage=g.mission.stages[stage_index]
+	var stage=g.mission.trials[stage_index]
 	g.label("VƯỢT ẢI CO-OP     /     %s     /     AI Lv %d"%[stage.name,level],150,108,19,g.accent)
 	g.label("Qua ải" if result.won else "Thất bại",148,154,42,g.accent if result.won else Color("ffbc78"))
 	g.label("%s    •    %s    •    Hạ %d / %d địch"%[title,g.mission.stamp(result.ms),result.cleared,stage.enemies.count],151,222,19)

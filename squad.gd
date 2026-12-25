@@ -11,48 +11,37 @@ var progress=0
 var growing=false
 var badge
 var loss_timer=0.
-var taunt_wait=0.
-var talker=-1
-var next_joke={}
-var joke_clock=0.
-var misses=0
-var last_shot=-10.
+var banter
+var talker:
+	get: return -1 if banter.pending.is_empty() else banter.pending.slot
+var taunt_wait:
+	get: return 0. if banter.pending.is_empty() else maxf(0.,banter.pending.when-banter.clock)
+var next_joke:
+	get: return banter.per_bot
 
 func queue_taunt(c):
-	if g.opt("Polite") or talker!=-1 or c.fight.enemy.hp<=0:return
-	if next_joke.get(c.slot,0.)>joke_clock:return
-	talker=c.slot
-	taunt_wait=randf_range(.6,1.2)
+	return banter.enqueue(c,"miss",randf_range(.6,1.2))
 
 func cancel_taunt(c):
-	if talker==c.slot:
-		talker=-1
-		taunt_wait=0.
+	banter.cancel(c)
 
 func joke_tick(dt):
-	joke_clock+=dt
-	if talker<0:return
-	taunt_wait-=dt
-	if taunt_wait>0:return
-	var slot=talker
-	talker=-1
-	if g.opt("Polite") or slot>=units.size():return
-	var c=units[slot]
-	if c.fight.enemy.hp<=0:return
-	g.radio.foley(c.actor,"taunt",1.)
-	next_joke[slot]=joke_clock+8.
+	banter.tick(dt,true)
 
 var selected
 var linger=0.
 
 func _init(game):
 	g=game
+	banter=preload("res://bot_taunts.gd").new(g)
 	if g.custom:enemy_gates=g.custom.opposing_gates()
 	cap=mini(MAX_UNITS,enemy_gates.size())
 	quota=clampi(int(g.opt("Bots")),1,cap)
 	growing=bool(g.opt("Waves"))
-	g.panel(19,128,306,33,Color(.025,.05,.09,.84)).z_index=2
-	badge=g.label("",31,133,16,g.accent)
+	g.hud_card(14,85,267,25)
+	badge=g.label("",23,89,12,g.accent)
+	badge.size.x=249
+	badge.clip_text=true
 	badge.z_index=3
 
 func assign_rescue():
@@ -60,13 +49,16 @@ func assign_rescue():
 		unit.rescue_target=null
 		unit.being_dragged=false
 	for patient in units:
-		if patient.phase in [patient.Phase.OPEN,patient.Phase.DOWN] or not patient.fight.enemy.unarmed():continue
-		if patient.fight.enemy.heal>0. or patient.blocked(patient.known,patient.actor.position):continue
+		if patient.phase in [patient.Phase.OPEN,patient.Phase.DOWN]:continue
+		var urgent=patient.fight.enemy.hp<=55
+		var drag=patient.fight.enemy.unarmed() and not patient.blocked(patient.known,patient.actor.position)
+		if patient.fight.enemy.heal>0. or (not urgent and not drag):continue
 		var escort=null
 		var nearest=8.
 		for ally in units:
-			if ally==patient or ally.phase in [ally.Phase.OPEN,ally.Phase.DOWN] or ally.rescue_target:continue
+			if ally.psyche.team!=patient.psyche.team or ally==patient or ally.phase in [ally.Phase.OPEN,ally.Phase.DOWN] or ally.rescue_target:continue
 			if not ally.fight.enemy.can_attack() or ally.fight.enemy.disabled_legs():continue
+			if not drag and (ally.tracking or ally.fight.enemy.meds<=0):continue
 			if absf(ally.floor_y-patient.floor_y)>.38:continue
 			var distance=ally.anchor().distance_to(patient.anchor())
 			if distance<nearest:
@@ -74,7 +66,7 @@ func assign_rescue():
 				escort=ally
 		if escort:
 			escort.rescue_target=patient
-			patient.being_dragged=nearest<1.35 and not escort.blocked(escort.actor.position,patient.actor.position)
+			patient.being_dragged=drag and nearest<1.35 and not escort.blocked(escort.actor.position,patient.actor.position)
 
 func coordinate():
 	assign_rescue()
@@ -86,7 +78,7 @@ func coordinate():
 	var ready=[]
 	for c in units:
 		c.field.role=c.field.NORMAL
-		if c.skill==4 and c.phase not in [c.Phase.OPEN,c.Phase.DOWN] and not c.fight.recovering and c.fight.enemy.hp>40:
+		if c.psyche.team==0 and c.skill==4 and c.phase not in [c.Phase.OPEN,c.Phase.DOWN] and not c.fight.recovering and c.fight.enemy.hp>40:
 			ready.append(c)
 	if ready.size()>1:
 		for i in ready.size():
@@ -102,7 +94,13 @@ func noise(kind,origin,source=null):
 			# A friendly footfall can turn a head, never create a player contact.
 			if c.actor!=source:director.friendly_cue(c,kind,origin)
 			continue
-		if director.hear(c,kind,origin) and kind=="shot" and c.can_see():c.evade()
+		if director.hear(c,kind,origin):
+			if kind=="shot":
+				if c.can_see():c.evade()
+				else:banter.heard_gunfire(c)
+			elif kind in ["out","rack"]:banter.heard_reload(c)
+			elif kind in ["step","sneak","sprint"] and c.sight_contact()==null and randf()<.12:
+				banter.enqueue(c,"heard",.24)
 
 var soft_nav
 func build_soft_nav(c):
@@ -193,8 +191,8 @@ func single():
 func down(c,human):
 	if human:
 		loss_timer=1.68
-		misses=0
-		if not c.fight.player.fell:queue_taunt(c)
+		banter.streaks.erase(0)
+		if not c.fight.player.fell:banter.victim(c,0)
 		focus(c)
 		return
 	progress+=1
@@ -234,15 +232,7 @@ func trigger():
 	if g.shots==before:return
 	if c.fight.player.hp<=0:return
 	noise("shot",g.cam.position)
-	if joke_clock-last_shot>1.25:misses=0
-	last_shot=joke_clock
-	misses=misses+1 if prior_hits==g.hits else 0
-	if misses>=3:
-		for candidate in units:
-			if candidate.can_see() or (candidate.field.pending=="shot" and candidate.memory>0.):
-				queue_taunt(candidate)
-				if talker>=0:break
-		misses=0
+	banter.shot(0,g.cam.position,prior_hits!=g.hits)
 	selected=c
 	linger=.55
 	check_pass(g.cam.position,g.fire_dir,c.shot_stop,c.hit_surface)
@@ -258,12 +248,14 @@ func check_pass(origin,dir,stop,hit_surface=false):
 			# Sample just before impact. Never propagate a cue through the struck wall.
 			var impact=origin+dir*(stop-.015)
 			if impact.distance_squared_to(unit.actor.position-Vector3.UP*.7)<1.96 and not unit.blocked(impact,chest):
+				unit.ear_shock=maxf(unit.ear_shock,.56)
 				unit.field.threat(unit,impact-chest)
 				continue
 		if t>=stop:continue
 		var closest=origin+dir*t
 		if closest.distance_squared_to(chest)>1.21:continue
 		if unit.blocked(origin,closest) or unit.blocked(closest,chest):continue
+		unit.ear_shock=maxf(unit.ear_shock,.76)
 		unit.field.threat(unit,-dir)
 
 func tick(dt):

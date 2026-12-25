@@ -9,6 +9,8 @@ const LEVELS=["Tân binh","Cân bằng","Chiến thuật","Tinh nhuệ","Ác m�
 
 var g
 var stages=[]
+var trials=[]
+const NIGHT=[{"id":"forest_night","name":"Rừng Đêm","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"forest_night","enemies":{"count":5,"weapons":["ARC","SG8","L40","ARC","SG8"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":240},{"id":"pine_pass","name":"Đèo Thông Đen","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"pine_pass","enemies":{"count":5,"weapons":["S7","L40","ARC","SG8","ARC"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":280}]
 var selected=0
 var level=2
 var active=false
@@ -19,7 +21,7 @@ var layouts=[]
 var maps={}
 
 func layout():
-	return maps.get(stages[selected].map) if active else null
+	return maps.get(trials[selected].map) if active else null
 
 func map_name(stage):
 	return maps[stage.map].doc.name if stage.map is String else g.MAPS[int(stage.map)]
@@ -35,6 +37,7 @@ func _init(game):
 		if valid(stage) and not ids.has(stage.id):
 			stages.append(stage)
 			ids[stage.id]=true
+	trials=stages+NIGHT
 
 func integer(n,lo,hi):
 	return (n is int or n is float) and n>=lo and n<=hi and n==floor(n)
@@ -67,20 +70,20 @@ func valid(stage):
 	return true
 
 func weapon(slot):
-	return GUNS[stages[selected].enemies.weapons[slot]]
+	return GUNS[trials[selected].enemies.weapons[slot]]
 
 func gate(slot):
-	return int(stages[selected].enemies.opposing_gates[slot])
+	return int(trials[selected].enemies.opposing_gates[slot])
 
 func leave():
 	active=false
 	options.clear()
 
 func prepare():
-	var stage=stages[selected]
+	var stage=trials[selected]
 	var scene=maps[stage.map].theme if stage.map is String else int(stage.map)
 	options={"Scene":scene,"Zone":1,"Bots":int(stage.enemies.count),
-		"Bot level":level-1,"Damage":true,"Waves":false,"Adaptive":false,"Polite":true}
+		"Bot level":level-1,"Damage":true,"Waves":false,"Adaptive":false}
 	loud=0
 	active=true
 	last_result={}

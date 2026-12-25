@@ -49,10 +49,13 @@ func friendly_cue(c,kind,source):
 func hear(c,kind,source):
 	if c.phase==c.Phase.DOWN or not RADIUS.has(kind):return false
 	var range_m=audible(c.g,kind,source)*c.g.radio.hearing_scale(c.actor.global_position)
+	range_m*=lerpf(1.,.65,clampf(c.ear_shock/.76,0.,1.))
 	if c.actor.position.distance_to(source)>range_m:return false
 	if c.blocked(c.actor.position,source):range_m*=.55
 	var distance=c.actor.position.distance_to(source)
 	if distance>range_m:return false
+	if kind=="shot" and distance<4.8 and not c.blocked(c.actor.position,source):
+		c.ear_shock=maxf(c.ear_shock,.65)
 	if not c.field.hear(kind,distance):return true
 	if c.skill>=2 and (kind in ["out","drop","seat","rack","land"] or (kind=="shot" and distance<=10.)):
 		if c.field.punish<=0:c.field.strafe_time=0.
@@ -79,6 +82,9 @@ static func audible(game,kind,source):
 	return radius
 
 func patrol(c):
+	if c.g.online() and c.g.room.coop and c.g.room.game and c.g.room.game.forest and c.slot in [0,4]:
+		var post=Vector2(-6. if c.slot==0 else 6.,c.g.custom.bounds.position.y+randf_range(8.,23.))
+		return c.g.custom.ground_point(post)+Vector3.UP*1.55
 	var points=[]
 	if c.g.custom:points=c.g.custom.cover
 	var center=Vector2(c.nav.region.get_center())*.5

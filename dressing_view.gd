@@ -1,19 +1,28 @@
 extends Node3D
 
-const SUIT=Color("354958")
+const ClassicHead=preload("res://classic_head.gd")
+const ClassicSurface=preload("res://classic_surface.gd")
+
+const BODY_SCALE=.73
+const CHEST_CUT=-.365
 const PANELS=Color("24333c")
 const TRIM=Color("586879")
-const GLOVE=Color("17222c")
+
 const GAUZE=Color("c9c5b6")
 const SELVEDGE=Color("aba792")
 const STEEL=Color("a5b0b6")
 const COPPER=Color("b07b54")
 const LEAD=Color("675f57")
-const ARM_PITCH=-29.
-const TORSO_PITCH=-48.
-const KNEE_PITCH=-66.
+const ARM_PITCH=-54.
+const TORSO_PITCH=-81.
+const KNEE_PITCH=-82.
 
 var game
+var source: Camera3D
+var render_layer: int
+var held_yaw=0.
+var held_supine=false
+var framing=false
 var view: Camera3D
 var model: Node3D
 var grade=-1
@@ -21,51 +30,66 @@ var sides=8
 var cloth: ImageTexture
 var weave: ImageTexture
 var materials={}
-var arm
-var leg
-var torso
+var body_key=""
+var uniform_skin=-1
+var arms=[]
+var legs=[]
+var torso: MeshInstance3D
+var surfaces=ClassicSurface.new()
+var torso_cache={}
 var hand
 var clamp_tool
 var jaws=[]
 var fragment
 var wrap_roll
-var ribbon
-var dressing_pad
-var arm_wrap=[]
-var shin_wrap=[]
-var belly_wrap
+var dressing_pad: MeshInstance3D
+var contact_pad: MeshInstance3D
+var wrap_strips: Array[MeshInstance3D]=[]
+var wrap_target: MeshInstance3D
+var wrap_center: Vector3
 var wound
 
-func setup(g):
+func setup(g,camera: Camera3D=null,layer: int=0):
 	game=g
-	g.cam.add_child(self)
+	source=camera if camera else g.cam
+	render_layer=layer if layer else g.gear.VIEWMODEL_LAYER
+	source.add_child(self)
 	view=Camera3D.new()
 	view.name="TreatmentCamera"
-	g.cam.add_child(view)
+	source.add_child(view)
 	hide()
 
 static func pitch_for(zone: int):
 	return deg_to_rad(KNEE_PITCH if zone>=4 else (ARM_PITCH if zone>=2 else TORSO_PITCH))
 
-func set_view(pitch: float):
-	var rotation=game.cam.global_rotation
+func set_view(pitch: float,roll: float,shift: Vector3):
+	var rotation=source.global_rotation
 	rotation.x=pitch
-	view.global_transform=Transform3D(Basis.from_euler(rotation),game.cam.global_position)
-	view.fov=game.cam.fov
-	view.near=game.cam.near
-	view.far=game.cam.far
-	view.environment=game.cam.environment
-	view.cull_mask=game.cam.cull_mask
+	if framing:rotation.y=held_yaw
+	rotation.z+=roll
+	view.global_transform=Transform3D(Basis.from_euler(rotation),source.global_position+shift)
+	view.fov=source.fov
+	view.keep_aspect=source.keep_aspect
+	view.near=source.near
+	view.far=source.far
+	view.environment=source.environment
+	view.cull_mask=source.cull_mask
 
 func finish(dt: float):
 	hide()
+	framing=false
 	if not view.is_current():return true
-	var normal_pitch=game.cam.global_rotation.x
-	var pitch=move_toward(view.global_rotation.x,normal_pitch,dt*6.4)
-	if dt<=0. or is_equal_approx(pitch,normal_pitch):
-		game.cam.make_current()
+	var current=view.global_basis.orthonormalized().get_rotation_quaternion()
+	var target=source.global_basis.orthonormalized().get_rotation_quaternion()
+	if current.dot(target)<0.:target=-target
+	var distance=current.angle_to(target)
+	var shift=view.global_position-source.global_position
+	if dt<=0. or (distance<.022 and shift.length()<.006):
+		source.make_current()
 		return true
-	set_view(pitch)
+	var blend=minf(1.,dt*4.4/maxf(distance,.001))
+	var eye=view.global_position.move_toward(source.global_position,dt*.72)
+	view.global_transform=Transform3D(Basis(current.slerp(target,blend)),eye)
 	return false
 
 func texture(fabric: bool):
@@ -110,7 +134,7 @@ func part(parent,mesh: Mesh,at: Vector3,dimensions: Vector3,tint: Color,kind="cl
 	var node=MeshInstance3D.new()
 	node.mesh=mesh
 	node.material_override=surface(tint,kind)
-	node.layers=game.gear.VIEWMODEL_LAYER
+	node.layers=render_layer
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
 	node.position=at
@@ -119,20 +143,6 @@ func part(parent,mesh: Mesh,at: Vector3,dimensions: Vector3,tint: Color,kind="cl
 
 func box(parent,at,size,tint,kind="cloth"):
 	return part(parent,BoxMesh.new(),at,size,tint,kind)
-
-func capsule(parent,at,size,tint):
-	var mesh=CapsuleMesh.new()
-	mesh.radius=.5
-	mesh.height=2.
-	mesh.radial_segments=sides
-	mesh.rings=4 if grade<2 else 8
-	return part(parent,mesh,at,Vector3(size.x,size.y*.5,size.z),tint)
-
-func oval(parent,at,size,tint):
-	var mesh=SphereMesh.new()
-	mesh.radial_segments=sides
-	mesh.rings=4 if grade<2 else 8
-	return part(parent,mesh,at,size,tint)
 
 # Revolve a closed profile around Y. The same mesh makes the hollow spool and bullet.
 func lathe(profile: Array):
@@ -152,80 +162,43 @@ static func revolve(profile: Array,segments: int):
 	builder.generate_normals()
 	return builder.commit()
 
-func glove(parent,at,side):
-	var palm=pivot(parent)
-	palm.position=at
-	oval(palm,Vector3(0.,-.027,0.),Vector3(.070,.068,.061),GLOVE)
-	for i in 4:
-		var finger=capsule(palm,Vector3((i-1.5)*.015,.007,.012-knuckle_curve(i)),Vector3(.017,.041-i*.003,.025),GLOVE)
-		finger.rotation.x=-.54
-		if grade>=2:
-			box(palm,Vector3((i-1.5)*.015,.013,.027-knuckle_curve(i)),Vector3(.012,.015,.006),PANELS)
-	capsule(palm,Vector3(side*.031,-.011,-.009),Vector3(.024,.041,.028),TRIM).rotation.z=-side*.62
-	return palm
+func uniform_part(key: String,skin: int) -> MeshInstance3D:
+	var node: MeshInstance3D=game.art(model,key)
+	node.layers=render_layer
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var skin_material: ShaderMaterial=node.get_active_material(0)
+	if skin_material and skin_material.shader.get_shader_uniform_list().any(func(uniform):return uniform.name=="bot_cloth"):
+		node.material_override=skin_material.duplicate()
+		node.material_override.set_shader_parameter("bot_cloth",game.course.fight.BOT_CLOTH[skin])
+	return node
 
-func knuckle_curve(i: int):
-	return absf(i-1.4)*.004
-
-func build(level: int):
+func build(level: int,key: String,skin: int):
 	if model:
 		remove_child(model)
 		model.queue_free()
 	grade=level
+	body_key=key
+	uniform_skin=skin
 	sides=[8,12,18,28][grade]
 	materials.clear()
+	surfaces.triangles.clear()
 	cloth=texture(false) if grade>=1 else null
 	weave=texture(true) if grade>=1 else null
 	model=pivot(self)
-	arm=pivot(model)
-	capsule(arm,Vector3(-.066,-.006,-.007),Vector3(.104,.29,.096),SUIT).rotation.z=PI*.5
-	capsule(arm,Vector3(-.215,-.159,-.031),Vector3(.111,.393,.108),SUIT).rotation.z=-.47
-	box(arm,Vector3(-.116,.003,.036),Vector3(.098,.082,.027),PANELS).rotation.z=.08
-	box(arm,Vector3(.082,-.003,.001),Vector3(.036,.082,.091),TRIM)
-	glove(arm,Vector3(.133,-.006,0.),-1.).rotation.z=-1.42
-
-	leg=pivot(model)
-	capsule(leg,Vector3(-.178,-.214,-.041),Vector3(.159,.439,.154),SUIT).rotation.z=-.42
-	capsule(leg,Vector3(-.071,-.064,-.023),Vector3(.158,.342,.152),SUIT).rotation.z=PI*.51
-	capsule(leg,Vector3(.108,-.066,-.025),Vector3(.121,.248,.110),SUIT).rotation.z=PI*.46
-	oval(leg,Vector3(-.093,-.040,.043),Vector3(.135,.125,.049),PANELS)
-	var boot=pivot(leg)
-	boot.position=Vector3(.203,-.062,.003)
-	boot.rotation.z=-.25
-	capsule(boot,Vector3(0.,.014,-.013),Vector3(.079,.113,.090),PANELS)
-	oval(boot,Vector3(.010,-.054,.021),Vector3(.092,.070,.122),PANELS)
-	box(boot,Vector3(.005,-.079,.017),Vector3(.079,.021,.101),GLOVE)
-	if grade>=2:
-		for i in 3:
-			box(boot,Vector3(.002,-.027+i*.019,.044),Vector3(.049,.006,.007),TRIM)
-	if grade==3:
-		for i in 4:
-			box(boot,Vector3(.043,-.054,.003+i*.018),Vector3(.005,.026,.008),PANELS)
-
-	torso=pivot(model)
-	capsule(torso,Vector3(0.,-.218,-.038),Vector3(.391,.340,.152),PANELS)
-	oval(torso,Vector3(0.,-.069,-.056),Vector3(.432,.302,.160),SUIT)
-	box(torso,Vector3(0.,-.177,.035),Vector3(.318,.031,.018),GLOVE)
-	box(torso,Vector3(.022,-.179,.049),Vector3(.055,.034,.012),TRIM)
-	for side in [-1.,1.]:
-		var pocket=box(torso,Vector3(side*.140,-.023,.016),Vector3(.077,.144,.035),PANELS)
-		pocket.rotation.z=side*.16
-		box(torso,Vector3(side*.140,.031,.038),Vector3(.088,.024,.012),TRIM).rotation.z=side*.16
-	if grade>=2:
-		for i in 4:
-			box(arm,Vector3(-.146+i*.018,.018,.053),Vector3(.008,.055,.007),TRIM)
-			box(leg,Vector3(-.128+i*.023,-.011,.069),Vector3(.013,.044,.007),TRIM)
-		for side in [-1.,1.]:
-			box(torso,Vector3(side*.135,-.090,.049),Vector3(.067,.009,.006),TRIM)
-	if grade==3:
-		for i in 9:
-			box(arm,Vector3(-.133+i*.014,-.041,.045),Vector3(.007,.003,.004),TRIM)
-			box(leg,Vector3(-.14+i*.019,-.104,.030),Vector3(.008,.004,.005),TRIM)
+	torso=uniform_part(key,skin)
+	var original=torso.mesh
+	if not torso_cache.has(original):
+		torso_cache[original]=ClassicHead.split(original,CHEST_CUT,false)[1]
+	torso.mesh=torso_cache[original]
+	arms.clear()
+	legs.clear()
+	for index in 2:
+		arms.append([uniform_part("upper",skin),uniform_part("lower",skin)])
+		legs.append([uniform_part("leg1",skin),uniform_part("boot1",skin)])
 
 	wound=make_wound(model)
+	contact_pad=box(model,Vector3.ZERO,Vector3(.068,.043,.004),GAUZE,"weave")
 	hand=pivot(model)
-	capsule(hand,Vector3(.121,-.188,-.031),Vector3(.100,.383,.095),SUIT).rotation.z=.61
-	glove(hand,Vector3(.010,-.044,-.004),1.)
 	clamp_tool=pivot(hand)
 	jaws.clear()
 	for side in [-1.,1.]:
@@ -257,19 +230,17 @@ func build(level: int):
 		for y in [-.017,.017]:
 			var rim=lathe([Vector2(.034,y-.001),Vector2(.0361,y-.001),Vector2(.0361,y+.001),Vector2(.034,y+.001)])
 			part(wrap_roll,rim,Vector3.ZERO,Vector3.ONE,SELVEDGE,"weave")
-	ribbon=box(model,Vector3.ZERO,Vector3.ONE,GAUZE,"weave")
-	dressing_pad=box(model,Vector3.ZERO,Vector3(.084,.061,.012),GAUZE,"weave")
-	belly_wrap=box(model,Vector3.ZERO,Vector3(.235,.039,.012),SELVEDGE,"weave")
-	arm_wrap=make_wrap(.055,.092)
-	shin_wrap=make_wrap(.077,.101)
+	wrap_target=null
+	wrap_strips.clear()
+	dressing_pad=null
 
 func make_wound(parent):
 	var builder=SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rim=[.74,.91,.48,1.,.67,.82,1.12,.53,.93,.68,.57,.91]
-	var center=Color("311d22")
-	var inner=Color("653039")
-	var outer=Color("4b3d43")
+	var center=Color("18090e")
+	var inner=Color("be2732")
+	var outer=Color("76202a")
 	for i in rim.size():
 		for face in [[Vector2i(i,0),Vector2i(i+1,1),Vector2i(i,1)], [Vector2i(i,1),Vector2i(i+1,1),Vector2i(i+1,2)], [Vector2i(i,1),Vector2i(i+1,2),Vector2i(i,2)]]:
 			for index in face:
@@ -293,92 +264,239 @@ func make_wound(parent):
 			box(node,Vector3(row[0],row[1],.001),Vector3(.009,.0015,.003),TRIM).rotation.z=row[2]
 	return node
 
-func make_wrap(radius: float,width: float):
-	var nodes=[]
-	for i in sides:
-		var angle=float(i)/sides*TAU
-		var segment=box(model,Vector3.ZERO,Vector3(width,TAU*radius/sides*1.16,.009),GAUZE,"weave")
-		segment.set_meta("angle",angle)
-		nodes.append(segment)
-	return nodes
+func band_point(target: MeshInstance3D,center: Vector3,angle: float,lift: float) -> Vector3:
+	var outward=Vector3(sin(angle),0.,cos(angle))
+	var reach=target.mesh.get_aabb().size.length()
+	var contact=surfaces.hit(target.mesh,center+outward*reach,center)
+	if contact.is_empty():return Vector3.INF
+	return contact.position+outward*lift
 
-func wrap_site(bands:Array,site:Vector3,radius:float,angle:float,progress:float,side:float):
-	for i in bands.size():
-		var segment=bands[i]
-		segment.visible=progress>float(i)/bands.size()
-		if not segment.visible:continue
-		var theta=segment.get_meta("angle")
-		var axis=Vector3(cos(angle),sin(angle),0.)*side
-		var normal=Vector3(-sin(angle),cos(angle),0.)*side
-		segment.position=site+axis*.011*(float(i)/bands.size()-.5)+radius*(normal*sin(theta)+Vector3.BACK*(cos(theta)-1.))
-		segment.rotation=Basis(axis,normal*cos(theta)-Vector3.BACK*sin(theta),normal*sin(theta)+Vector3.BACK*cos(theta)).get_euler()
+func gauze_strip(target: MeshInstance3D,center: Vector3,from: float,to: float,width: float,lift: float) -> Mesh:
+	var builder=SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for column in 3:
+		for row in 2:
+			var corners: Array[Vector3]=[]
+			for corner in [Vector2i(0,0),Vector2i(1,0),Vector2i(0,1),Vector2i(1,1)]:
+				var along=float(column+corner.x)/3.
+				var across=float(row+corner.y)/2.
+				var slice=center+Vector3.UP*((across-.5)*width)
+				corners.append(band_point(target,slice,lerpf(from,to,along),lift))
+			if corners.has(Vector3.INF):continue
+			for i in [0,1,2,2,1,3]:
+				builder.set_uv(Vector2(float(column+(i%2))/3.,float(row+(i>>1))/2.))
+				builder.add_vertex(corners[i])
+	builder.generate_normals()
+	return builder.commit()
 
-func pose(zone: int,phase: float):
+func fit_wrap(target: MeshInstance3D,site: Vector3,zone: int):
+	if is_instance_valid(dressing_pad):
+		dressing_pad.hide()
+		dressing_pad.queue_free()
+	for strip in wrap_strips:
+		strip.hide()
+		strip.queue_free()
+	wrap_strips.clear()
+	wrap_target=target
+	wrap_center=target.transform.affine_inverse()*site
+	var bounds=target.mesh.get_aabb()
+	var center=Vector3(bounds.get_center().x,wrap_center.y,bounds.get_center().z)
+	var offset=wrap_center-center
+	var angle=atan2(offset.x,offset.z)
+	var width=.070 if zone==1 else .094
+	var gap=.27 if zone==1 else .67
+	var layers=sides*2
+	var pad_mesh=gauze_strip(target,center,angle-gap,angle+gap,width*.73,.004)
+	dressing_pad=part(target,pad_mesh,Vector3.ZERO,Vector3.ONE,GAUZE,"weave")
+	var cloth_mat: StandardMaterial3D=surface(GAUZE,"weave").duplicate()
+	cloth_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	dressing_pad.material_override=cloth_mat
+	for i in layers:
+		var from=angle+TAU*float(i)/layers
+		var to=angle+TAU*float(i+1)/layers
+		var strip_mesh=gauze_strip(target,center,from,to,width,.008)
+		var strip=part(target,strip_mesh,Vector3.ZERO,Vector3.ONE,GAUZE,"weave")
+		strip.material_override=cloth_mat
+		wrap_strips.append(strip)
+
+func segment(node: MeshInstance3D,start: Vector3,end: Vector3,length:float,forward:Vector3):
+	var direction=end-start
+	var axis=-direction.normalized()
+	var front=forward.slide(axis).normalized()
+	if front.is_zero_approx():front=Vector3.RIGHT.slide(axis).normalized()
+	var basis=Basis(axis.cross(front),axis,front)
+	node.transform=Transform3D(basis.scaled_local(Vector3(BODY_SCALE,direction.length()/length,BODY_SCALE)),start)
+
+func exposed_surface(node: MeshInstance3D,center: Vector3,toward_eye: Vector3=Vector3.BACK) -> Vector3:
+	var local=node.transform.affine_inverse()
+	var ray_start=local*(center+toward_eye*.4)
+	var ray_end=local*(center-toward_eye*.35)
+	var hit=surfaces.hit(node.mesh,ray_start,ray_end)
+	return node.transform*hit.position+toward_eye*.005 if not hit.is_empty() else center+toward_eye*.037
+
+func chest_pose(zone: int) -> Transform3D:
+	var tilt=.44 if zone<4 else .25
+	var chest=Vector3(0.,.016,.145)
+	if held_supine:
+		tilt=0.
+		chest.z=-.092
+	return Transform3D(Basis(Vector3.RIGHT,tilt),chest)
+
+func pose_body(zone: int,anatomy: Transform3D,missing: int,chest_contact: Vector3) -> Vector3:
+	var injured_leg=zone>=4
+	var injured_arm=zone in [2,3]
+	var chest=chest_pose(zone)
+	var torso_basis=anatomy.basis*chest.basis*Basis(Vector3.UP,PI)
+	torso.transform=Transform3D(torso_basis.scaled_local(Vector3.ONE*BODY_SCALE),anatomy*chest.origin)
+	var hip_center=chest*Vector3(0.,-.84*BODY_SCALE,0.)
+	var site=Vector3.ZERO
+	if not injured_arm and not injured_leg:
+		var center=Vector3(.024,-.72,.03) if not chest_contact.is_finite() else chest_contact
+		center.y=clampf(center.y,-.81,CHEST_CUT-.082)
+		center.x=clampf(center.x,-.147,.147)
+		center.z=.04
+		site=exposed_surface(torso,torso.transform*center,torso_basis.z)
+	for index in 2:
+		var sign_x=1. if index==0 else -1.
+		var hip=hip_center+Vector3(sign_x*.083,0.,0.)
+		var knee=hip+Vector3(sign_x*.034,-.245,-.21)
+		var foot=knee+Vector3(sign_x*.016,-.263,-.12)
+		if injured_leg and not held_supine:
+			knee=hip+Vector3(sign_x*.049,-.155,-.40)
+			foot=knee+Vector3(sign_x*.007,-.283,-.045)
+		var chain=legs[index]
+		for node in chain:node.visible=(missing&(1<<(4+index)))==0
+		var facing=anatomy.basis*Vector3.FORWARD
+		segment(chain[0],anatomy*hip,anatomy*knee,.35,facing)
+		segment(chain[1],anatomy*knee,anatomy*foot,.35,facing)
+		if injured_leg and index==zone-4:
+			site=exposed_surface(chain[0],anatomy*hip.lerp(knee,.69))
+	return site
+
+func pose_arms(zone:int,site:Vector3,anatomy:Transform3D,missing:int,resting_only:bool) -> Vector3:
+	var injured_arm=zone in [2,3]
+	var injured_index=zone-2
+	var worker=1-injured_index if injured_arm else 0
+	for index in 2:
+		var sign_x=1. if index==0 else -1.
+		var resting=index!=worker
+		if resting_only!=resting:continue
+		var shoulder=anatomy*(chest_pose(zone)*Vector3(sign_x*.268,-.365,0.)*BODY_SCALE)
+		var wrist=hand.position+hand.basis*Vector3(0.,-.009,.006)
+		var elbow=anatomy*Vector3(sign_x*.204,-.425,-.147)
+		if zone==1 and not resting:
+			elbow=anatomy*Vector3(sign_x*.28,-.39,-.32 if not held_supine else -.34)
+		if zone>=4:
+			elbow=anatomy*Vector3(sign_x*.208,-.422,-.24)
+		if resting:
+			if injured_arm:
+				var elbow_depth=-.187 if held_supine else -.229
+				var wrist_depth=-.20 if held_supine else -.422
+				elbow=anatomy*Vector3(sign_x*.155,-.356,elbow_depth)
+				wrist=anatomy*Vector3(-sign_x*.044,-.337,wrist_depth)
+			else:
+				wrist=anatomy*Vector3(sign_x*.175,-.538,-.34)
+		# Anchor the working elbow to the shoulder/wrist plane while the roll crosses the arm.
+		if injured_arm and not resting:
+			var reach=wrist-shoulder
+			var pole=anatomy.basis*Vector3(sign_x*.64,-1.,.18)
+			var bend=pole.slide(reach.normalized()).normalized()
+			elbow=shoulder.lerp(wrist,.5)+bend*sqrt(maxf(.0036,.235*.235-reach.length_squared()*.25))
+		var chain=arms[index]
+		for node in chain:node.visible=(missing&(1<<(2+index)))==0
+		segment(chain[0],shoulder,elbow,.295,anatomy.basis*Vector3.FORWARD)
+		segment(chain[1],elbow,wrist,.295,Vector3.UP)
+		if injured_arm and index==injured_index:
+			site=exposed_surface(chain[1],elbow.lerp(wrist,.57))
+	return site
+
+func pose(zone: int,phase: float,supine: bool=false,skin: int=0,missing: int=0,chest_contact: Vector3=Vector3.INF):
 	var level=clampi(int(game.opt("Quality")),0,3)
-	if level!=grade:build(level)
+	var key=["bot1","sentinel","sentinel","operator"][game.enemy_tier()]
+	skin=clampi(skin,0,3)
+	if level!=grade or body_key!=key or uniform_skin!=skin:build(level,key,skin)
+	if not framing:
+		framing=true
+		held_yaw=source.global_rotation.y
+		held_supine=supine
 	show()
-	var fov_scale=tan(deg_to_rad(game.cam.fov)*.5)
-	var down_pitch=pitch_for(zone)
+	var down_pitch=deg_to_rad(-21. if zone>=4 else -11.) if held_supine else pitch_for(zone)
 	var amount=smoothstep(0.,.085,phase)*(1.-smoothstep(.947,1.,phase))
-	set_view(lerpf(game.cam.global_rotation.x,down_pitch,amount))
+	var camera_roll=.12*amount if held_supine else 0.
+	var yaw_basis=Basis(Vector3.UP,held_yaw)
+	# Lean the eyes past the vest before looking down at the abdomen or knees.
+	var forward_shift=.155 if zone in [2,3] else (.37 if zone==1 else .19)
+	var eye_shift=yaw_basis*Vector3(0.,-.022,-forward_shift)*amount if not held_supine else Vector3.ZERO
+	set_view(lerpf(source.global_rotation.x,down_pitch,amount),camera_roll,eye_shift)
 	if not view.is_current():view.make_current()
-	var pointed=game.cam.global_rotation
+	var pointed=source.global_rotation
 	pointed.x=down_pitch
-	var body_basis=Basis.from_euler(pointed)
-	var body_pos=game.cam.global_position+body_basis*Vector3(0.,-.087*fov_scale,-.49)
-	global_transform=Transform3D(body_basis*Basis.from_scale(Vector3(fov_scale,fov_scale,1.)),body_pos)
+	pointed.y=held_yaw
+	# The camera pitches around the eye. Anatomy stays in the player's facing frame.
+	var treatment_basis=Basis.from_euler(pointed)
+	global_transform=Transform3D(treatment_basis,source.global_position)
+	var body_tilt=PI*.5 if held_supine else 0.
+	var body_origin=Vector3.DOWN*.23 if held_supine else Vector3.ZERO
+	var anatomy=Transform3D(treatment_basis.inverse()*yaw_basis*Basis(Vector3.RIGHT,body_tilt),treatment_basis.inverse()*body_origin)
 
 	var side=-1. if zone in [3,5] else 1.
-	var down=Vector3.DOWN*.24*(1.-amount)
-	arm.visible=zone in [2,3]
-	leg.visible=zone in [4,5]
-	torso.visible=not arm.visible and not leg.visible
-	arm.position=down+Vector3(-side*.012,-.034,0.)
-	arm.rotation.z=.15*side
-	arm.scale.x=side
-	leg.position=down+Vector3(.017*side,-.022,-.018)
-	leg.rotation.z=.26*side
-	leg.scale.x=side
-	torso.position=down+Vector3(0.,-.039,0.)
-	var site=down+Vector3(side*.034,-.034,.045)
-	if torso.visible:site=down+Vector3(.017,-.045,.025)
-	if leg.visible:site=down+Vector3(side*.047,-.062,.045)
+	var injured_arm=zone in [2,3]
+	var injured_leg=zone>=4
+	var site=pose_body(zone,anatomy,missing,chest_contact)
+	site=pose_arms(zone,site,anatomy,missing,true)
+	var treated: MeshInstance3D=torso
+	if injured_arm:treated=arms[zone-2][1]
+	if injured_leg:treated=legs[zone-4][0]
+	var eye=to_local(view.global_position)
+	var outward=(eye-site).normalized()
+	# Work on the first visible fabric layer, including raised vest pockets.
+	var inv=treated.transform.affine_inverse()
+	var visible_hit=surfaces.hit(treated.mesh,inv*eye,inv*(site-outward*.14))
+	if not visible_hit.is_empty():
+		site=treated.transform*visible_hit.position
+	site+=outward*.009
 	wound.position=site
-	wound.rotation.z=.11*side
-	wound.visible=phase<.645
+	wound.scale=Vector3.ONE*1.26
+	wound.basis=Basis(Quaternion(Vector3.BACK,outward))*Basis(Vector3.BACK,.11*side)
+	wound.visible=phase<.628
+	contact_pad.visible=phase>=.615
+	contact_pad.transform=Transform3D(wound.basis,site+outward*.003)
+	if treated==torso:
+		var aim=(wound.global_position-view.global_position).normalized()
+		var current=view.global_basis.orthonormalized()
+		if aim.dot(-current.z)>.15:
+			var focus=Basis.looking_at(aim,current.y)
+			view.global_basis=current.slerp(focus,.86*amount)
 
-	var pull=smoothstep(.31,.48,phase)
+	var pull=smoothstep(.31,.47,phase)
+	fragment.scale=Vector3.ONE*1.24
 	var approach=smoothstep(.095,.26,phase)
-	var out=Vector3(.132*side,.073,.098)
-	var tip=site+Vector3(.102*side,.025,.068)*(1.-approach)+out*pull
+	var worker_side=-side if injured_arm else 1.
+	var lateral=Vector3.RIGHT.slide(outward).normalized()*worker_side
+	var tip=site+outward*(.08*(1.-approach)+.096*pull)+lateral*(.09*pull+.06*(1.-approach))
 	clamp_tool.visible=phase<.53
 	fragment.visible=phase>=.33 and phase<.53
 	for i in jaws.size():
 		jaws[i].rotation.z=(1. if i==0 else -1.)*.13*(1.-smoothstep(.24,.33,phase))
 	var wrap_progress=clampf((phase-.626)/.28,0.,1.)
-	var orbit=wrap_progress*TAU*1.30
+	var sweep_phase=sin(wrap_progress*PI)
 	wrap_roll.visible=phase>=.53 and phase<=.94
-	if clamp_tool.visible:
-		hand.rotation.z=-.59*side
-		hand.position=tip-Vector3(0.,.084,0.).rotated(Vector3.BACK,hand.rotation.z)
-	else:
-		var sweep=Vector3(.10*side*cos(orbit),-.031+.066*sin(orbit),.069)
-		if torso.visible:sweep=Vector3(lerpf(-.13,.13,wrap_progress),-.03,.069)
-		hand.rotation.z=.28*sin(orbit)
-		hand.position=site+sweep
-		wrap_roll.basis=Basis(Vector3.RIGHT,PI*.27)*Basis(Vector3.UP,-orbit)
-	ribbon.visible=phase>=.56 and phase<.925
-	if ribbon.visible:
-		var roll=model.to_local(wrap_roll.global_position)
-		var span=roll-site
-		ribbon.position=site+span*.52+Vector3.BACK*.004
-		ribbon.rotation.z=atan2(-span.x,span.y)
-		ribbon.scale=Vector3(.037,maxf(.022,Vector2(span.x,span.y).length()),.004)
-	dressing_pad.visible=phase>=.615
-	dressing_pad.position=site+Vector3.BACK*.009
-	dressing_pad.rotation.z=.12*side
-	belly_wrap.visible=torso.visible and phase>=.72
-	belly_wrap.position=site+Vector3(0.,-.01,.017)
-	belly_wrap.scale.x=.235*clampf(wrap_progress*1.65,.35,1.)
-	wrap_site(arm_wrap,site,.055,.15*side,wrap_progress if arm.visible else 0.,side)
-	wrap_site(shin_wrap,site,.077,.26*side,wrap_progress if leg.visible else 0.,side)
+	wrap_roll.basis=Basis(Vector3.RIGHT,PI*.27)*Basis(Vector3.UP,-wrap_progress*TAU)
+	wrap_roll.scale=Vector3.ONE*(.66 if treated==torso else .78)
+	var blend=smoothstep(.48,.60,phase)
+	var tool_axis=(-outward*.68-lateral+Vector3.UP*.38).normalized()
+	var tool_basis=Basis(Quaternion(Vector3.UP,tool_axis))
+	var gauze_basis=Basis.from_euler(Vector3(-.35,0.,.28*sweep_phase))
+	hand.basis=tool_basis.slerp(gauze_basis,blend)
+	var sweep=outward*.055+lateral*lerpf(.055,-.045,wrap_progress)+Vector3.UP*(-.015+.032*sweep_phase)
+	if treated==torso:
+		sweep=outward*.076+lateral*lerpf(.065,-.055,wrap_progress)+torso.basis.z.normalized()*.018
+	var release=smoothstep(.82,.95,phase)
+	sweep+=lateral*.175*release-Vector3.UP*.055*release
+	hand.position=(tip-tool_axis*.084).lerp(site+sweep,blend)
+	pose_arms(zone,site,anatomy,missing,false)
+	if phase>=.615 and (treated!=wrap_target or (treated.transform.affine_inverse()*site).distance_to(wrap_center)>.008):
+		fit_wrap(treated,site,zone)
+	if is_instance_valid(dressing_pad):dressing_pad.visible=phase>=.615
+	var wrapped=ceili(wrap_progress*wrap_strips.size())
+	for i in wrap_strips.size():wrap_strips[i].visible=i<wrapped

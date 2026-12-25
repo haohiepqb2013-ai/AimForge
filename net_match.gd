@@ -117,8 +117,10 @@ func mount():
 	g.cue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	g.cue.add_theme_constant_override("outline_size",5)
 	g.cue.add_theme_color_override("font_outline_color",g.BG)
-	g.panel(536,641,726,61,Color(.025,.05,.08,.91)).z_index=2
-	status=g.label("",554,659,16,g.accent)
+	g.hud_card(775,667,491,39)
+	status=g.label("",786,676,13,g.accent)
+	status.size.x=467
+	status.clip_text=true
 	status.z_index=3
 	exit_panel=[g.panel(393,241,494,218,g.PANEL),g.label("Trận đấu vẫn tiếp tục",428,264,23),g.btn("Tiếp tục",429,315,422,resume,true),g.btn("Đóng phòng" if r.host else "Rời trận",429,379,422,g.home)]
 	for item in exit_panel:
@@ -183,6 +185,7 @@ func input(e,code):
 	if code in [KEY_F7,KEY_F8] and e.pressed:
 		if g.radio.shortcut(e):return
 	if e is InputEventMouseMotion and (not watching or fly):
+		if not watching and me and me.body.field_dressing and me.body.heal>0.:return
 		var delta=e.screen_relative*deg_to_rad(g.rate(g.opt("Game"),g.sens))/lerpf(1.,g.magnification(),g.ads)
 		g.cam.rotation.y=wrapf(g.cam.rotation.y-delta.x,-PI,PI)
 		g.cam.rotation.x=clampf(g.cam.rotation.x+delta.y*(1 if g.opt("Invert Y") else -1),-1.4,1.4)
@@ -192,6 +195,9 @@ func input(e,code):
 		if e.pressed:
 			if code==KEY_V:fly=not fly
 			if code in [KEY_Q,KEY_E]:cycle(1 if code==KEY_E else -1)
+		return
+	if code==g.key(g.PICKUP_KEY) and e.pressed and not e.is_echo():
+		action("pickup")
 		return
 	for i in g.KEYS.size():
 		if code!=g.key(i):continue
@@ -264,6 +270,7 @@ func emit_sound(id,sound,gun=0,target=0,zone=-1):
 func confirm_visual(id,c,zone,gun,points,force,hit):
 	if not g.room.host:return
 	var data=c.fight.confirmed(c,zone,gun,points,force,hit)
+	if points>0:g.radio.combat_audio.hurt(g.cam if id==g.room.uid else c.actor,points,bool(data[6]&4),bool(data[6]&8))
 	g.room.broadcast(["visual_hit",g.room.epoch,id]+data)
 
 func receive_visual(p):
@@ -277,9 +284,57 @@ func receive_visual(p):
 	if bits>>18<=c.last_visual:return
 	c.last_visual=bits>>18
 	b.unpack_visual(bits)
+	b.mark_impact(p[3],p[6],c.fight.volumes(c,false),-c.actor.global_basis.x)
 	g.show_contact(c,p[3],p[5],p[6],p[7],p[8],p[9])
+	g.radio.combat_audio.hurt(g.cam if p[2]==g.room.uid else c.actor,int(p[5]),bool(p[9]&4),bool(p[9]&8))
+
+func record_drop(owner: int,id: int,origin: Vector3,direction: Vector3,rounds: int):
+	var row=g.add_loose_weapon(owner,id,origin,direction,rounds)
+	if not row.is_empty():g.room.broadcast(["loose",g.room.epoch,true,owner,id,row.point,direction,rounds,origin])
+
+func collect_drop(owner: int,id: int):
+	g.remove_loose_weapon(owner,id)
+	g.room.broadcast(["loose",g.room.epoch,false,owner,id])
+
+func sync_loose_weapons(peer):
+	for key: Vector2i in g.loose_weapons:
+		var row=g.loose_weapons[key]
+		g.room.send(peer,["loose",g.room.epoch,true,key.x,key.y,row.point,row.direction,row.rounds,row.point])
+
+func apply_loose(p):
+	var pawn=units.get(p[3])
+	if p[2]:
+		g.show_loose_weapon(p[3],p[4],p[5],p[6],p[7],p[8])
+		if pawn:pawn.body.missing|=1<<int(p[4])
+	else:
+		g.remove_loose_weapon(p[3],p[4])
+		if pawn:pawn.body.missing&=~(1<<int(p[4]))
+
+func aimed_teammate(medic):
+	if not g.room.coop or medic.jump>0. or medic.busy() or medic.body.meds<=0:return null
+	var forward=-Basis.from_euler(medic.view()).z
+	var nearest=null
+	var closest=1.65
+	for ally in units.values():
+		if ally==medic or ally.body.hp<=0 or (ally.body.hp>=100 and not ally.body.can_rehab_arm()):continue
+		var offset=ally.eye()-medic.eye()
+		var distance=medic.base.distance_to(ally.base)
+		if distance>=closest or absf(medic.base.y-ally.base.y)>.55:continue
+		if forward.dot(offset.normalized())<.50 or medic.c.blocked(medic.eye(),ally.eye()):continue
+		nearest=ally
+		closest=distance
+	return nearest
+
+func aid_teammate(medic):
+	var nearest=aimed_teammate(medic)
+	if not nearest or not medic.body.aid(nearest.body):return false
+	emit_sound(nearest.id,"heal")
+	return true
 
 func receive_state(p):
+	if p[0]=="loose":
+		apply_loose(p)
+		return
 	if p[0]=="visual_hit":
 		receive_visual(p)
 		return
@@ -302,7 +357,7 @@ func receive_state(p):
 		preload("res://fall.gd").sound(g.cam if me==pawn else pawn.c.actor,g.radio,clampi(p[4],0,2))
 		return
 	if p[3]!="shot":
-		if p[3]=="drop":g.drop_weapon_visual(p[4],pawn.eye(),-Basis.from_euler(pawn.view()).z)
+
 		g.radio.foley(g.cam if me==pawn else pawn.c.actor,p[3],.89)
 		return
 	if p.size()==8 and p[7] is Vector3:g.casings.drop(p[7])
@@ -316,7 +371,7 @@ func receive_state(p):
 			g.hit_mark=.14
 			g.reticle.queue_redraw()
 	else:g.radio.shot(p[4],pawn.eye())
-	if p[5]==g.room.uid:g.radio.play("hurt")
+
 
 func frame():
 	var state=[]
@@ -378,7 +433,8 @@ func move_rescues(dt):
 			goal.y=g.ground_y(goal)
 			if absf(goal.y-patient.base.y)>.22 or not g.terrain.clear_body(goal,.42):continue
 		else:goal=patient.c.slide(patient.base,goal,.40)
-		patient.base=goal
+		var safe=g.actor_motion(patient.base,goal,1.65-patient.crouch,patient.c)
+		if safe.is_equal_approx(goal):patient.base=goal
 
 func resolve_combat(_dt):
 	for u in units.values():u.shoot(units.values())
@@ -460,6 +516,8 @@ func first_person(dt):
 	var note=(("Băng bó" if b.field_dressing else "Tiêm nhanh")+"  %.1f s"%b.heal) if b.heal>0 else ("Hai tay bị thương" if b.unarmed() else ("Chỉ dùng P9" if b.backup else ("Chấn thương chân" if b.limp() else "")))
 	if g.raw_held(13) and b.dressing_leg() and b.heal<=0. and (not g.raw_held(5) or me.crouch<.56 or g.Prone.from_depth(me.crouch)>.08):
 		note="[%s] Ngồi xuống để băng chân"%g.key_label(g.key(5))
+	elif b.missing and g.pickup_slot(me.id,me.base,me.eye(),b,me.c)>=0:note="[%s] Nhặt súng đã rơi"%g.key_label(g.key(g.PICKUP_KEY))
+	elif aimed_teammate(me):note="[%s] Tiêm cho đồng đội"%g.key_label(g.key(13))
 	elif b.disabled_legs() and b.heal<=0. and not b.unarmed():note="Chân bị liệt • Chỉ có thể bò"
 	status.text="%d HP  •  %d ống [%s]  •  %d hạ gục  %s"%[b.hp,b.meds,g.key_label(g.key(13)),me.kills,note]
 

@@ -422,6 +422,18 @@ func coop_checks(h,a,b,others):
 	assert(a.g.squad.units[0].fight.enemy.pack_visual()==bot.fight.enemy.pack_visual())
 	assert(b.g.squad.units[0].fight.enemy.pack_visual()==bot.fight.enemy.pack_visual())
 	print("COOP_SHOTGUN_SEED_HIT_OK")
+	# Move the guest out of the host's lane before the final three shots.
+	var shooting_guest=guest.base
+	guest.base=Vector3(1.2,0.,17.)
+	guest.pose(.01)
+	var old_hp=guest.body.hp
+	var friend_origin=guest.eye()+Vector3(0.,0.,1.1)
+	var friend_aim=guest.c.actor.to_global(Vector3(0.,-.43,0.))
+	h.game.attack(1,0,friend_origin,(friend_aim-friend_origin).normalized(),false)
+	assert(guest.body.hp<old_hp and h.game.me.kills==0)
+	guest.base=shooting_guest+Vector3.RIGHT*2.
+	guest.pose(.01)
+	print("COOP_MISSION_FRIENDLY_FIRE_OK")
 	for slot in range(1,4):
 		var c=h.g.squad.units[slot]
 		c.actor.position=Vector3(0,1.6,14)

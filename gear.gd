@@ -402,13 +402,18 @@ func equip(id):
 	if is_instance_valid(g.reticle):
 		g.reticle.queue_redraw()
 func hud():
-	g.panel(18,641,485,61,Color(.021,.043,.073,.89)).z_index=2
-	title=g.label("",34,649,16,g.INK)
-	tipline=g.label("",34,674,14,g.DIM)
+	var width=480 if g.mode==3 else 350
+	g.hud_card(14,655,width,51)
+	title=g.label("",24,660,14,g.INK)
+	tipline=g.label("",24,681,12,g.DIM)
+	for caption in [title,tipline]:
+		caption.size.x=width-20
+		caption.clip_text=true
 	title.z_index=3
 	tipline.z_index=3
-	g.panel(18,700,485,3,Color("263449")).z_index=2
-	bar=g.panel(18,700,1,3,g.accent)
+	g.panel(15,703,width-2,2,Color("263449")).z_index=2
+	bar=g.panel(15,703,1,2,g.accent)
+	bar.set_meta("full_width",width-2)
 	bar.z_index=3
 	if enabled():
 		pop.append(g.panel(828,191,398,396,Color("09131efa")))
@@ -459,7 +464,7 @@ func refresh():
 	if title.text!=info: title.text=info
 	if tipline.text!=note: tipline.text=note
 	title.modulate=g.accent if lock else Color.WHITE
-	bar.size.x=485.*frac
+	bar.size.x=bar.get_meta("full_width")*frac
 func show_menu(open):
 	if not enabled():return
 	menu=open
@@ -479,8 +484,11 @@ func choose(id):
 	if g.online():
 		g.room.game.action("gun",id)
 		return
-	if g.combat() and g.course.fight.player.backup:
-		g.course.fight.say("Chỉ dùng P9 đến khi băng bó")
+	if g.combat() and g.course.fight.player.lost_gun(id):
+		g.course.fight.say("Súng đang dưới đất • %s để nhặt"%g.key_label(g.key(g.PICKUP_KEY)))
+		return
+	if g.combat() and (g.course.fight.player.backup or g.course.fight.player.unarmed()):
+		g.course.fight.say("Tiêm hoặc băng bó để phục hồi tay")
 		return
 	if not enabled() or g.unavailable() or (id==g.active_weapon and changing<=0):return
 	loading=0.0
@@ -493,7 +501,8 @@ func choose(id):
 	swapped=false
 	target=id
 func reload_mag():
-	if not g.online() and g.combat() and not g.course.fight.player.can_attack():return
+	if not g.online() and g.combat():
+		if not g.course.fight.player.can_attack() or g.course.fight.player.lost_gun(g.active_weapon):return
 	if g.blade.active():return
 	if g.online():
 		g.room.game.action("reload")

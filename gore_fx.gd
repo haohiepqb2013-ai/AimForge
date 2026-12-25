@@ -13,6 +13,7 @@ var ink
 var splatter
 var brass
 var wound_material
+var surfaces=preload("res://classic_surface.gd").new()
 
 func setup(g):
 	game=g
@@ -122,6 +123,28 @@ func spray(p,dir,force,spark=false):
 	node.emitting=true
 	particles.append(node)
 
+# Offline first person has no world actor. Use the same AFM pieces as the local uniform.
+func throw_local(zone,axis):
+	var holder=Node3D.new()
+	add_child(holder)
+	holder.global_transform=Transform3D(Basis(Vector3.UP,game.cam.global_rotation.y+PI),game.cam.global_position)
+	var side=-1. if zone in [2,4] else 1.
+	var keys=["upper","lower"] if zone<4 else ["leg1","boot1"]
+	if zone==0:keys=[["bot1","sentinel","sentinel","operator"][game.enemy_tier()]]
+	var sources=[]
+	for i in keys.size():
+		var src=game.art(holder,keys[i])
+		if zone==0:src.mesh=preload("res://classic_head.gd").split(src.mesh)[0]
+		else:
+			src.position=Vector3(.29*side,-.365-i*.295,.09) if zone<4 else Vector3(.12*side,-.84-i*.35,0.)
+		var mat=src.get_active_material(0)
+		if mat is ShaderMaterial and mat.shader.get_shader_uniform_list().any(func(u):return u.name=="bot_cloth"):
+			src.material_override=mat.duplicate()
+			src.material_override.set_shader_parameter("bot_cloth",game.course.fight.BOT_CLOTH[game.visual("Skin")])
+		sources.append(src)
+	launch(sources,zone,axis)
+	holder.queue_free()
+
 func throw_piece(c,zone,p,axis):
 	var sources=[]
 	if c.visual_rig:
@@ -129,6 +152,9 @@ func throw_piece(c,zone,p,axis):
 		elif zone>=0:sources=c.visual_rig.parts.get(zone,[])
 	elif zone>=0:
 		sources=c.classic_part_nodes(zone)
+	launch(sources,zone,axis,c)
+
+func launch(sources,zone,axis,c=null):
 	if sources.is_empty():return
 	var quality=game.visual("Debris")
 	var item
@@ -145,13 +171,13 @@ func throw_piece(c,zone,p,axis):
 	for child in obj.get_children():
 		obj.remove_child(child)
 		child.queue_free()
-	p=sources[0].global_position
+	var p=sources[0].global_position
 	obj.freeze=false
 	obj.visible=true
 	obj.global_transform=Transform3D(Basis.IDENTITY,p)
 	var copied={}
 	for src in sources:
-		var mesh=c.detached_head_mesh() if zone==0 and not c.visual_rig else src.mesh
+		var mesh=c.detached_head_mesh() if zone==0 and c and not c.visual_rig else src.mesh
 		copy_piece(obj,src,mesh,copied)
 		if zone>=2:
 			for child in src.find_children("*","MeshInstance3D",true,false):
@@ -175,26 +201,17 @@ func copy_piece(body,source,mesh,copied):
 	body.add_child(node)
 	node.global_transform=source.global_transform
 
-func drop_weapon(id,origin,direction):
-	var body=RigidBody3D.new()
-	body.collision_layer=0
-	body.collision_mask=0
-	add_child(body)
-	body.global_position=origin+direction*.18
-	body.rotation.y=atan2(-direction.x,-direction.z)
-	for part in ["body","cycle","mag"]:game.gear.weapon_piece(body,id,part,false)
-	body.linear_velocity=direction*.78+Vector3.UP*.22
-	body.angular_velocity=Vector3(1.4,1.2,-2.)
-	if debris.size()>=CAPS[game.visual("Debris")]:
-		var old=debris.pop_front().body
-		remove_child(old)
-		old.queue_free()
-	debris.append({"body":body,"time":8.,"last":body.position,"trail":-1.,"bounces":0})
-	set_process(true)
+func chest_hit(c,point: Vector3,axis: Vector3,normal: Vector3) -> Dictionary:
+	var body: MeshInstance3D=c.classic_body
+	if not is_instance_valid(body) or not body.mesh:return {}
+	var hit=surfaces.project(body,point,axis)
+	if hit.is_empty():hit=surfaces.project(body,point,-normal)
+	return hit
 
-func mark_wound(c,zone,p,normal):
+func mark_wound(c,zone,p,normal,chest: Dictionary):
 	if not game.visual("Decals"):return
 	var root=c.classic_body
+	if zone==1 and chest.is_empty():return
 	if zone in [2,3,4,5]:
 		var parts=c.classic_part_nodes(zone)
 		root=parts[0] if p.distance_squared_to(parts[0].global_position)<p.distance_squared_to(parts[1].global_position) else parts[1]
@@ -207,19 +224,22 @@ func mark_wound(c,zone,p,normal):
 	spot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(spot)
 	var n=normal.normalized() if normal.length_squared()>.001 else Vector3.BACK
-	spot.global_transform=Transform3D(Basis(Quaternion(Vector3.UP,n)).scaled(Vector3.ONE*.075),p+n*.008)
+	if zone==1:
+		p=root.to_global(chest.position)
+		n=(root.global_basis.inverse().transposed()*chest.normal).normalized()
+	spot.global_transform=Transform3D(Basis(Quaternion(Vector3.UP,n)).scaled(Vector3.ONE*.075),p+n*(.004 if zone==1 else .008))
 	spot.set_meta("combat_wound",true)
 	wounds.append(spot)
 
-func effect(c,zone,force,p,axis,normal,flags):
+func effect(c,zone,force,p,axis,normal,flags,chest: Dictionary={}):
 	if c.visual_rig:c.visual_rig.react(axis)
 	if flags&1 and game.visual("Helmets"):
 		throw_piece(c,-1,p,axis)
 		spray(p,normal,force,true)
-		game.radio.play("plate",.48,p)
+		if not game.squad or not game.squad.units.has(c):game.radio.play("plate",.48,p)
 	elif game.visual("Blood"):
 		spray(p,(axis-normal*.4).normalized(),force*(1.4 if zone==0 else 1.))
-	if not (flags&2):mark_wound(c,zone,p,normal)
+	if not (flags&2):mark_wound(c,zone,p,normal,chest)
 	if game.visual("Decals"):
 		stain(ground(p),clampf(force*.004,.09,.37))
 		stain(wall(p,axis,c),.24)

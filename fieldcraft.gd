@@ -183,10 +183,7 @@ func handle(c,dt):
 			c.fight.recovering=false
 			c.fight.backoff=1.5
 			escaping=false
-		if c.fight.enemy.heal>0:
-			c.fight.enemy.heal=0.
-			c.fight.recovering=false
-			c.fight.backoff=1.5
+
 	if incoming:
 		if c.tracking:
 			incoming=false
