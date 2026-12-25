@@ -115,7 +115,7 @@ func command(cmd,arg):
 	if cmd=="gun" and arg>=0 and arg<g.GUNS.size():c.blade.drawn=false
 	if c.blade.active() and cmd=="reload":return
 	if cmd=="treat_press":
-		if not busy():body.press_treatment()
+		if not climb and climb_weight<=0.:body.press_treatment()
 		return
 	if cmd=="treat_release":
 		if drag_target:
@@ -160,7 +160,11 @@ func simulate(dt):
 	if body.drop_pending:
 		body.drop_pending=false
 		g.room.game.emit_sound(id,"drop",gun)
-	if not drag_target and body.update_treatment(dt,not busy()):g.room.game.emit_sound(id,"wrap")
+	if not drag_target and body.update_treatment(dt,not climb and climb_weight<=0.):
+		reload_time=0.
+		swap_time=0.
+		c.blade.drawn=false
+		g.room.game.emit_sound(id,"wrap")
 	if body.step(dt):
 		if body.saved>=0 and not body.arm_disabled(2):
 			gun=body.saved

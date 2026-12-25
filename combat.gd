@@ -551,7 +551,10 @@ func player_tick(dt):
 		player.drop_pending=false
 		g.drop_weapon_visual(g.active_weapon,g.cam.position,-g.cam.global_basis.z)
 	if g.gear.menu and player.treatment_hold>=0.:player.release_treatment()
-	if player.update_treatment(dt,not g.climb and not g.gear.busy() and not g.gear.menu):
+	if player.update_treatment(dt,not g.climb and not g.gear.menu):
+		g.gear.loading=0.
+		g.gear.changing=0.
+		g.blade.drawn=false
 		g.lower_scope()
 		g.radio.play("wrap")
 	if player.step(dt):
@@ -814,6 +817,10 @@ func render(c):
 func pose_player(who=null):
 	if who==null:who=player
 	var gun=g.weapon
+	if who.hp>0 and who.field_dressing and who.heal>0.:
+		if is_instance_valid(player_kit):player_kit.hide()
+		g.show_dressing_view(who)
+		return
 	g.gear.support.visible=true
 	if not is_instance_valid(player_kit) or player_kit.get_parent()!=gun:
 		player_kit=gun.get_node_or_null("Dressing")
@@ -851,8 +858,7 @@ func pose_player(who=null):
 		gun.position+=Vector3(.009,-.025,.001)*u
 		gun.rotation.x-=.31*u
 		gun.rotation.z+=.41*u
-		var site=[Vector3(-.12,.22,-.18),Vector3(-.17,-.07,-.21),Vector3(.20,-.10,-.25),Vector3(-.28,-.10,-.25),Vector3(.19,-.32,-.44),Vector3(-.19,-.32,-.44)][who.treatment_zone]
-		var reach=site+Vector3.UP*.028*cos(f*TAU*3) if who.field_dressing else Vector3(-.30,.12+.05*cos(f*TAU*3),-.22)
+		var reach=Vector3(-.30,.12+.05*cos(f*TAU*3),-.22)
 		g.gear.support.position=g.gear.support.position.lerp(reach-Vector3(-.058,-.045,-g.gear.GRIP[g.active_weapon]),u)
 		player_kit.position=reach+Vector3(.009,.081,.0)
 		player_kit.rotation.z=-.46+.22*sin(f*TAU)

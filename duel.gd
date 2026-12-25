@@ -152,21 +152,27 @@ func zoom_power():
 	if sprinting or fight.active_id<0:return 1.
 	return g.ZOOMS[g.optic(fight.active_id)]
 
-func can_see():
-	if phase in [Phase.DOWN,Phase.OPEN]:return false
-	if g.online() and g.room.coop and (not opponent or opponent.body.hp<=0):return false
-	var d=target_eye()-actor.position
-	var f=actor.global_basis.z
+func sight_contact():
+	if phase in [Phase.DOWN,Phase.OPEN]:return null
+	if g.online() and g.room.coop and (not opponent or opponent.body.hp<=0):return null
+	var chest=torso()
+	if not opponent and g.prone.weight>0.:
+		var back=Vector3.BACK.rotated(Vector3.UP,g.cam.rotation.y)
+		var prone_chest=g.base_pos+Vector3.UP*(g.jump_y+.23)+back*.29
+		chest=chest.lerp(prone_chest,g.prone.weight)
 	var zoom=zoom_power() if load_pose>.9 else 1.
-	if f.dot(d.normalized())<.23+.53*(1.-1./zoom):return false
-	if not blocked(actor.position,target_eye()):
-		sight_point=target_eye()
-		return true
-	var body=torso()
-	if not blocked(actor.position,body):
-		sight_point=body
-		return true
-	return false
+	var cone=.23+.53*(1.-1./zoom)
+	for candidate: Vector3 in [target_eye(),chest]:
+		var ray=candidate-actor.position
+		if actor.global_basis.z.dot(ray.normalized())<cone:continue
+		if not blocked(actor.position,candidate):return candidate
+	return null
+
+func can_see():
+	var contact=sight_contact()
+	if contact==null:return false
+	sight_point=contact
+	return true
 func clear_fire():
 	return can_see() and not blocked(aim_from(),sight_point) and not blocked(actor.position,aim_from())
 func observe(dt):

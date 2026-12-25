@@ -392,6 +392,7 @@ func fly_axis(positive,negative):
 	return int(keys.get(positive,false))-int(keys.get(negative,false))
 
 func spectator(dt):
+	g.stop_dressing_view()
 	if is_instance_valid(g.radio.noise_label):g.radio.noise_label.visible=false
 	if g.blade.active() or g.travel.remaining>0:g.reset_motion()
 	if not watching:

@@ -266,6 +266,26 @@ var cam=Camera3D.new()
 var arena=Node3D.new()
 var bot
 var weapon=Node3D.new()
+var dressing_view
+
+func stop_dressing_view():
+	if is_instance_valid(dressing_view) and dressing_view.visible:
+		dressing_view.hide()
+		reticle.modulate.a=1.
+
+func show_dressing_view(who):
+	if not is_instance_valid(dressing_view):
+		dressing_view=preload("res://dressing_view.gd").new()
+		dressing_view.setup(self)
+	var phase=who.treatment_progress()
+	var stow=smoothstep(0.,.028,phase)
+	if stow>=1. or who.unarmed():weapon.hide()
+	else:
+		weapon.position.y-=.43*stow
+		weapon.rotation.x-=.52*stow
+	if is_instance_valid(blade.model):blade.model.hide()
+	reticle.modulate.a=0.
+	dressing_view.pose(who.treatment_zone,phase)
 var hud
 var reticle
 var cue
@@ -520,6 +540,7 @@ func free_zone():
 	if online():return true
 	return (opt("Zone")==1 or (mode==4 and maps and maps.current!=null)) and mode!=3
 func home():
+	stop_dressing_view()
 	reset_motion()
 	shell(0,"")
 	mode=int(opt("Drill"))
@@ -1617,6 +1638,7 @@ func shoot_fx():
 	fx_seed+=1
 	burst.rotation.z=fx_seed*2.166
 func pose_weapon(dt):
+	stop_dressing_view()
 	if hit_mark>0:
 		hit_mark-=dt
 		if hit_mark<=0:

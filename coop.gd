@@ -61,8 +61,9 @@ func choose_target(c):
 	for u in units.values():
 		if u.body.hp<=0:continue
 		c.opponent=u
-		if not c.can_see():continue
-		var d=c.actor.position.distance_squared_to(c.sight_point)*(.74 if u==previous else 1.)
+		var contact=c.sight_contact()
+		if contact==null:continue
+		var d=c.actor.position.distance_squared_to(contact)*(.74 if u==previous else 1.)
 		if d<distance:
 			distance=d
 			best=u

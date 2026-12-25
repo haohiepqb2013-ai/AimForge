@@ -65,7 +65,7 @@ func setup(g):
 	lens.far=g.cam.far
 	main_camera=g.cam
 	main_mask=g.cam.cull_mask
-	lens.cull_mask=(main_mask & ~MAIN_ONLY) | FEED_ONLY
+	lens.cull_mask=(main_mask & ~MAIN_ONLY & ~g.gear.VIEWMODEL_LAYER) | FEED_ONLY
 	feed.add_child(lens)
 	lens.current=true
 	picture=TextureRect.new()
