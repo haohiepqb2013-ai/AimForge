@@ -495,7 +495,7 @@ func build(g):
 func eye_position(base,jump,crouch,offset):
 	var head=base+Vector3.UP*(1.65-crouch+jump)
 	var eye=lean(head,head+offset)
-	eye.y=maxf(eye.y,base.y+EYE_MIN)
+	eye.y=maxf(eye.y,base.y+minf(EYE_MIN,1.65-crouch))
 	return eye
 
 func lean(head,goal):
@@ -546,7 +546,7 @@ func advance(base_pos,jump_y,vy,crouch,goal,dt,fall=null):
 	var feet=base_pos+Vector3.UP*maxf(0.,jump_y)
 	var grounded=jump_y<=0. and vy<=0.
 	# Sliding and injury may lower the body further. A ceiling never can.
-	crouch=clampf(crouch,0.,.86)
+	crouch=clampf(crouch,0.,1.24)
 	if forced_low(feet):crouch=maxf(crouch,CROUCH)
 	feet=move_feet(feet,goal,HEIGHT-crouch,grounded)
 	var floor_y=landing_y(feet,base_pos) if vy<=0. else ground_y(feet)

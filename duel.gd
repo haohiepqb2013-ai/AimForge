@@ -27,6 +27,7 @@ var floor_y=0.
 var posting=false
 var load_pose=0.0
 var crouched=0.0
+var prone_pose=preload("res://prone.gd").new()
 var last_step=Vector2.ZERO
 var muzzle
 var rifle
@@ -265,6 +266,7 @@ func discharge():
 		fight.shell(actor,floor_y)
 		g.radio.shot(fight.active_id,origin)
 	if fight:
+		fight.enemy.mark_combat()
 		fight.bot_ammo[fight.active_id]-=1
 		fight.bot_lockout=g.INTERVAL[fight.active_id]
 		fight.burst_count-=1
@@ -801,6 +803,9 @@ func gate_y():
 	return g.custom.gates[door].y if g.custom else 0.
 
 func enter():
+	prone_pose.reset()
+	for node in actor.find_children("*","MeshInstance3D",true,false):
+		if node.has_meta("combat_wound"):node.queue_free()
 	gravity=preload("res://fall.gd").new()
 	drift=Vector3.ZERO
 	posting=false
@@ -1086,7 +1091,8 @@ func safe_move(feet,goal,dt):
 	var bounds=g.custom.bounds.grow(-.46)
 	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
 	goal.z=clampf(goal.z,bounds.position.y,bounds.end.y)
-	var next=world.move_feet(feet,goal,world.HEIGHT,not air)
+	var height=world.HEIGHT-g.Prone.DEPTH*prone_pose.weight
+	var next=world.move_feet(feet,goal,height,not air)
 	var support=world.landing_y(next,feet)
 	# Refuse a route that would turn a jump or a slide into a damaging fall.
 	var peak=maxf(gravity.fall_peak_y,feet.y)+pow(maxf(0.,field.jump_speed),2.)/(2.*gravity.UP_G)
@@ -1098,7 +1104,7 @@ func safe_move(feet,goal,dt):
 	return next
 
 func follow(dt):
-	if not route.is_empty() and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1]):
+	if prone_pose.weight<=.02 and not route.is_empty() and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1]):
 		vault_step(dt)
 		return
 	var p=anchor()
@@ -1112,6 +1118,10 @@ func follow(dt):
 	if was_sliding and glide.remaining<=0 and not route.is_empty():plan(route[-1])
 	var vmax=fight.walk_speed(fight.enemy,fast and not low)
 	if low:vmax*=.5
+	if prone_pose.weight>.02:
+		fast=false
+		low=true
+		vmax=minf(vmax,g.Prone.SPEED*fight.enemy.speed_scale())
 	momentum=fight.accelerate(momentum,vmax,dt)
 	var budget=dt*momentum
 	if glide.remaining>0:
@@ -1226,6 +1236,8 @@ func tick(dt,simulated_usec=-1):
 		vault_step(dt)
 		return
 	observe(dt)
+	var use_prone=not tracking and (fight.enemy.heal>0. or (phase==Phase.HOLD_SILENT and fight.enemy.limp()))
+	prone_pose.update(dt,use_prone,false,not use_prone,visual_jump<=0. and glide.remaining<=0.)
 	if tracking or memory>0 or phase!=Phase.CLOSE or route.is_empty():posting=false
 	field.handle(self,dt)
 	tactics(dt)
@@ -1370,12 +1382,24 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	var dir=(forward-axis*forward.dot(axis)+right*.18*sign_x).normalized()
 	var depth=sqrt(maxf(.003,.368*.368-d.length_squared()*.25))
 	var knee=(target+hip)*.5+dir*depth
+	if prone_pose.weight>0. and fall<=0.:
+		var crawl_knee=root.to_global(Vector3(sign_x*.18,-1.13,-.075-.055*sin(gait+j*PI)*moving_weight))
+		var crawl_foot=root.to_global(Vector3(sign_x*.19,-1.53,-.082))
+		crawl_knee.y=maxf(floor_y+.12,crawl_knee.y)
+		crawl_foot.y=maxf(floor_y+.075,crawl_foot.y)
+		knee=knee.lerp(crawl_knee,prone_pose.weight)
+		target=target.lerp(crawl_foot,prone_pose.weight)
+	elif visual_jump>.025 and climb_weight<=0. and fall<=0.:
+		var airborne_weight=smoothstep(.025,.42,visual_jump)
+		knee+=forward*(.11+sign_x*.055)*airborne_weight
+		target+=Vector3.UP*(.09+sign_x*.036)*airborne_weight-forward*.065*airborne_weight
 	bone(chain[1],hip,knee,root.rotation.y,.35)
 	bone(chain[2],knee,target,root.rotation.y,.35)
 var fall_start:Transform3D
 var settled=false
 
 func begin_fall():
+	prone_pose.reset()
 	vault_left=0.
 	climb=null
 	climb_weight=0.
@@ -1458,7 +1482,7 @@ func animate(dt):
 	if g.terrain and g.terrain.forced_low(Vector3(feet.x,floor_y,feet.y)):
 		low=true
 		crouched=1.
-		sprinting=false
+	if prone_pose.weight>.02 or low:sprinting=false
 	crouched=move_toward(crouched,maxf(fight.enemy.fold(),1. if low or glide.remaining>0 else 0.),dt*7.)
 	if sprinting:load_pose=minf(.54,move_toward(load_pose,.54,dt*8.))
 	else:load_pose=move_toward(load_pose,1.0 if phase==Phase.AIM or (running and since_seen<.25) else (.54 if phase==Phase.SWING else 0.0),dt*8.0)
@@ -1478,11 +1502,14 @@ func animate(dt):
 		if fight.enemy.drop>0:bounce-=.22*sin(PI*fight.enemy.drop/fight.HANDOVER)
 	root.position.y=floor_y+LOCK_HEIGHT+visual_jump-gravity.dip()-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-.184*shift.length_squared()/(LEAN*LEAN)
 	root.rotation.x=.38*fight.enemy.fold()+(.16+.035*cos(2.*gait))*moving_weight
+	var prone=prone_pose.weight
+	root.position.y=lerpf(root.position.y,floor_y+.51+.026*sin(gait)*moving_weight,prone)
+	root.rotation.x=lerpf(root.rotation.x,1.42,prone)
 	var lean_axis=Vector2(cos(root.rotation.y),-sin(root.rotation.y))
 	var signed_lean=shift.dot(lean_axis)
 	root.rotation.z=.16*fight.enemy.fold()+.12*glide.remaining/glide.SLIDE-asin(clampf(signed_lean/.98,-.64,.64))+(-side*(.041+.072*load_good) if limp else .042*sin(gait))*moving_weight
 	var shoulder_side=signf(signed_lean) if abs(signed_lean)>.03 else -1.
-	var brace=clampf(shift.length()/LEAN,0.,1.)
+	var brace=clampf(shift.length()/LEAN,0.,1.)*(1.-prone)
 	if g.terrain:toward=known-root.position
 	articulate(root,feet,lean_axis,brace,0.,shoulder_side,toward)
 
@@ -1502,11 +1529,14 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 	if climb_weight>0.:
 		rifle.position.y-=.23*climb_weight
 		rifle.rotation.x+=.76*climb_weight
+	if prone_pose.weight>0.:
+		rifle.position=rifle.position.lerp(Vector3(-.12,-.045,.25),prone_pose.weight)
+		rifle.rotation.x-=root.rotation.x*prone_pose.weight
 	if aim_set and load_pose>.8:
 		var delta=root.to_local(solution)-rifle.position
 		rifle.rotation.y=atan2(delta.x,delta.z)
 		rifle.rotation.x=-atan2(delta.y,Vector2(delta.x,delta.z).length())-fire_kick*.11
-	if fight.gun_holder:fight.gun_holder.visible=not blade.active()
+	if fight.gun_holder:fight.gun_holder.visible=not blade.active() and not fight.enemy.unarmed() and fight.enemy.drop<=0.
 	if blade.active():
 		blade.show_on(rifle,false)
 		rifle.position=Vector3(-.26+.51*blade.arc(),-.31,.33+.22*blade.arc())
@@ -1529,6 +1559,10 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 			if climb:grip=root.to_local(climb.grip)+Vector3(sign_x*.28,.03,0)
 			palm=palm.lerp(shoulder+(grip-shoulder).limit_length(.65),climb_weight)
 		var elbow=(shoulder+palm)*.5+Vector3(sign_x*.085,-.16+.05*load_pose,-.034)
+		if prone_pose.weight>0.:
+			var crawl=sin(gait+j*PI)*moving_weight
+			palm=palm.lerp(Vector3(sign_x*.26,-.055-crawl*.22,.22),prone_pose.weight)
+			elbow=elbow.lerp(Vector3(sign_x*.32,-.27-crawl*.12,.29),prone_pose.weight)
 		limb(limbs[j][0],shoulder,elbow)
 		limb(limbs[j][1],elbow,palm)
 	drive_rig()

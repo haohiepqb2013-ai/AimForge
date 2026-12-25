@@ -30,6 +30,8 @@ var blade=Blade.new()
 var travel=Travel.new()
 var velocity=Vector3.ZERO
 const Vault=preload("res://vault.gd")
+const Prone=preload("res://prone.gd")
+var prone=Prone.new()
 var climb
 var climb_weight=0.
 var climb_pitch=0.
@@ -45,6 +47,8 @@ func stop_climb():
 var fall=preload("res://fall.gd").new()
 
 func reset_motion():
+	prone.reset()
+	nearby_shot=0.
 	fall=preload("res://fall.gd").new()
 	stop_climb()
 	travel=Travel.new()
@@ -84,7 +88,7 @@ func lower_scope():
 	if is_instance_valid(reticle):reticle.queue_redraw()
 
 func aim_motion(moved):
-	sprinting=fair() and held(14) and moved>.00001 and not held(5) and not held(8) and travel.remaining<=0
+	sprinting=fair() and held(14) and crouch<.20 and prone.weight<=.02 and moved>.00001 and not held(5) and not held(8) and travel.remaining<=0
 	if fair() and held(14) and (zoomed or ads>0 or held(10)):lower_scope()
 	run_phase=fmod(run_phase+moved*2.48,TAU)
 	var offset=Vector2.ZERO
@@ -211,6 +215,40 @@ var target_visual
 var view_warm_keys={}
 var effects_pool
 var classic_head_cache={}
+var impact_view
+var nearby_shot=0.
+
+func drop_weapon_visual(id: int,origin: Vector3,direction: Vector3):
+	if id<0 or id>=GUNS.size():return
+	ensure_effects().drop_weapon(id,origin,direction)
+
+func shake_nearby_shot(origin: Vector3):
+	if not playing or not opt("Impact effects") or not (online() or combat() and opt("Damage")):return
+	var distance=cam.global_position.distance_to(origin)
+	if distance<.7 or distance>5.5:return
+	var cover=.36 if course and course.blocked(origin,cam.global_position) else 1.
+	nearby_shot=maxf(nearby_shot,(1.-distance/5.5)*cover*.7)
+
+func update_impact_view(dt: float,body):
+	nearby_shot=move_toward(nearby_shot,0.,dt*2.9)
+	if not opt("Impact effects") or not body or (not online() and not opt("Damage")):
+		if is_instance_valid(impact_view):impact_view.visible=false
+		return
+	var hit=clampf(body.flinch/.31,0.,1.)
+	var shot_reaction=nearby_shot*hit
+	if not is_instance_valid(impact_view) and hit>.01:
+		impact_view=preload("res://impact_view.gd").new()
+		impact_view.setup(self)
+	if is_instance_valid(impact_view):impact_view.update(hit,shot_reaction)
+	var t=Time.get_ticks_msec()*.001
+	cam.rotation.z+=(sin(t*53.)*.017+sin(t*37.)*.014)*(hit+shot_reaction)
+
+func ensure_effects():
+	if not is_instance_valid(effects_pool):
+		effects_pool=preload("res://gore_fx.gd").new()
+		arena.add_child(effects_pool)
+		effects_pool.setup(self)
+	return effects_pool
 func visual(key):
 	return VisualOptions.read(self,key)
 
@@ -221,11 +259,7 @@ func show_contact(c,zone,force,point,axis,normal,flags):
 	if not visual("Blood") and not visual("Decals") and not (flags&1 and visual("Helmets")) and not (flags&2 and visual("Parts")):
 		if c.visual_rig:c.visual_rig.react(axis)
 		return
-	if not is_instance_valid(effects_pool):
-		effects_pool=preload("res://gore_fx.gd").new()
-		arena.add_child(effects_pool)
-		effects_pool.setup(self)
-	effects_pool.effect(c,zone,force,point,axis,normal,flags)
+	ensure_effects().effect(c,zone,force,point,axis,normal,flags)
 
 var ui=CanvasLayer.new()
 var cam=Camera3D.new()
@@ -259,6 +293,8 @@ var dialog
 var notice
 var defaults={"Polite":false,"Enemy quality":4,"Bots":1,"Waves":false,"Damage":true,"Laser scope":1,"Bot level":1,"Auto reload":true,"Atmosphere":true,"Quality":1,"Motion":true,"Flash":true,"Scene":0,"Zone":0,"Drill":0,"Weapon":2,"Scope":1,"Bot ms":200,"Game":0,"DPI":800,"Sensitivity":0.35,"Custom yaw":0.01,"FOV":103,"Seconds":30,"Speed":1.0,"Size":1.0,"Target":1,"Gun":true,"Recoil":false,"Color":0,"Map":0,"Crosshair":7,"FPS":240,"Test":0,"Fullscreen":false,"Volume":0.3,"Head only":false,"Invert Y":false,"WASD":true}
 func opt(k):
+	if k=="Prone toggle":return cfg.get_value("options",k,false)
+	if k=="Impact effects":return cfg.get_value("options",k,true)
 	if k=="Bot attachments":return clampi(int(cfg.get_value("options",k,0)),0,1)
 	if mission and mission.active and mission.options.has(k):return mission.options[k]
 	if training and training.over.has(k):return training.over[k]
@@ -768,8 +804,22 @@ func settings():
 		label("Tối đa 5 bot. Đặt lại khi bắt đầu lượt mới.",711,456,16,DIM)
 		label("Bot cơ bản %d ms   •   Gốc %d ms ở Bài tập."%[effective_ms(),opt("Bot ms")],711,494,15,accent)
 	if active_tab==2:btn("Nhân vật & chiến đấu",450,610,330,show_visuals,true)
+	if active_tab==2:
+		var impact_toggle=CheckButton.new()
+		impact_toggle.text="Rung và nhòe khi giao tranh"
+		impact_toggle.position=Vector2(685,540)
+		impact_toggle.button_pressed=opt("Impact effects")
+		impact_toggle.toggled.connect(func(value):put("Impact effects",value))
+		ui.add_child(impact_toggle)
 	if active_tab==3:
 		binding_menu()
+		var toggle=CheckButton.new()
+		toggle.text="Ctrl + S khi ngồi   •   Bật/tắt nằm"
+		toggle.position=Vector2(315,615)
+		toggle.button_pressed=opt("Prone toggle")
+		toggle.toggled.connect(func(value):put("Prone toggle",value))
+		ui.add_child(toggle)
+		tip(toggle,"Tắt mục này để giữ Ctrl + S khi đang ngồi. Nhấn Shift để đứng dậy rồi chạy.")
 	if active_tab==4:
 		label("Băng đạn    P9  15    •    V12  32    •    ARC  30    •    L40  12    •    S7  5    •    SG8  8",686,545,13,accent)
 		btn("Phụ kiện vũ khí",686,565,330,gear.attachments_menu.bind(int(opt("Weapon"))),true,38)
@@ -1398,6 +1448,7 @@ var base_pos=Vector3.ZERO
 var jump_y=0.0
 var vy=0.0
 var crouch=0.0
+var landing_load=0.
 var lean=Vector2.ZERO
 var seen=-1
 var waiting=0.0
@@ -1559,6 +1610,7 @@ func draw_cross():
 		reticle.draw_line(v*3,v*(3+opt("Crosshair")),BG,4)
 		reticle.draw_line(v*3,v*(3+opt("Crosshair")),accent,2)
 func shoot_fx():
+	if combat() and not online():course.fight.player.mark_combat()
 	gear.inspect_left=0.
 	radio.shot(active_weapon)
 	fx_age=0.0
@@ -1651,7 +1703,7 @@ func pose_weapon(dt):
 	gear.pose_receiver(ads,fire_light)
 	gear.animate()
 	gear.pose_inspection(dt)
-	if combat():course.fight.pose_player()
+	if combat() and not online():course.fight.pose_player()
 	if blade.active() and (not combat() or not course.fight.player.busy()):
 		weapon.visible=false
 		blade.show_on(cam,true)
@@ -1817,6 +1869,7 @@ func terrain_step(goal,dt,low):
 	if state[4]:touchdown(low)
 
 func touchdown(low):
+	landing_load=.12 if low else .18
 	if travel.landed(low) or fall.tier>0:fall.sound(cam,radio,fall.tier)
 	if combat() and fall.tier==2:
 		var loss=fall.apply(course.fight.player,low,not opt("Damage"))
@@ -1872,17 +1925,25 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	fall.tick(dt)
 	var before=base_pos
 	var run=held(14)
+	var grounded=jump_y<=0. and vy<=0. and travel.remaining<=0.
+	var request=ctrl and held(1) and (held(5) or crouch>=.50 or prone.latched)
+	prone.update(dt,request,opt("Prone toggle"),run,grounded)
+	var crawling=prone.weight>.02
 	var low=Travel.wants_low(requested_low,run,terrain,base_pos+Vector3.UP*jump_y)
 	ctrl=ctrl and not run
+	if request:axes.y=maxf(0.,axes.y)
+	if crawling or request:ctrl=false
 	var aim=axes if ctrl else Vector2.ZERO
-	aim.x=clamp(aim.x+mouse_side,-1,1)
+	aim.x=clamp(aim.x+mouse_side,-1,1) if not crawling else 0.
+	if low:aim.y=0.
 	lean=lean.move_toward(aim,dt*7)
 	var body=course.fight.player if combat() else null
 	var fold=body.fold() if body else 0.
-	if travel.step(dt,requested_low,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
+	if travel.step(dt,requested_low and not crawling and not request,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
 		radio.foley(cam,"skid",.92)
 	var sliding=travel.remaining>0
 	crouch=move_toward(crouch,maxf(.86*fold,.78 if sliding else (.62 if low else 0.)),dt*7)
+	if crawling:crouch=maxf(crouch,lerpf(.62,Prone.DEPTH,prone.weight))
 	var airborne=jump_y>0 or vy>0
 	if not terrain and airborne:
 		var state=fall.step(jump_y,vy,0.,INF,dt)
@@ -1891,10 +1952,13 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 		if state[2]:touchdown(low)
 	var goal=base_pos
 	if (sliding or not ctrl or airborne) and (free_zone() or opt("WASD") or mode==4):
-		var fast=run and not low and not sliding
+		var fast=run and not low and not sliding and not crawling
 		var max_speed=course.fight.walk_speed(course.fight.player,fast) if combat() else (Travel.RUN if fast else Travel.WALK)
 		move_speed=course.fight.accelerate(move_speed,max_speed,dt) if combat() and axes.length_squared()>0 else (0. if combat() else max_speed)
 		goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*(.5 if low else 1.)*move_speed
+		if crawling:
+			var crawl=Prone.SPEED*(body.speed_scale() if body else 1.)
+			goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*crawl
 		if ctrl and not sliding:goal=base_pos
 		if sliding:goal=base_pos+travel.velocity()*dt
 		goal=fall.steer(base_pos,goal,velocity,airborne,dt)
@@ -1918,16 +1982,21 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	if terrain:
 		cam.position=terrain.eye_position(base_pos,jump_y,crouch,offset)
 	else:cam.position=course.slide(base_pos,eye,.21) if mode==4 else eye
-	if fall.remaining>0.:cam.position.y=maxf(base_pos.y+1.03,cam.position.y-fall.dip())
+	if fall.remaining>0. and not crawling:cam.position.y=maxf(base_pos.y+1.03,cam.position.y-fall.dip())
+	landing_load=maxf(0.,landing_load-dt)
+	if opt("Motion") and not crawling and jump_y<=0.:
+		var stride_load=.012*(1.-cos(run_phase*2.)) if run and not low and crouch<.20 else 0.
+		cam.position.y-=stride_load+.045*sin(PI*clampf(landing_load/.18,0.,1.))
 	if casings and casings.crossed(0,before,base_pos,jump_y<=0 and (sliding or (run and not low))):
 		radio.foley(cam,"casing",1.)
 	velocity=(base_pos-before)/maxf(.0001,dt)
 	if terrain:velocity.y=0.
 	cam.rotation.z=-lean.x*.19-.12*travel.remaining/Travel.SLIDE-.16*fold+fall.shake()
+	update_impact_view(dt,body)
 	if mode==4:aim_motion(velocity.length()*maxf(.0001,dt))
 func melee():
 	if not squad or online():return
-	if elapsed<0 or unavailable() or cooldown>0 or gear.menu or blade.time>0:return
+	if elapsed<0 or unavailable() or not course.fight.player.can_attack() or cooldown>0 or gear.menu or blade.time>0:return
 	gear.loading=0.
 	gear.changing=0.
 	lower_scope()
@@ -1961,6 +2030,7 @@ func fire():
 	if cooldown>0 or elapsed<0 or mode==1 or (mode==3 and lab.part!=0):
 		return
 	if mode==4:
+		if not course.fight.player.can_attack():return
 		if squad and not online():squad.trigger()
 		return
 	if mode==3 and lab.measured and not lab.running:return
@@ -2040,7 +2110,7 @@ func _input(e):
 			return
 		press_action(i)
 		if fair() and (i==14 or (i==10 and held(14))):lower_scope()
-		if mode==4 and i in [15,16] and elapsed>=0 and not unavailable() and not gear.menu:
+		if mode==4 and i in [15,16] and elapsed>=0 and not unavailable() and course.fight.player.can_attack() and not gear.menu:
 			if i==16:melee()
 			elif blade.time<=0:
 				gear.loading=0.
@@ -2050,7 +2120,7 @@ func _input(e):
 				radio.play("switch",.55)
 		if i==13 and not climb and combat() and elapsed>=0 and (not squad.single() or course.phase!=DuelCourse.Phase.DOWN):
 			course.fight.start_heal(course.fight.player)
-		if i==4 and mode!=3 and elapsed>=0 and jump_y<=0 and vy<=0 and travel.remaining<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
+		if i==4 and mode!=3 and elapsed>=0 and prone.weight<=.02 and jump_y<=0 and vy<=0 and travel.remaining<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
 			if start_climb():return
 			travel.quiet_jump=held(5)
 			vy=5.6
@@ -2999,9 +3069,9 @@ func verify_preview():
 		c.tick(.01,1000000)
 		c.tick(.01,1800000)
 		assert(c.walking and c.enemy_shots==1 and c.phase==c.Phase.STRAFE)
-		c.fight.enemy.hp=30
-		c.fight.enemy.drop=.01
-		c.fight.tick(c,.02)
+		c.fight.enemy.hurt(2,4)
+		assert(c.fight.enemy.drop>0.)
+		c.fight.tick(c,1.15)
 		assert(c.fight.active_id==0 and c.fight.enemy.left)
 		assert(c.fight.start_heal(c.fight.enemy))
 		c.fight.tick(c,2.45)

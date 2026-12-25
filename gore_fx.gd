@@ -4,6 +4,7 @@ const CAPS=[5,10,16]
 const LIVES=[2.,4.,7.]
 var game
 var marks=[]
+var wounds=[]
 var particles=[]
 var debris=[]
 var bleeding={}
@@ -11,6 +12,7 @@ var rng=RandomNumberGenerator.new()
 var ink
 var splatter
 var brass
+var wound_material
 
 func setup(g):
 	game=g
@@ -27,7 +29,24 @@ func setup(g):
 	var attrs=[]
 	attrs.resize(Mesh.ARRAY_MAX)
 	attrs[Mesh.ARRAY_VERTEX]=verts
+	var uv=PackedVector2Array()
+	for vertex in verts:uv.append(Vector2(vertex.x,vertex.z)+Vector2(.5,.5))
+	attrs[Mesh.ARRAY_TEX_UV]=uv
 	splatter.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,attrs)
+	var wound_shader=game.make_shader("""
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+void fragment(){
+	vec2 center=UV-0.5;
+	float r=length(center);
+	float rim=smoothstep(.18,.37,r);
+	float side=dot(center,vec2(.6,-.8));
+	vec3 shadow=vec3(.045,.009,.016);
+	vec3 border=vec3(.24,.063,.077)+vec3(.10,.036,.033)*smoothstep(-.3,.3,side);
+	ALBEDO=mix(shadow,border,rim);
+}
+""")
+	wound_material=game.material_for(wound_shader)
 	brass=StandardMaterial3D.new()
 	brass.albedo_color=Color("ffc565")
 	brass.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -156,6 +175,42 @@ func copy_piece(body,source,mesh,copied):
 	body.add_child(node)
 	node.global_transform=source.global_transform
 
+func drop_weapon(id,origin,direction):
+	var body=RigidBody3D.new()
+	body.collision_layer=0
+	body.collision_mask=0
+	add_child(body)
+	body.global_position=origin+direction*.18
+	body.rotation.y=atan2(-direction.x,-direction.z)
+	for part in ["body","cycle","mag"]:game.gear.weapon_piece(body,id,part,false)
+	body.linear_velocity=direction*.78+Vector3.UP*.22
+	body.angular_velocity=Vector3(1.4,1.2,-2.)
+	if debris.size()>=CAPS[game.visual("Debris")]:
+		var old=debris.pop_front().body
+		remove_child(old)
+		old.queue_free()
+	debris.append({"body":body,"time":8.,"last":body.position,"trail":-1.,"bounces":0})
+	set_process(true)
+
+func mark_wound(c,zone,p,normal):
+	if not game.visual("Decals"):return
+	var root=c.classic_body
+	if zone in [2,3,4,5]:
+		var parts=c.classic_part_nodes(zone)
+		root=parts[0] if p.distance_squared_to(parts[0].global_position)<p.distance_squared_to(parts[1].global_position) else parts[1]
+	if wounds.size()>=20:
+		var old=wounds.pop_front()
+		if is_instance_valid(old):old.queue_free()
+	var spot=MeshInstance3D.new()
+	spot.mesh=splatter
+	spot.material_override=wound_material
+	spot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(spot)
+	var n=normal.normalized() if normal.length_squared()>.001 else Vector3.BACK
+	spot.global_transform=Transform3D(Basis(Quaternion(Vector3.UP,n)).scaled(Vector3.ONE*.075),p+n*.008)
+	spot.set_meta("combat_wound",true)
+	wounds.append(spot)
+
 func effect(c,zone,force,p,axis,normal,flags):
 	if c.visual_rig:c.visual_rig.react(axis)
 	if flags&1 and game.visual("Helmets"):
@@ -164,6 +219,7 @@ func effect(c,zone,force,p,axis,normal,flags):
 		game.radio.play("plate",.48,p)
 	elif game.visual("Blood"):
 		spray(p,(axis-normal*.4).normalized(),force*(1.4 if zone==0 else 1.))
+	if not (flags&2):mark_wound(c,zone,p,normal)
 	if game.visual("Decals"):
 		stain(ground(p),clampf(force*.004,.09,.37))
 		stain(wall(p,axis,c),.24)

@@ -493,6 +493,7 @@ func choose(id):
 	swapped=false
 	target=id
 func reload_mag():
+	if not g.online() and g.combat() and not g.course.fight.player.can_attack():return
 	if g.blade.active():return
 	if g.online():
 		g.room.game.action("reload")
@@ -528,6 +529,7 @@ func handle(e,code):
 		return true
 	return false
 func consume():
+	if g.combat() and not g.online() and not g.course.fight.player.can_attack():return false
 	if not enabled():return true
 	if g.unavailable() or busy() or menu:return false
 	if ammo[g.active_weapon]<=0:

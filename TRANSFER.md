@@ -113,3 +113,12 @@
 
 - Bỏ nắp phẳng tại lát cắt cũ. Góc nhìn thứ nhất giữ lưới, cạnh vát và màu báng riêng của từng khẩu, rồi hạ phần báng ra khỏi đường nhìn khi vào ADS. Các phần ốp đi cùng thân súng. SG8 có thêm ba gờ ngang nhỏ nối thân với báng. Hạ súng trả lại vị trí gốc.
 - Godot 4.8 OpenGL Compatibility qua 48 tổ hợp của ba khẩu, bốn kiểu ngắm và bốn mức đồ họa. Kiểm tra FOV, vị trí thước ngắm và khôi phục tư thế thường. Bài kiểm tra tổng có AIMFORGE_TEST_OK.
+
+## Nằm trườn, thương tích và tự cứu thương
+
+- Người chơi đang ngồi giữ Ctrl + S để nằm. Trong Cài đặt → Điều khiển, bật **Ctrl + S khi ngồi • Bật/tắt nằm** để nhấn một lần nằm và nhấn lần nữa để thôi nằm. Shift hủy nằm và chạy sau khi đứng dậy. Tốc độ trườn khoảng 0,77 m/s. Bot dùng cùng thời gian chuyển tư thế và có thể nằm khi bị thương hoặc đang tự sơ cứu ngoài tầm thấy đối thủ.
+- Bỏ hiệu ứng cúi thấp thêm khi nghiêng lúc ngồi. Camera góc nhìn thứ nhất có nhịp chạy và độ nhún khi đáp đất. Tư thế AFM của bot có nhịp co chân khi nhảy và giữ chân sát sàn khi trườn.
+- Cài đặt → Hiển thị có mục **Rung và nhòe khi giao tranh**. Người chơi chỉ thấy rung và nhòe khi thực sự mất máu. Tiếng súng sát bên làm nhịp rung mạnh hơn nếu xảy ra cùng lúc. Vị trí đạn trúng có máu và vết thương đổ bóng theo bề mặt.
+- Mỗi tay tích lũy 32 sát thương mới mất khả năng giữ súng. Tay phải làm rơi vũ khí xuống sàn và đổi sang P9 tay trái nếu tay trái còn dùng được. Khi cả hai tay vượt ngưỡng, người chơi và bot đều phải chờ chữa trị mới cầm súng tiếp. Chân đi khập khiễng từ 34 sát thương một chân hoặc 52 cộng hai chân.
+- Sau 12 giây yên giao tranh, người bị thương có bộ cứu thương sẽ tự sơ cứu, tiêu hao một bộ, hồi tối đa 16 HP và phục hồi tay chân. Thao tác dùng hoạt ảnh và đạo cụ cứu thương. Bị tấn công hoặc giao chiến tiếp sẽ ngắt thao tác.
+- Giao thức Online lên 17. Host và khách cần dùng cùng bản. Kiểm tra Godot 4.8 gồm tư thế và thương tích với OpenGL Compatibility, smoke toàn dự án, hồi quy địa hình và Online, cùng ca co-op localhost về nằm, rơi súng, chuyển tay và sơ cứu. Chưa thử trên hai máy vật lý.

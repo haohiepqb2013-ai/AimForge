@@ -401,9 +401,13 @@ func coop_checks(h,a,b,others):
 	bot.actor.rotation=Vector3.ZERO
 	bot.set_phase(bot.Phase.AIM,40.)
 	bot.fight.enemy.hurt(4,0,5)
+	assert(not bot.fight.enemy.limp())
+	bot.fight.enemy.buckle=1.05
 	pump(13)
 	assert(a.g.squad.units[0].fight.enemy.buckle>0)
 	bot.fight.enemy.buckle=0.
+	# Leave a damage margin for the randomized spread in this network fixture.
+	bot.fight.enemy.hp=70
 	bot.actor.position=Vector3(0,1.60,16.25)
 	a.g.cam.rotation.x=-.2
 	a.game.action("fire")

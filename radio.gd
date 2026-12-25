@@ -198,6 +198,7 @@ func foley(owner,n,gain):
 	snd.play()
 
 func shot(id,pos=null):
+	if pos!=null:g.shake_nearby_shot(pos)
 	play("shot"+str(id),.92 if pos==null else 1.,pos)
 func fixture():
 	# Fixed, visible sound source above the boundary, outside playable lanes.

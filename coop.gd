@@ -136,6 +136,7 @@ func bot_frame():
 		var r=c.actor.rotation
 		var b=c.fight.enemy
 		var flags=int(c.blade.drawn) | int(c.sprinting)<<1 | int(b.backup)<<2 | int(b.brace)<<3 | roundi(c.climb_weight*255.)<<4
+		flags|=int(b.unarmed())<<12 | roundi(c.prone_pose.weight*255.)<<13 | int(b.field_dressing)<<21
 		rows.append(PackedFloat32Array([p.x,p.y,p.z,r.x,r.y,r.z,c.floor_y,c.phase,c.age,c.fight.active_id,
 			c.fight.active_scope,b.hp,b.buckle,b.drop,b.heal,b.flinch,b.clutch,c.fight.bot_reload,c.crouched,
 			c.visual_jump,c.glide.remaining,c.blade.time,flags,c.load_pose,c.gait,c.moving_weight,
@@ -172,6 +173,9 @@ func replicate(c,s,dt):
 	c.floor_y=lerpf(c.floor_y,s[6],alpha)
 	var flags=int(s[22])
 	c.climb_weight=((flags>>4)&255)/255.
+	b.remote_unarmed=bool(flags&(1<<12))
+	b.field_dressing=bool(flags&(1<<21))
+	c.prone_pose.weight=((flags>>13)&255)/255.
 	b.backup=bool(flags&4)
 	b.left=b.backup
 	b.brace=bool(flags&8)
@@ -258,6 +262,7 @@ func receive_state(p):
 			if not c:return
 			if p[2]==g.room.uid and p[3] in ["sprint","step","sneak"]:return
 			var listener=g.cam if p[2]==g.room.uid else c.actor
+			if p[3]=="drop":g.drop_weapon_visual(c.fight.active_id,c.rifle.global_position,c.actor.global_basis.z)
 			if p[3]=="land" and p.size()>4:preload("res://fall.gd").sound(listener,g.radio,clampi(p[4],0,2))
 			else:g.radio.foley(listener,p[3],.92)
 		"blast":show_blast(p)

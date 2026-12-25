@@ -214,6 +214,7 @@ func controls(cmd="",arg=0):
 	if not menu and not g.gear.menu:
 		for i in 15:
 			if g.raw_held(i):mask|=1<<i
+	if g.opt("Prone toggle"):mask|=1<<15
 	seq+=1
 	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),0,me.gun]
 	if g.room.coop:
@@ -228,7 +229,7 @@ func receive_input(id,p):
 		loaded[id]=true
 		return
 	if p[0]!="control" or p.size()!=(14 if g.room.coop else 11) or waiting or elapsed<0:return
-	if not p[2] is int or not p[3] is int or p[3]<0 or p[3]>32767:return
+	if not p[2] is int or not p[3] is int or p[3]<0 or p[3]>65535:return
 	if not p[4] is float or not p[5] is float or not is_finite(p[4]) or not is_finite(p[5]):return
 	if not p[6] is String or not p[7] is int or not p[8] is bool:return
 	if not p[9] is int or p[9]<0 or p[9]>=g.ZOOMS.size() or not p[10] is int:return
@@ -300,6 +301,7 @@ func receive_state(p):
 		preload("res://fall.gd").sound(g.cam if me==pawn else pawn.c.actor,g.radio,clampi(p[4],0,2))
 		return
 	if p[3]!="shot":
+		if p[3]=="drop":g.drop_weapon_visual(p[4],pawn.eye(),-Basis.from_euler(pawn.view()).z)
 		g.radio.foley(g.cam if me==pawn else pawn.c.actor,p[3],.89)
 		return
 	if p.size()==8 and p[7] is Vector3:g.casings.drop(p[7])
@@ -409,11 +411,13 @@ func first_person(dt):
 	g.zoomed=not g.blade.active() and me.travel.remaining<=0 and g.held(10) and not me.busy() and not g.held(14) and not me.fast
 	if g.held(14):g.lower_scope()
 	g.pose_weapon(dt)
+	me.c.fight.pose_player(me.body)
+	g.update_impact_view(dt,me.body)
 	g.reticle.visible=true
 	var offset=me.c.fight.run_sway(me.stride) if me.fast else Vector2.ZERO
 	g.reticle.position=Vector2(640,360)+offset*(640./tan(deg_to_rad(g.cam.fov)*.5))
 	var b=me.body
-	var note="Đang băng bó  %.1f s"%b.heal if b.heal>0 else ("Chỉ dùng P9" if b.backup else ("Chấn thương chân" if b.limp() else ""))
+	var note="Đang băng bó  %.1f s"%b.heal if b.heal>0 else ("Hai tay bị thương" if b.unarmed() else ("Chỉ dùng P9" if b.backup else ("Chấn thương chân" if b.limp() else "")))
 	status.text="%d HP    •    %d ống [%s]    •    %d hạ gục     %s"%[b.hp,b.meds,g.key_label(g.key(13)),me.kills,note]
 
 func send_snapshot():
