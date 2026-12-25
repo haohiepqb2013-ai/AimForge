@@ -1250,6 +1250,10 @@ func trigger():
 		g.review.shot(contact[3] if g.active_weapon==5 else self,zone,shot_stop)
 	if g.opt("Recoil"):
 		g.cam.rotation.x=min(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042,.074][g.active_weapon]*g.gear.Attachments.RECOIL[g.gear.parts.y])
+func needs_medical_seat():
+	var body=fight.enemy
+	return not being_dragged and not tracking and body.dressing_leg() and (body.field_dressing or (body.quiet_time>=fight.FIELD_DRESS_DELAY and blocked(known,actor.position)))
+
 func tick(dt,simulated_usec=-1):
 	var now=Time.get_ticks_usec() if simulated_usec<0 else simulated_usec
 	blade.step(dt)
@@ -1262,8 +1266,9 @@ func tick(dt,simulated_usec=-1):
 		vault_step(dt)
 		return
 	observe(dt)
-	var use_prone=being_dragged or (not tracking and (fight.enemy.field_dressing or (phase==Phase.HOLD_SILENT and fight.enemy.limp())))
-	prone_pose.update(dt,use_prone,false,not use_prone,visual_jump<=0. and glide.remaining<=0.,fight.enemy.disabled_legs())
+	var medical_seat=needs_medical_seat()
+	var use_prone=not medical_seat and (being_dragged or (not tracking and (fight.enemy.field_dressing or (phase==Phase.HOLD_SILENT and fight.enemy.limp()))))
+	prone_pose.update(dt,use_prone,false,not use_prone,visual_jump<=0. and glide.remaining<=0.,fight.enemy.disabled_legs() and not medical_seat)
 	if tracking or memory>0 or phase!=Phase.CLOSE or route.is_empty():posting=false
 	field.handle(self,dt)
 	tactics(dt)
@@ -1505,7 +1510,7 @@ func animate(dt):
 		turn=lerp_angle(turn,atan2(last_step.x,last_step.y),.6 if phase!=Phase.SWING else .18)
 	turn=field.look(self,turn,running)
 	root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*TURN_GAIN[skill],0,1))
-	var low=field.low or visual_jump>0 or phase==Phase.HIDE or (phase==Phase.HOLD_SILENT and corner) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
+	var low=needs_medical_seat() or field.low or visual_jump>0 or phase==Phase.HIDE or (phase==Phase.HOLD_SILENT and corner) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
 	if g.terrain and g.terrain.forced_low(Vector3(feet.x,floor_y,feet.y)):
 		low=true
 		crouched=1.

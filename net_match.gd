@@ -451,14 +451,16 @@ func first_person(dt):
 	g.zoomed=not g.blade.active() and me.travel.remaining<=0 and g.held(10) and not me.busy() and not g.held(14) and not me.fast
 	if g.held(14):g.lower_scope()
 	g.pose_weapon(dt)
-	me.c.fight.pose_player(me.body)
+	me.c.fight.pose_player(me.body,dt)
 	g.update_impact_view(dt,me.body)
 	g.reticle.visible=true
 	var offset=me.c.fight.run_sway(me.stride) if me.fast else Vector2.ZERO
 	g.reticle.position=Vector2(640,360)+offset*(640./tan(deg_to_rad(g.cam.fov)*.5))
 	var b=me.body
 	var note=(("Băng bó" if b.field_dressing else "Tiêm nhanh")+"  %.1f s"%b.heal) if b.heal>0 else ("Hai tay bị thương" if b.unarmed() else ("Chỉ dùng P9" if b.backup else ("Chấn thương chân" if b.limp() else "")))
-	if b.disabled_legs() and b.heal<=0. and not b.unarmed():note="Chân bị liệt • Chỉ có thể bò"
+	if g.raw_held(13) and b.dressing_leg() and b.heal<=0. and (not g.raw_held(5) or me.crouch<.56 or g.Prone.from_depth(me.crouch)>.08):
+		note="[%s] Ngồi xuống để băng chân"%g.key_label(g.key(5))
+	elif b.disabled_legs() and b.heal<=0. and not b.unarmed():note="Chân bị liệt • Chỉ có thể bò"
 	status.text="%d HP  •  %d ống [%s]  •  %d hạ gục  %s"%[b.hp,b.meds,g.key_label(g.key(13)),me.kills,note]
 
 func send_snapshot():

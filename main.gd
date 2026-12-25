@@ -268,9 +268,8 @@ var bot
 var weapon=Node3D.new()
 var dressing_view
 
-func stop_dressing_view():
-	if is_instance_valid(dressing_view) and dressing_view.visible:
-		dressing_view.hide()
+func stop_dressing_view(dt: float=0.):
+	if is_instance_valid(dressing_view) and dressing_view.finish(dt) and is_instance_valid(reticle):
 		reticle.modulate.a=1.
 
 func show_dressing_view(who):
@@ -1638,7 +1637,6 @@ func shoot_fx():
 	fx_seed+=1
 	burst.rotation.z=fx_seed*2.166
 func pose_weapon(dt):
-	stop_dressing_view()
 	if hit_mark>0:
 		hit_mark-=dt
 		if hit_mark<=0:
@@ -1725,7 +1723,9 @@ func pose_weapon(dt):
 	gear.pose_receiver(ads,fire_light)
 	gear.animate()
 	gear.pose_inspection(dt)
-	if combat() and not online():course.fight.pose_player()
+	if not online():
+		if combat():course.fight.pose_player(null,dt)
+		else:stop_dressing_view(dt)
 	if blade.active() and (not combat() or not course.fight.player.busy()):
 		weapon.visible=false
 		blade.show_on(cam,true)
@@ -1950,8 +1950,10 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	var grounded=jump_y<=0. and vy<=0. and travel.remaining<=0.
 	var request=ctrl and held(1) and (held(5) or crouch>=.50 or prone.latched)
 	var body=course.fight.player if combat() else null
-	var forced=body and body.disabled_legs()
-	prone.update(dt,request,opt("Prone toggle"),run,grounded,forced)
+	var medical_seat=body and body.requests_treatment_seat() and requested_low and not run
+	var forced=body and body.disabled_legs() and not medical_seat
+	prone.update(dt,request and not medical_seat,opt("Prone toggle"),run or medical_seat,grounded,forced)
+	if medical_seat:axes=Vector2.ZERO
 	var crawling=prone.weight>.02
 	var low=Travel.wants_low(requested_low,run,terrain,base_pos+Vector3.UP*jump_y)
 	ctrl=ctrl and not run
@@ -2927,7 +2929,8 @@ func verify_duel_health():
 	assert(rules.start_heal(me))
 	me.step(2.5)
 	assert(me.limp() and me.hp==65 and me.meds==2)
-	assert(me.start_treatment(true) and me.treatment_zone==4)
+	assert(not me.start_treatment(true))
+	assert(me.start_treatment(true,true) and me.treatment_zone==4)
 	me.step(6.)
 	assert(not me.limp() and me.hp==81 and me.meds==2)
 	for i in 2:

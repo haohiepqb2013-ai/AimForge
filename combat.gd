@@ -3,6 +3,7 @@ extends RefCounted
 const CHEST=[32,22,34,48,72,14]
 const DRESS=.66
 const FIELD_DRESS=5.4
+const DressingView=preload("res://dressing_view.gd")
 const TREAT_HOLD=.38
 const LEG_DISABLED=48
 const HANDOVER=1.13
@@ -109,22 +110,40 @@ class Fighter:
 			field_dressing=false
 		return inject
 
-	func update_treatment(dt,available):
+	func injured_zone():
+		var zone=-1
+		var amount=0
+		for i in damage.size():
+			if damage[i]>amount:
+				zone=i
+				amount=damage[i]
+		return zone
+
+	func dressing_leg():
+		return (treatment_zone if field_dressing else injured_zone())>=4
+
+	func waiting_to_seat():
+		return treatment_hold>=TREAT_HOLD and not treatment_started and dressing_leg()
+
+	func requests_treatment_seat():
+		return dressing_leg() and (field_dressing or waiting_to_seat())
+
+	func update_treatment(dt,available,seated: bool):
 		if treatment_hold<0.:return false
+		if field_dressing and dressing_leg() and (not seated or not available):
+			heal=0.
+			field_dressing=false
 		treatment_hold+=dt
 		if treatment_hold<TREAT_HOLD or treatment_started or not available:return false
-		treatment_started=start_treatment(true)
+		treatment_started=start_treatment(true,seated)
 		return treatment_started
 
-	func start_treatment(field: bool):
+	func start_treatment(field: bool,seated: bool=false):
 		if busy():return false
 		if field:
-			var amount=0
-			for zone in damage.size():
-				if damage[zone]>amount:
-					treatment_zone=zone
-					amount=damage[zone]
-			if amount<=0:return false
+			var zone=injured_zone()
+			if zone<0 or (zone>=4 and not seated):return false
+			treatment_zone=zone
 		elif not can_heal():return false
 		field_dressing=field
 		heal=FIELD_DRESS if field else DRESS
@@ -145,8 +164,8 @@ class Fighter:
 		if field_dressing:
 			heal=0.
 			field_dressing=false
-	func consider_dressing(safe: bool):
-		return safe and quiet_time>=FIELD_DRESS_DELAY and start_treatment(true)
+	func consider_dressing(safe: bool,seated: bool):
+		return safe and quiet_time>=FIELD_DRESS_DELAY and start_treatment(true,seated)
 	func speed_scale():
 		if hp<=0:return 0.
 		var activity=.33 if heal>0 else (.58 if drop>0 else 1.)
@@ -275,14 +294,24 @@ func med_kit(parent):
 	tool.name="DressingTool"
 	kit.add_child(tool)
 	for x in [-.006,.006]:g.mesh(tool,Vector3(x,.012,0),Vector3(.005,.094,.009),Color("a6afb1"))
-	var fragment=g.mesh(tool,Vector3(.0,.06,.0),Vector3(.012,.02,.012),Color("bd956b"))
+	var fragment=Node3D.new()
 	fragment.name="Fragment"
-	var bandage=g.mesh(kit,Vector3.ZERO,Vector3(.07,.032,.062),Color("c9c4a5"))
+	tool.add_child(fragment)
+	fragment.position.y=.06
+	kit_profile(fragment,Vector3.ZERO,[Vector2(0.,-.010),Vector2(.007,-.010),Vector2(.007,.005),Vector2(0.,.005)],Color("a87552"))
+	kit_profile(fragment,Vector3.ZERO,[Vector2(0.,.002),Vector2(.006,.002),Vector2(.004,.010),Vector2(0.,.013)],Color("66625e"))
+	var bandage=kit_profile(kit,Vector3.ZERO,[Vector2(.015,-.018),Vector2(.037,-.018),Vector2(.037,.018),Vector2(.015,.018),Vector2(.015,-.018)],Color("c9c5b6"))
 	bandage.name="FieldBandage"
 	tool.visible=false
 	bandage.visible=false
 	kit.visible=false
 	return kit
+
+func kit_profile(parent,at: Vector3,profile: Array,tint: Color):
+	var part=g.mesh(parent,at,Vector3.ONE,tint)
+	part.material_override=part.mesh.material
+	part.mesh=DressingView.revolve(profile,[8,12,18,28][int(g.opt("Quality"))])
+	return part
 
 func animate_treatment(kit,phase: float,field_dressing: bool):
 	var tool=kit.get_node("DressingTool")
@@ -551,7 +580,9 @@ func player_tick(dt):
 		player.drop_pending=false
 		g.drop_weapon_visual(g.active_weapon,g.cam.position,-g.cam.global_basis.z)
 	if g.gear.menu and player.treatment_hold>=0.:player.release_treatment()
-	if player.update_treatment(dt,not g.climb and not g.gear.menu):
+	var grounded=not g.climb and g.jump_y<=0. and g.vy<=0. and g.travel.remaining<=0.
+	var seated=grounded and g.raw_held(5) and not g.held(14) and g.crouch>=.56 and g.prone.weight<=.08
+	if player.update_treatment(dt,grounded and not g.gear.menu,seated):
 		g.gear.loading=0.
 		g.gear.changing=0.
 		g.blade.drawn=false
@@ -575,7 +606,9 @@ func tick(c,dt):
 		if g.online() and g.room.coop:c.bot_sound("drop",1.)
 		else:g.drop_weapon_visual(active_id,c.rifle.global_position,c.actor.global_basis.z)
 	var safe=not c.tracking and bot_reload<=0. and c.blocked(c.known,c.actor.position)
-	if enemy.consider_dressing(safe):c.bot_sound("wrap",.65)
+	var seat_ready=enemy.dressing_leg() and safe and enemy.quiet_time>=FIELD_DRESS_DELAY
+	var seated=c.crouched>=.87 and c.prone_pose.weight<=.08 and c.visual_jump<=0. and c.glide.remaining<=0.
+	if enemy.consider_dressing(safe,seated):c.bot_sound("wrap",.65)
 	elif safe and enemy.hp<=44 and not enemy.unarmed():start_heal(enemy)
 	mirror_weapon(c)
 	if enemy.step(dt):
@@ -598,6 +631,7 @@ func tick(c,dt):
 			bot_ammo[active_id]=g.gear.CAP[active_id]
 	reload_enemy(c)
 	if c.climb:return true
+	if seat_ready and (not seated or enemy.field_dressing):return true
 	if enemy.unarmed() and not recovering:retreat(c,c.known)
 	if not recovering:return false
 	recover_time+=dt
@@ -794,6 +828,7 @@ func render(c):
 		if who.drop>0:note="Rơi súng   %.1f s"%who.drop
 		if who.unarmed():note="Hai tay bị thương   •   Cần chữa trị"
 		if who.heal>0:note=("Xử lý "+LABELS[who.treatment_zone] if who.field_dressing else "Tiêm nhanh")+"   %.1f s"%who.heal
+		elif not j and who.waiting_to_seat():note="[%s] Ngồi xuống để băng chân"%g.key_label(g.key(5))
 		if not j and notify_time>0 and not who.busy():note=last_notice
 		if who.hp<=0:note="Đã bị hạ"
 		if j==0 and not g.opt("Damage"):
@@ -814,13 +849,14 @@ func render(c):
 		var cause="   •   Trúng đầu" if victim.last==0 else ""
 		if victim.fell:cause="   •   Rơi từ độ cao"
 		g.cue.text=("Bạn bị hạ" if last_loss else "Hạ bot")+cause+"   /   %.1f s"%maxf(.0,c.limit-c.age)
-func pose_player(who=null):
+func pose_player(who=null,dt: float=0.):
 	if who==null:who=player
 	var gun=g.weapon
 	if who.hp>0 and who.field_dressing and who.heal>0.:
 		if is_instance_valid(player_kit):player_kit.hide()
 		g.show_dressing_view(who)
 		return
+	g.stop_dressing_view(dt)
 	g.gear.support.visible=true
 	if not is_instance_valid(player_kit) or player_kit.get_parent()!=gun:
 		player_kit=gun.get_node_or_null("Dressing")
@@ -898,7 +934,11 @@ func palm_pos(c,j,grip,shoulder):
 		var target=Vector3(.075 if support else -.028,-.56+.069*sin(t*TAU*3),.282)
 		if enemy.field_dressing:
 			var sites=[Vector3(0,-.08,.09),Vector3(0,-.46,.16),Vector3(-.29,-.56,.18),Vector3(.29,-.56,.18),Vector3(-.16,-1.05,.18),Vector3(.16,-1.05,.18)]
-			target=sites[enemy.treatment_zone]+Vector3(.045 if support else -.045,.03*cos(t*TAU*3),0)
+			var site=sites[enemy.treatment_zone]
+			if enemy.treatment_zone>=4:
+				var knee=c.joints[enemy.treatment_zone-4][1]
+				site=c.actor.to_local(knee.global_position)+Vector3(0.,.03,.057)
+			target=site+Vector3(.045 if support else -.045,.03*cos(t*TAU*3),0)
 		if support:
 			bot_kit.position=target+Vector3.UP*.06
 			bot_kit.rotation.z=-.63

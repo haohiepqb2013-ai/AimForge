@@ -160,7 +160,9 @@ func simulate(dt):
 	if body.drop_pending:
 		body.drop_pending=false
 		g.room.game.emit_sound(id,"drop",gun)
-	if not drag_target and body.update_treatment(dt,not climb and climb_weight<=0.):
+	var grounded=not climb and climb_weight<=0. and jump<=0. and vy<=0. and travel.remaining<=0.
+	var seated=grounded and down(5) and not down(14) and crouch>=.56 and prone.weight<=.08
+	if not drag_target and body.update_treatment(dt,grounded,seated):
 		reload_time=0.
 		swap_time=0.
 		c.blade.drawn=false
@@ -202,7 +204,10 @@ func simulate(dt):
 	var axes=Vector2(int(down(3))-int(down(2)),int(down(0))-int(down(1))).normalized()
 	var low=wants_low()
 	var request=down(8) and down(1) and (down(5) or crouch>=.50 or prone.latched)
-	prone.update(dt,request,down(15),down(14),jump<=0. and vy<=0. and travel.remaining<=0.,body.disabled_legs() or dragged)
+	var medical_seat=body.requests_treatment_seat() and down(5) and not down(14) and not dragged
+	var forced=dragged or (body.disabled_legs() and not medical_seat)
+	prone.update(dt,request and not medical_seat,down(15),down(14) or medical_seat,grounded,forced)
+	if medical_seat:axes=Vector2.ZERO
 	var crawling=prone.weight>.02
 	if request:axes.y=maxf(0.,axes.y)
 	var free_lean=down(8) and not down(14) and not crawling and not request
