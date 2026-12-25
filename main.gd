@@ -936,6 +936,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 uniform int quality;
 uniform float flash_strength=0.0;
+uniform float rear_limit=1.0;
 uniform sampler2D texture_field : filter_linear_mipmap,repeat_enable;
 uniform vec3 bounce;
 varying vec3 local;
@@ -943,6 +944,7 @@ void vertex(){
 	local=VERTEX;
 }
 void fragment(){
+	if(local.z>rear_limit)discard;
 	vec3 c=COLOR.rgb;
 	if(quality>0){
 		vec3 n=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
@@ -1555,10 +1557,10 @@ func pose_weapon(dt):
 	var ads_pose=Vector3(0,-AIM_HEIGHT[last_scope],-0.39)
 	if not gear.pulse() and mode!=3:
 		ads_pose.z=gear.IRON_ADS_DEPTH[active_weapon]
-		ads_pose.y=-.132 if gear.parts.x==1 else -.092
+		ads_pose.y=-gear.Attachments.RED_DOT_HEIGHT if gear.parts.x==1 else -.092
 		if gear.parts.x==0:
 			var lift=.024 if active_weapon==0 else .043
-			var front=[.273,.488,.718,.818,1.018,.745][active_weapon]
+			var front=[.25,.35,.35,.35,.35,.745][active_weapon]
 			ads_pose.y-=lift
 			iron_pitch=atan2(lift,front)
 	if gear.embedded_sights():
@@ -1585,6 +1587,7 @@ func pose_weapon(dt):
 		fire_light=max(0.0,1.0-a/0.058)*gear.Attachments.FLASH[barrel] if opt("Flash") else 0.0
 		weapon_mat.set_shader_parameter("flash_strength",fire_light)
 		gear.arm_material.set_shader_parameter("flash_strength",fire_light)
+	gear.pose_receiver(ads,fire_light)
 	gear.animate()
 	gear.pose_inspection(dt)
 	if combat():course.fight.pose_player()

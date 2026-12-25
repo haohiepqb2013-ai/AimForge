@@ -84,3 +84,10 @@
 - Năm lựa chọn nòng thay đổi thời gian ADS, độ giật, độ tán đạn ghém của SG8 hoặc độ sáng chớp đầu nòng. Mục phụ kiện hiện hệ số so với nòng tiêu chuẩn trước khi vào trận.
 - Bật Tự chọn theo vai trò ở mục Bot tập luyện và Vượt ải để bot nhận bộ phụ kiện theo khẩu, vị trí trong đội và ải. Tính năng phụ kiện hiện áp dụng offline. Duel Online và Co-op dùng cấu hình súng cơ bản, đồng thời nhận phần căn lại ADS.
 - Godot 4.8 OpenGL Compatibility xác nhận ADS 1× giữ FOV trên cả sáu khẩu, red dot, ống 2× và 4×, đèn, nạp đạn và cấu hình bot trong Duel tập luyện và Vượt ải Nhà xe 07. Smoke tổng đạt.
+
+## Phong cách súng và kiểu ngắm
+
+- Red dot 1× dùng khung kính vát và đế của mẫu AFM cổ điển. Bổ sung kính bán trong phản sáng nhẹ, núm chỉnh bên hông có vạch chỉ và khía ở Ultra. Giữ chấm đỏ nhỏ giữa kính khi ADS.
+- P9, V12, ARC, L40 và S7 dùng thân, thoi và băng đạn AFM chi tiết với ốp và dải màu riêng ở Đẹp, chốt và đường khía ở Ultra. SG8 giữ mẫu riêng và thêm ốp báng, gân nóc cùng dải khía.
+- ADS cơ khí giữ khe chữ U. Red dot căn qua cửa kính, ống 2× và 4× dùng khung phóng đại riêng. Vật liệu thân súng góc nhìn thứ nhất loại phần báng sát camera khi ADS với các súng dài, giữ thân súng đầy đủ khi thoát ADS hoặc ở góc nhìn thứ ba. FOV và hướng bắn giữ nguyên.
+- Kiểm tra 24 tổ hợp sáu súng với bốn mức đồ họa, gồm red dot, chớp đầu nòng, bắn và nạp đạn. Kiểm tra riêng thước cơ khí, red dot và hai ống phóng đại trên OpenGL Compatibility, đồng thời đối chiếu ảnh ARC trước và trong ADS.

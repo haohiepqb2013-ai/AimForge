@@ -7,6 +7,19 @@ const RECOIL=[1.,1.18,.92,.72,.96]
 const SPREAD=[1.,1.14,.80,1.07,1.]
 const FLASH=[1.,1.16,1.,1.15,.25]
 const MUZZLE_EXTRA=[0.,.055,.156,.087,.173]
+const RED_DOT_HEIGHT=.146
+const REFLEX_GLASS="""
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+void fragment(){
+	vec2 p=UV*2.0-1.0;
+	float edge=smoothstep(.50,1.0,max(abs(p.x),abs(p.y)));
+	float angle=1.0-abs(dot(normalize(VIEW),NORMAL));
+	float streak=exp(-pow((p.y+p.x*.46+.61)*7.0,2.0))*angle;
+	ALBEDO=mix(vec3(.08,.25,.29),vec3(.53,.77,.80),streak+.27*edge);
+	ALPHA=clamp(.035+.15*edge+.13*angle+.13*streak,.035,.39);
+}
+"""
 const LENS="""
 shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
@@ -42,12 +55,10 @@ static func build_visual(g,parent: Node3D,gun: int,parts: Vector3i) -> Node3D:
 	var trim=Color("687681")
 	if parts.x>0:
 		var z=-.11 if gun==0 else -.20
-		g.mesh(holder,Vector3(0,.083,z),Vector3(.092,.037,.15),dark)
 		if parts.x==1:
-			for side in [-1.,1.]:
-				g.mesh(holder,Vector3(side*.042,.133,z),Vector3(.018,.076,.064),dark)
-			g.mesh(holder,Vector3(0,.172,z),Vector3(.102,.015,.064),dark)
+			mount_reflex(g,holder,gun,parent==g.weapon)
 		else:
+			g.mesh(holder,Vector3(0,.083,z),Vector3(.092,.037,.15),dark)
 			tube(holder,Vector3(0,.142,z),.124,.23 if parts.x==2 else .33,dark)
 			tube(holder,Vector3(0,.142,z+.09),.136,.037,trim)
 	if parts.z:
@@ -59,6 +70,38 @@ static func build_visual(g,parent: Node3D,gun: int,parts: Vector3i) -> Node3D:
 		tube(holder,Vector3(0,.008,-g.MUZZLES[gun]-length*.28),width,length,dark)
 		if parts.y in [3,4]:tube(holder,Vector3(0,.008,-g.MUZZLES[gun]-length*.67),width*1.05,.027,trim)
 	return holder
+
+static func mount_reflex(g,holder: Node3D,gun: int,viewmodel: bool):
+	var mount=Node3D.new()
+	mount.name="ReflexSight"
+	mount.position.z=-.045 if gun==0 else -.085
+	holder.add_child(mount)
+	g.art(mount,"lens1",g.weapon_mat if viewmodel else null)
+	var base=Color("20282b")
+	var brass=Color("a38d66")
+	g.mesh(mount,Vector3(0,.065,-.051),Vector3(.143,.014,.130),base)
+	var cap=tube(mount,Vector3(.072,.097,-.076),.036,.023,base)
+	cap.rotation=Vector3(0,0,PI*.5)
+	var collar=tube(mount,Vector3(.084,.097,-.076),.030,.006,brass)
+	collar.rotation=Vector3(0,0,PI*.5)
+	var quality=int(g.opt("Quality")) if viewmodel else g.enemy_tier()
+	if quality>=2:
+		# A witness mark on the dial and shallow serrations on its grip.
+		g.mesh(mount,Vector3(.088,.099,-.076),Vector3(.004,.005,.021),base)
+		if quality==3:
+			for i in range(8):
+				var a=i*TAU/8.
+				var grip=g.mesh(mount,Vector3(.073,.097+cos(a)*.018,-.076+sin(a)*.018),Vector3(.019,.003,.004),brass)
+				grip.rotation.x=a
+	var glass=MeshInstance3D.new()
+	glass.name="ReflexGlass"
+	var panel=QuadMesh.new()
+	panel.size=Vector2(.096,.086)
+	glass.position=Vector3(0,RED_DOT_HEIGHT,-.076)
+	glass.mesh=panel
+	glass.material_override=g.gear.reflex_glass_material()
+	glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mount.add_child(glass)
 
 static func tube(parent: Node3D,pos: Vector3,width: float,length: float,color: Color):
 	var mesh=CylinderMesh.new()
@@ -77,3 +120,4 @@ static func tube(parent: Node3D,pos: Vector3,width: float,length: float,color: C
 	node.rotation.x=PI*.5
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
+	return node
