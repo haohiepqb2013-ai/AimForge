@@ -114,9 +114,18 @@ func command(cmd,arg):
 		return
 	if cmd=="gun" and arg>=0 and arg<g.GUNS.size():c.blade.drawn=false
 	if c.blade.active() and cmd=="reload":return
+	if cmd=="treat_press":
+		if not busy():body.press_treatment()
+		return
+	if cmd=="treat_release":
+		if drag_target:
+			drag_target=null
+			body.treatment_hold=-1.
+			return
+		if body.release_treatment() and not busy() and body.start_treatment(false):g.room.game.emit_sound(id,"wrap")
+		return
 	if busy():return
-	if cmd=="heal" and body.can_heal():
-		body.heal=c.fight.DRESS
+	if cmd=="heal" and body.start_treatment(false):
 		g.room.game.emit_sound(id,"wrap")
 	if not body.can_attack():return
 	if cmd=="gun" and not body.backup and arg>=0 and arg<g.GUNS.size() and gun!=arg:
@@ -126,6 +135,9 @@ func command(cmd,arg):
 	if cmd=="reload" and clip[gun]<g.gear.CAP[gun]:
 		reload_time=g.gear.SECS[gun]
 		g.room.game.emit_sound(id,"out")
+
+var drag_target
+var dragged=false
 
 func simulate(dt):
 	fall.tick(dt)
@@ -137,7 +149,9 @@ func simulate(dt):
 	if noise_time<=0:noise=0
 	c.blade.step(dt)
 	stale+=dt
-	if stale>.38:keys=0
+	if stale>.38:
+		keys=0
+		body.release_treatment()
 	if body.drop>0:
 		c.blade.drawn=false
 		reload_time=0.
@@ -146,9 +160,9 @@ func simulate(dt):
 	if body.drop_pending:
 		body.drop_pending=false
 		g.room.game.emit_sound(id,"drop",gun)
-	if body.consider_dressing(not down(9) and not down(14) and not busy()):g.room.game.emit_sound(id,"wrap")
+	if not drag_target and body.update_treatment(dt,not busy()):g.room.game.emit_sound(id,"wrap")
 	if body.step(dt):
-		if body.saved>=0:
+		if body.saved>=0 and not body.arm_disabled(2):
 			gun=body.saved
 			body.saved=-1
 		g.room.game.emit_sound(id,"heal")
@@ -184,7 +198,7 @@ func simulate(dt):
 	var axes=Vector2(int(down(3))-int(down(2)),int(down(0))-int(down(1))).normalized()
 	var low=wants_low()
 	var request=down(8) and down(1) and (down(5) or crouch>=.50 or prone.latched)
-	prone.update(dt,request,down(15),down(14),jump<=0. and vy<=0. and travel.remaining<=0.)
+	prone.update(dt,request,down(15),down(14),jump<=0. and vy<=0. and travel.remaining<=0.,body.disabled_legs() or dragged)
 	var crawling=prone.weight>.02
 	if request:axes.y=maxf(0.,axes.y)
 	var free_lean=down(8) and not down(14) and not crawling and not request
@@ -208,7 +222,9 @@ func simulate(dt):
 	ads=not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
 	var speed=c.fight.walk_speed(body,fast)*(.5 if low else 1.)
 	if crawling:speed=g.Prone.SPEED*body.speed_scale()
+	if drag_target:speed=minf(speed,1.10)
 	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
+	if dragged:goal=base
 	if sliding:goal=base+travel.velocity()*dt
 	goal=fall.steer(base,goal,velocity,airborne,dt)
 	var bounds=g.custom.bounds.grow(-.46) if g.custom else Rect2(-19.4,-36.4,38.8,42.1)
@@ -390,7 +406,7 @@ func snapshot():
 	flags|=int(body.field_dressing)<<23
 	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
-		body.flinch,body.wrapped,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])
+		body.flinch,body.wrapped | body.treatment_zone<<3,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])
 
 func apply(s):
 	dest=Vector3(s[1],s[2],s[3])
@@ -435,7 +451,8 @@ func apply(s):
 	body.drop=s[22]
 	body.clutch=s[23]
 	body.flinch=s[24]
-	body.wrapped=int(s[25])
+	body.wrapped=int(s[25])&7
+	body.treatment_zone=(int(s[25])>>3)&7
 	body.wound=s[26]
 	body.slow=s[27]
 	for i in 6:body.damage[i]=int(s[28+i])

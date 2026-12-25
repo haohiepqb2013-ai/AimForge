@@ -141,7 +141,7 @@ func bot_frame():
 			c.fight.active_scope,b.hp,b.buckle,b.drop,b.heal,b.flinch,b.clutch,c.fight.bot_reload,c.crouched,
 			c.visual_jump,c.glide.remaining,c.blade.time,flags,c.load_pose,c.gait,c.moving_weight,
 			c.last_step.x,c.last_step.y,c.shift.x,c.shift.y,c.rifle.rotation.x,c.rifle.rotation.y,
-			c.actor_flash,c.doors[c.door].position.y,b.wrapped,c.door_progress,b.pack_visual(c.rig_mantle)]))
+			c.actor_flash,c.doors[c.door].position.y,b.wrapped | b.treatment_zone<<3,c.door_progress,b.pack_visual(c.rig_mantle)]))
 	return ["bots",g.room.epoch,host_tick,g.squad.progress,rows]
 
 func replicate(c,s,dt):
@@ -179,7 +179,8 @@ func replicate(c,s,dt):
 	b.backup=bool(flags&4)
 	b.left=b.backup
 	b.brace=bool(flags&8)
-	b.wrapped=int(s[34])
+	b.wrapped=int(s[34])&7
+	b.treatment_zone=(int(s[34])>>3)&7
 	c.fight.primary=int(s[9])
 	c.fight.mirror_weapon(c,int(s[10]))
 	b.buckle=s[12]

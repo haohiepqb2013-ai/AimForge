@@ -201,9 +201,10 @@ func input(e,code):
 			if i==14 or (i==10 and g.held(14)):g.lower_scope()
 			if i==4:action("jump")
 			if i==9:action("fire")
-			if i==13:action("heal")
+			if i==13 and not e.is_echo():action("treat_press")
 			if i==15:action("knife")
 			if i==16:action("quick")
+		elif i==13:action("treat_release")
 		break
 
 func action(cmd,arg=0):
@@ -337,9 +338,47 @@ func server(dt):
 		if waiting:return
 	elapsed+=dt
 	if elapsed<0:return
+	if g.room.coop:update_rescue()
 	for u in units.values():u.simulate(dt)
+	if g.room.coop:move_rescues(dt)
 	for u in units.values():u.pose(dt)
 	resolve_combat(dt)
+
+func update_rescue():
+	for pawn in units.values():pawn.dragged=false
+	for medic in units.values():
+		var patient=medic.drag_target
+		medic.drag_target=null
+		if not medic.down(13) or not medic.down(1) or not medic.body.can_attack() or medic.body.disabled_legs() or medic.jump>0.:
+			continue
+		if not rescue_pair_valid(medic,patient):
+			patient=null
+			for ally in units.values():
+				if rescue_pair_valid(medic,ally):
+					patient=ally
+					break
+		if patient:
+			medic.body.treatment_hold=-1.
+			medic.drag_target=patient
+			patient.dragged=true
+
+func rescue_pair_valid(medic,patient):
+	if not patient or medic==patient or patient.dragged or patient.body.hp<=0 or patient.jump>0.:return false
+	if not (patient.body.disabled_legs() or patient.body.unarmed()):return false
+	return absf(medic.base.y-patient.base.y)<.28 and medic.base.distance_to(patient.base)<1.52 and not medic.c.blocked(medic.eye(),patient.eye())
+
+func move_rescues(dt):
+	for medic in units.values():
+		var patient=medic.drag_target
+		if not patient:continue
+		var towards=medic.base-patient.base
+		if towards.length()<.75:continue
+		var goal=patient.base.move_toward(medic.base,dt*1.1)
+		if g.terrain:
+			goal.y=g.ground_y(goal)
+			if absf(goal.y-patient.base.y)>.22 or not g.terrain.clear_body(goal,.42):continue
+		else:goal=patient.c.slide(patient.base,goal,.40)
+		patient.base=goal
 
 func resolve_combat(_dt):
 	for u in units.values():u.shoot(units.values())
@@ -417,8 +456,9 @@ func first_person(dt):
 	var offset=me.c.fight.run_sway(me.stride) if me.fast else Vector2.ZERO
 	g.reticle.position=Vector2(640,360)+offset*(640./tan(deg_to_rad(g.cam.fov)*.5))
 	var b=me.body
-	var note="Đang băng bó  %.1f s"%b.heal if b.heal>0 else ("Hai tay bị thương" if b.unarmed() else ("Chỉ dùng P9" if b.backup else ("Chấn thương chân" if b.limp() else "")))
-	status.text="%d HP    •    %d ống [%s]    •    %d hạ gục     %s"%[b.hp,b.meds,g.key_label(g.key(13)),me.kills,note]
+	var note=(("Băng bó" if b.field_dressing else "Tiêm nhanh")+"  %.1f s"%b.heal) if b.heal>0 else ("Hai tay bị thương" if b.unarmed() else ("Chỉ dùng P9" if b.backup else ("Chấn thương chân" if b.limp() else "")))
+	if b.disabled_legs() and b.heal<=0. and not b.unarmed():note="Chân bị liệt • Chỉ có thể bò"
+	status.text="%d HP  •  %d ống [%s]  •  %d hạ gục  %s"%[b.hp,b.meds,g.key_label(g.key(13)),me.kills,note]
 
 func send_snapshot():
 	g.room.broadcast(frame(),true)

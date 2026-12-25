@@ -55,7 +55,29 @@ func _init(game):
 	badge=g.label("",31,133,16,g.accent)
 	badge.z_index=3
 
+func assign_rescue():
+	for unit in units:
+		unit.rescue_target=null
+		unit.being_dragged=false
+	for patient in units:
+		if patient.phase in [patient.Phase.OPEN,patient.Phase.DOWN] or not patient.fight.enemy.unarmed():continue
+		if patient.fight.enemy.heal>0. or patient.blocked(patient.known,patient.actor.position):continue
+		var escort=null
+		var nearest=8.
+		for ally in units:
+			if ally==patient or ally.phase in [ally.Phase.OPEN,ally.Phase.DOWN] or ally.rescue_target:continue
+			if not ally.fight.enemy.can_attack() or ally.fight.enemy.disabled_legs():continue
+			if absf(ally.floor_y-patient.floor_y)>.38:continue
+			var distance=ally.anchor().distance_to(patient.anchor())
+			if distance<nearest:
+				nearest=distance
+				escort=ally
+		if escort:
+			escort.rescue_target=patient
+			patient.being_dragged=nearest<1.35 and not escort.blocked(escort.actor.position,patient.actor.position)
+
 func coordinate():
+	assign_rescue()
 	var ids=[]
 	for unit in units:
 		if unit.phase!=unit.Phase.DOWN:ids.append(unit.slot)

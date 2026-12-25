@@ -28,6 +28,25 @@ var posting=false
 var load_pose=0.0
 var crouched=0.0
 var prone_pose=preload("res://prone.gd").new()
+var rescue_target
+var rescue_replan=0.
+var being_dragged=false
+
+func rescue_step(dt):
+	rescue_replan=maxf(0.,rescue_replan-dt)
+	if not rescue_target:
+		rescue_replan=0.
+		return false
+	var patient=rescue_target
+	if anchor().distance_to(patient.anchor())>1.05:
+		if rescue_replan<=0.:
+			plan(patient.anchor(),patient.floor_y)
+			rescue_replan=.35
+		follow(dt)
+	else:
+		route.clear()
+		if tracking and clear_fire():lock_step(Time.get_ticks_usec())
+	return true
 var last_step=Vector2.ZERO
 var muzzle
 var rifle
@@ -1122,6 +1141,7 @@ func follow(dt):
 		fast=false
 		low=true
 		vmax=minf(vmax,g.Prone.SPEED*fight.enemy.speed_scale())
+	if being_dragged:vmax=maxf(vmax,1.10)
 	momentum=fight.accelerate(momentum,vmax,dt)
 	var budget=dt*momentum
 	if glide.remaining>0:
@@ -1236,8 +1256,8 @@ func tick(dt,simulated_usec=-1):
 		vault_step(dt)
 		return
 	observe(dt)
-	var use_prone=not tracking and (fight.enemy.heal>0. or (phase==Phase.HOLD_SILENT and fight.enemy.limp()))
-	prone_pose.update(dt,use_prone,false,not use_prone,visual_jump<=0. and glide.remaining<=0.)
+	var use_prone=being_dragged or (not tracking and (fight.enemy.field_dressing or (phase==Phase.HOLD_SILENT and fight.enemy.limp())))
+	prone_pose.update(dt,use_prone,false,not use_prone,visual_jump<=0. and glide.remaining<=0.,fight.enemy.disabled_legs())
 	if tracking or memory>0 or phase!=Phase.CLOSE or route.is_empty():posting=false
 	field.handle(self,dt)
 	tactics(dt)
@@ -1245,6 +1265,7 @@ func tick(dt,simulated_usec=-1):
 	walking=false
 	sprinting=false
 	var treating=fight!=null and fight.tick(self,dt)
+	if not treating and rescue_step(dt):treating=true
 	blade.drawn=skill>=3 and tracking and actor.position.distance_to(known)<2.35 and not fight.enemy.busy() and fight.bot_reload<=0 and phase!=Phase.DOWN
 	alert=maxf(0,alert-dt)
 	actor_flash=maxf(0,actor_flash-dt)
@@ -1503,7 +1524,7 @@ func animate(dt):
 	root.position.y=floor_y+LOCK_HEIGHT+visual_jump-gravity.dip()-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-.184*shift.length_squared()/(LEAN*LEAN)
 	root.rotation.x=.38*fight.enemy.fold()+(.16+.035*cos(2.*gait))*moving_weight
 	var prone=prone_pose.weight
-	root.position.y=lerpf(root.position.y,floor_y+.51+.026*sin(gait)*moving_weight,prone)
+	root.position.y=lerpf(root.position.y,floor_y+.32+.012*sin(gait)*moving_weight,prone)
 	root.rotation.x=lerpf(root.rotation.x,1.42,prone)
 	var lean_axis=Vector2(cos(root.rotation.y),-sin(root.rotation.y))
 	var signed_lean=shift.dot(lean_axis)
@@ -1530,7 +1551,7 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 		rifle.position.y-=.23*climb_weight
 		rifle.rotation.x+=.76*climb_weight
 	if prone_pose.weight>0.:
-		rifle.position=rifle.position.lerp(Vector3(-.12,-.045,.25),prone_pose.weight)
+		rifle.position=rifle.position.lerp(Vector3(-.12,-.055,.12),prone_pose.weight)
 		rifle.rotation.x-=root.rotation.x*prone_pose.weight
 	if aim_set and load_pose>.8:
 		var delta=root.to_local(solution)-rifle.position
@@ -1559,10 +1580,10 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 			if climb:grip=root.to_local(climb.grip)+Vector3(sign_x*.28,.03,0)
 			palm=palm.lerp(shoulder+(grip-shoulder).limit_length(.65),climb_weight)
 		var elbow=(shoulder+palm)*.5+Vector3(sign_x*.085,-.16+.05*load_pose,-.034)
-		if prone_pose.weight>0.:
+		if prone_pose.weight>0. and fight.enemy.heal<=0. and (load_pose<.7 or fight.enemy.unarmed()):
 			var crawl=sin(gait+j*PI)*moving_weight
-			palm=palm.lerp(Vector3(sign_x*.26,-.055-crawl*.22,.22),prone_pose.weight)
-			elbow=elbow.lerp(Vector3(sign_x*.32,-.27-crawl*.12,.29),prone_pose.weight)
+			palm=palm.lerp(Vector3(sign_x*.26,-.055-crawl*.22,.12),prone_pose.weight)
+			elbow=elbow.lerp(Vector3(sign_x*.31,-.24-crawl*.09,.14),prone_pose.weight)
 		limb(limbs[j][0],shoulder,elbow)
 		limb(limbs[j][1],elbow,palm)
 	drive_rig()

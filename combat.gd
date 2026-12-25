@@ -1,7 +1,10 @@
 extends RefCounted
 # Shared damage and movement rules, applied after a ray intersects a real hit volume.
 const CHEST=[32,22,34,48,72,14]
-const DRESS=2.35
+const DRESS=.66
+const FIELD_DRESS=5.4
+const TREAT_HOLD=.38
+const LEG_DISABLED=48
 const HANDOVER=1.13
 const LABELS=["Đầu","Thân","Tay phải","Tay trái","Chân phải","Chân trái"]
 const REGEN=45
@@ -87,10 +90,54 @@ class Fighter:
 	var saved=-1
 	var quiet_time=0.
 	var field_dressing=false
+	var treatment_zone=1
+	var treatment_hold=-1.
+	var treatment_started=false
+	func disabled_legs():
+		return (severed&48)!=0 or maxi(damage[4],damage[5])>=LEG_DISABLED
+
+	func press_treatment():
+		if treatment_hold<0. and not busy():
+			treatment_hold=0.
+			treatment_started=false
+
+	func release_treatment():
+		var inject=treatment_hold>=0. and treatment_hold<TREAT_HOLD and not treatment_started
+		treatment_hold=-1.
+		if field_dressing:
+			heal=0.
+			field_dressing=false
+		return inject
+
+	func update_treatment(dt,available):
+		if treatment_hold<0.:return false
+		treatment_hold+=dt
+		if treatment_hold<TREAT_HOLD or treatment_started or not available:return false
+		treatment_started=start_treatment(true)
+		return treatment_started
+
+	func start_treatment(field: bool):
+		if busy():return false
+		if field:
+			var amount=0
+			for zone in damage.size():
+				if damage[zone]>amount:
+					treatment_zone=zone
+					amount=damage[zone]
+			if amount<=0:return false
+		elif not can_heal():return false
+		field_dressing=field
+		heal=FIELD_DRESS if field else DRESS
+		return true
+
+	func treatment_progress():
+		return clampf(1.-heal/(FIELD_DRESS if field_dressing else DRESS),0.,1.)
 	var drop_pending=false
 	var remote_unarmed=false
 	func unarmed():
-		return remote_unarmed or (damage[2]>=ARM_LIMIT and damage[3]>=ARM_LIMIT)
+		return remote_unarmed or (arm_disabled(2) and arm_disabled(3))
+	func arm_disabled(zone):
+		return (severed&(1<<zone))!=0 or damage[zone]>=ARM_LIMIT
 	func can_attack():
 		return not busy() and not unarmed()
 	func mark_combat():
@@ -99,19 +146,15 @@ class Fighter:
 			heal=0.
 			field_dressing=false
 	func consider_dressing(safe: bool):
-		if safe and quiet_time>=FIELD_DRESS_DELAY and can_heal():
-			heal=DRESS
-			field_dressing=true
-			return true
-		return false
+		return safe and quiet_time>=FIELD_DRESS_DELAY and start_treatment(true)
 	func speed_scale():
 		if hp<=0:return 0.
 		var activity=.33 if heal>0 else (.58 if drop>0 else 1.)
-		var injury=.46 if limp() else 1.
+		var injury=.68 if disabled_legs() else (.46 if limp() else 1.)
 		if slow>0:injury=minf(injury,.64)
 		return activity*injury*(1.-.91*fold())
 	func limp():
-		return buckle>0 or maxi(damage[4],damage[5])>=LEG_LIMIT or damage[4]+damage[5]>=52
+		return disabled_legs() or buckle>0 or maxi(damage[4],damage[5])>=LEG_LIMIT or damage[4]+damage[5]>=52
 	func busy():
 		return heal>0 or drop>0 or hp<=0
 	func can_heal():
@@ -150,22 +193,25 @@ class Fighter:
 		if drop>0:
 			drop=maxf(0.,drop-dt)
 			if drop<=0:
-				left=damage[2]>=ARM_LIMIT and not unarmed()
+				left=arm_disabled(2) and not unarmed()
 				backup=left
 		if heal>0:
 			heal=maxf(0.,heal-dt)
 			if heal<=0.:
-				hp=mini(100,hp+(16 if field_dressing else REGEN))
+				if field_dressing:
+					hp=mini(100,hp+16)
+					damage[treatment_zone]=0
+					brace=true
+					wrapped=treatment_zone
+					slow=0.
+				else:
+					hp=mini(100,hp+REGEN)
+					meds-=1
 				field_dressing=false
 				quiet_time=0.
-				meds-=1
-				damage.fill(0)
 				injury_state()
-				slow=0.
-				brace=true
-				backup=false
-				left=false
-				wrapped=last
+				left=arm_disabled(2) and not unarmed()
+				backup=left
 				return true
 		return false
 
@@ -229,16 +275,25 @@ func med_kit(parent):
 	tool.name="DressingTool"
 	kit.add_child(tool)
 	for x in [-.006,.006]:g.mesh(tool,Vector3(x,.012,0),Vector3(.005,.094,.009),Color("a6afb1"))
+	var fragment=g.mesh(tool,Vector3(.0,.06,.0),Vector3(.012,.02,.012),Color("bd956b"))
+	fragment.name="Fragment"
+	var bandage=g.mesh(kit,Vector3.ZERO,Vector3(.07,.032,.062),Color("c9c4a5"))
+	bandage.name="FieldBandage"
 	tool.visible=false
+	bandage.visible=false
 	kit.visible=false
 	return kit
 
 func animate_treatment(kit,phase: float,field_dressing: bool):
 	var tool=kit.get_node("DressingTool")
-	tool.visible=field_dressing and phase<.48
+	var bandage=kit.get_node("FieldBandage")
+	tool.visible=field_dressing and phase<.52
+	tool.get_node("Fragment").visible=field_dressing and phase>=.31 and phase<.52
 	tool.rotation.z=.35*sin(phase*TAU)
+	bandage.visible=field_dressing and phase>=.52
+	bandage.rotation.z=.45*sin((phase-.52)*TAU*3.)
 	for piece in kit.get_children():
-		if piece!=tool:piece.visible=not tool.visible
+		if piece!=tool and piece!=bandage:piece.visible=not field_dressing
 func mirror_weapon(c,_scope=-1):
 	var requested=0 if enemy.backup else primary
 	var stage=g.mission.selected if g.mission.active else g.current_map
@@ -264,7 +319,7 @@ func mirror_weapon(c,_scope=-1):
 	c.muzzle.position.z=(g.MUZZLES[active_id]+g.gear.Attachments.MUZZLE_EXTRA[bot_parts.y])*.9+.04
 	c.aim_dot.position.z=.12
 func reset_player():
-	if player.saved>=0:g.gear.equip(player.saved)
+	if player.saved>=0 and not player.arm_disabled(2):g.gear.equip(player.saved)
 	player=Fighter.new()
 	g.actions.clear()
 	g.locked.clear()
@@ -335,7 +390,7 @@ func start_heal(target):
 	if not target.can_heal() or (human and (g.gear.busy() or g.gear.menu)) or (not human and bot_reload>0):
 		if human:say("Đã đủ máu" if player.hp==100 else ("Hết ống hồi máu" if player.meds==0 else "Đang bận"))
 		return false
-	target.heal=DRESS
+	if not target.start_treatment(false):return false
 	if human:
 		g.locked[10]=false
 		g.zoomed=false
@@ -457,6 +512,7 @@ func strike(c,human,zone,melee=0,pellets=false,contact=[]):
 		return "Bạn quá chậm"
 	var amount=victim.hurt(zone,active_id if human else g.active_weapon,melee)
 	if not human:confirmed(c,zone,-1 if melee>0 and not pellets else g.active_weapon,amount,melee,contact)
+	else:victim.confirm(zone,-1 if melee>0 else active_id,amount,0)
 	total_damage[1 if human else 0]+=amount
 	if human:g.radio.play("hurt",.77)
 	else:g.radio.play("head" if zone==0 else "hit",.92)
@@ -476,7 +532,7 @@ func strike(c,human,zone,melee=0,pellets=false,contact=[]):
 			g.zoomed=false
 		else:bot_reload=0.
 	if not human:c.field.threat(c)
-	if not human and not recovering and (enemy.drop>0 or (c.skill>0 and enemy.hp<=58 and backoff<=0 and not c.field.incoming)):
+	if not human and not recovering and (enemy.unarmed() or enemy.drop>0 or (c.skill>0 and enemy.hp<=58 and backoff<=0 and not c.field.incoming)):
 		retreat(c)
 	return ("Bạn  •  " if human else "Bot  •  ")+LABELS[zone]+"  −%d HP"%amount
 func reload_enemy(c):
@@ -486,14 +542,21 @@ func reload_enemy(c):
 		c.locked_at=-1
 		burst_count=0
 		c.bot_sound("out",.89)
+func release_treatment():
+	if player.release_treatment():start_heal(player)
+
 func player_tick(dt):
 	var disarmed=player.drop>0
 	if player.drop_pending:
 		player.drop_pending=false
 		g.drop_weapon_visual(g.active_weapon,g.cam.position,-g.cam.global_basis.z)
-	if player.consider_dressing(not g.held(9) and not g.held(14) and not g.gear.busy() and not g.gear.menu):g.radio.play("wrap")
+	if g.gear.menu and player.treatment_hold>=0.:player.release_treatment()
+	if player.update_treatment(dt,not g.climb and not g.gear.busy() and not g.gear.menu):
+		g.lower_scope()
+		g.radio.play("wrap")
 	if player.step(dt):
-		if player.saved>=0:
+		if player.backup and g.active_weapon!=0:g.gear.equip(0)
+		if player.saved>=0 and not player.arm_disabled(2):
 			g.gear.equip(player.saved)
 			player.saved=-1
 		g.radio.play("heal")
@@ -508,7 +571,9 @@ func tick(c,dt):
 		enemy.drop_pending=false
 		if g.online() and g.room.coop:c.bot_sound("drop",1.)
 		else:g.drop_weapon_visual(active_id,c.rifle.global_position,c.actor.global_basis.z)
-	if enemy.consider_dressing(not c.tracking and bot_reload<=0.):c.bot_sound("wrap",.65)
+	var safe=not c.tracking and bot_reload<=0. and c.blocked(c.known,c.actor.position)
+	if enemy.consider_dressing(safe):c.bot_sound("wrap",.65)
+	elif safe and enemy.hp<=44 and not enemy.unarmed():start_heal(enemy)
 	mirror_weapon(c)
 	if enemy.step(dt):
 		if g.online() and g.room.coop:c.bot_sound("heal",.82)
@@ -530,14 +595,15 @@ func tick(c,dt):
 			bot_ammo[active_id]=g.gear.CAP[active_id]
 	reload_enemy(c)
 	if c.climb:return true
+	if enemy.unarmed() and not recovering:retreat(c,c.known)
 	if not recovering:return false
 	recover_time+=dt
 	if enemy.heal>0:
 		c.walking=false
 		return true
 	c.walking=false
-	if c.shift.length()>.05:return true
-	if not c.route.is_empty() and recover_time<(1.15 if c.field.quick_cover else (14. if c.skill==4 else 5.)):
+	if c.shift.length()>.05 and not enemy.unarmed():return true
+	if not c.route.is_empty() and (enemy.unarmed() or recover_time<(1.15 if c.field.quick_cover else (14. if c.skill==4 else 5.))):
 		c.follow(dt)
 		return true
 	if c.field.quick_cover and not c.tracking and enemy.hp<=40 and enemy.can_heal() and c.blocked(c.known,c.actor.position):
@@ -551,6 +617,11 @@ func tick(c,dt):
 		c.flank()
 		return true
 	if enemy.drop>0 or bot_reload>0:return true
+	if enemy.unarmed():
+		if c.tracking and c.route.is_empty() and backoff<=0.:
+			retreat(c,c.known)
+			backoff=.8
+		return true
 	if (enemy.hp<=67 or enemy.backup) and enemy.can_heal() and backoff<=0. and c.blocked(c.known,c.actor.position):
 		c.set_phase(c.Phase.HIDE,DRESS)
 		start_heal(enemy)
@@ -709,8 +780,9 @@ func render(c):
 		var who=player if j==0 else enemy
 		var title=("BẠN" if not j else "BOT")+"   %03d HP    •    %d ống"%[who.hp,who.meds]
 		title+=("   /   Tay trái" if who.left else "   /   Tay phải")
-		var note="[%s]   Hồi máu"%g.key_label(g.key(13)) if j==0 else "Đạn   %d / %d"%[bot_ammo[active_id],g.gear.CAP[active_id]]
-		if who.limp():note+="   •   Khập khiễng"
+		var note="[%s] Tiêm   •   Giữ để băng bó"%g.key_label(g.key(13)) if j==0 else "Đạn   %d / %d"%[bot_ammo[active_id],g.gear.CAP[active_id]]
+		if who.disabled_legs():note+="   •   Chỉ có thể bò"
+		elif who.limp():note+="   •   Khập khiễng"
 		elif who.slow>0:note+="   •   Chậm"
 		elif who.clutch>0:note+="   •   Trúng thân"
 		elif who.brace:note+="   •   Đã băng bó"
@@ -718,7 +790,7 @@ func render(c):
 		if j and bot_reload>0:note="Nạp đạn   %.1f s"%bot_reload
 		if who.drop>0:note="Rơi súng   %.1f s"%who.drop
 		if who.unarmed():note="Hai tay bị thương   •   Cần chữa trị"
-		if who.heal>0:note="Băng bó   /   Hồi máu   %.1f s"%who.heal
+		if who.heal>0:note=("Xử lý "+LABELS[who.treatment_zone] if who.field_dressing else "Tiêm nhanh")+"   %.1f s"%who.heal
 		if not j and notify_time>0 and not who.busy():note=last_notice
 		if who.hp<=0:note="Đã bị hạ"
 		if j==0 and not g.opt("Damage"):
@@ -774,12 +846,13 @@ func pose_player(who=null):
 		gun.rotation.z*=-1.
 		gun.scale.x*=-1.
 	if who.heal>0:
-		var f=1.-who.heal/DRESS
+		var f=who.treatment_progress()
 		var u=smoothstep(0.,.15,f)*(1.-smoothstep(.84,1.,f))
 		gun.position+=Vector3(.009,-.025,.001)*u
 		gun.rotation.x-=.31*u
 		gun.rotation.z+=.41*u
-		var reach=Vector3(-.30,.12+.05*cos(f*TAU*3),-.22)
+		var site=[Vector3(-.12,.22,-.18),Vector3(-.17,-.07,-.21),Vector3(.20,-.10,-.25),Vector3(-.28,-.10,-.25),Vector3(.19,-.32,-.44),Vector3(-.19,-.32,-.44)][who.treatment_zone]
+		var reach=site+Vector3.UP*.028*cos(f*TAU*3) if who.field_dressing else Vector3(-.30,.12+.05*cos(f*TAU*3),-.22)
 		g.gear.support.position=g.gear.support.position.lerp(reach-Vector3(-.058,-.045,-g.gear.GRIP[g.active_weapon]),u)
 		player_kit.position=reach+Vector3(.009,.081,.0)
 		player_kit.rotation.z=-.46+.22*sin(f*TAU)
@@ -792,7 +865,7 @@ func pose_player(who=null):
 func pose_bot(c):
 	var lift=0.
 	bot_kit.visible=false
-	if enemy.heal>0:lift=sin(PI*enemy.heal/DRESS)
+	if enemy.heal>0:lift=sin(PI*enemy.treatment_progress())
 	if bot_reload>0:lift=sin(PI*bot_reload/g.gear.SECS[active_id])
 	if enemy.drop>0:
 		var f=1.-enemy.drop/HANDOVER
@@ -815,8 +888,11 @@ func palm_pos(c,j,grip,shoulder):
 		var r=1.-enemy.drop/HANDOVER
 		return grip.lerp(shoulder+Vector3(.0,-.39,.16),smoothstep(.05,.23,r)*(1.-smoothstep(.65,.96,r)))
 	if enemy.heal>0:
-		var t=1.-enemy.heal/DRESS
+		var t=enemy.treatment_progress()
 		var target=Vector3(.075 if support else -.028,-.56+.069*sin(t*TAU*3),.282)
+		if enemy.field_dressing:
+			var sites=[Vector3(0,-.08,.09),Vector3(0,-.46,.16),Vector3(-.29,-.56,.18),Vector3(.29,-.56,.18),Vector3(-.16,-1.05,.18),Vector3(.16,-1.05,.18)]
+			target=sites[enemy.treatment_zone]+Vector3(.045 if support else -.045,.03*cos(t*TAU*3),0)
 		if support:
 			bot_kit.position=target+Vector3.UP*.06
 			bot_kit.rotation.z=-.63

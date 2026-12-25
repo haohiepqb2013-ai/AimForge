@@ -120,5 +120,13 @@
 - Bỏ hiệu ứng cúi thấp thêm khi nghiêng lúc ngồi. Camera góc nhìn thứ nhất có nhịp chạy và độ nhún khi đáp đất. Tư thế AFM của bot có nhịp co chân khi nhảy và giữ chân sát sàn khi trườn.
 - Cài đặt → Hiển thị có mục **Rung và nhòe khi giao tranh**. Người chơi chỉ thấy rung và nhòe khi thực sự mất máu. Tiếng súng sát bên làm nhịp rung mạnh hơn nếu xảy ra cùng lúc. Vị trí đạn trúng có máu và vết thương đổ bóng theo bề mặt.
 - Mỗi tay tích lũy 32 sát thương mới mất khả năng giữ súng. Tay phải làm rơi vũ khí xuống sàn và đổi sang P9 tay trái nếu tay trái còn dùng được. Khi cả hai tay vượt ngưỡng, người chơi và bot đều phải chờ chữa trị mới cầm súng tiếp. Chân đi khập khiễng từ 34 sát thương một chân hoặc 52 cộng hai chân.
-- Sau 12 giây yên giao tranh, người bị thương có bộ cứu thương sẽ tự sơ cứu, tiêu hao một bộ, hồi tối đa 16 HP và phục hồi tay chân. Thao tác dùng hoạt ảnh và đạo cụ cứu thương. Bị tấn công hoặc giao chiến tiếp sẽ ngắt thao tác.
+- Bản giao thức 17 có sơ cứu tự động. Giao thức hiện tại dùng H cho người chơi và bot tự chọn lúc sơ cứu theo phần bên dưới.
 - Giao thức Online lên 17. Host và khách cần dùng cùng bản. Kiểm tra Godot 4.8 gồm tư thế và thương tích với OpenGL Compatibility, smoke toàn dự án, hồi quy địa hình và Online, cùng ca co-op localhost về nằm, rơi súng, chuyển tay và sơ cứu. Chưa thử trên hai máy vật lý.
+
+## Chữa trị chủ động, liệt chân và cứu đồng đội
+
+- Chỉnh mục Điều khiển để bảng phím, công tắc nằm và các nút cuối trang có hàng riêng. Phím chữa trị hiện theo phím đã gán, mặc định H.
+- Bấm rồi nhả H để dùng một trong 3 ống tiêm, hồi tối đa 45 HP sau khoảng 0,66 giây. Tiêm không phục hồi chức năng tay chân. Giữ H khoảng 0,38 giây để bắt đầu xử lý vùng bị thương nặng nhất, tiếp tục giữ khoảng 5,4 giây để hoàn tất. Đạo cụ chuyển từ kẹp mô phỏng lấy dị vật sang băng; sơ cứu hồi tối đa 16 HP, chữa vùng đó và không dùng ống tiêm. Nhả sớm hoặc trúng đạn thì hủy.
+- Chân nhận 48 sát thương ở một bên hoặc bị tách sẽ buộc nằm và chỉ bò. Vẫn bắn được nếu còn tay cầm súng. Giữ cơ chế tách bộ phận AFM khi xác nhận lực đủ mạnh và phần đã tách không mọc lại khi chữa. Hạ camera, thân và tay chống để tư thế bò gần sàn hơn.
+- Bot dùng cùng ngưỡng thương tích, số ống tiêm và thời gian xử lý. Khi mất khả năng cầm súng, bot ưu tiên khuất tầm nhìn để sơ cứu. Nếu có bot cùng đội gần, bot khỏe sẽ tiếp cận, hỗ trợ rút lui và bắn yểm trợ khi có đường bắn. Trong co-op, người chơi có thể giữ phím chữa trị và đi lùi sát đồng đội bị liệt chân hoặc mất khả năng cầm súng để kéo họ.
+- Giao thức phòng lên 18. Đã mở bản ổ E qua scene chính trên Godot 4.8 OpenGL Compatibility. Cách chạy smoke là `godot --path . -- --test`; `main.gd` là script của scene. Smoke tổng và hồi quy Online qua. Co-op localhost đã thử tiêm, giữ và nhả H, đồng bộ vùng chữa, kéo đồng đội, tư thế liệt chân vẫn bắn, tách chi và kiểm tra bố cục Điều khiển trên OpenGL Compatibility. Chưa thử trên hai máy vật lý.

@@ -10,7 +10,7 @@ const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
 const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7","Shotgun • SG8"]
 const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
-const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Hồi máu","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội","Soi súng","Đèn gắn súng"]
+const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Chữa trị","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội","Soi súng","Đèn gắn súng"]
 const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T,KEY_I,KEY_L]
 const HELMET_KEY=17
 const INSPECT_KEY=18
@@ -815,7 +815,7 @@ func settings():
 		binding_menu()
 		var toggle=CheckButton.new()
 		toggle.text="Ctrl + S khi ngồi   •   Bật/tắt nằm"
-		toggle.position=Vector2(315,615)
+		toggle.position=Vector2(80,558)
 		toggle.button_pressed=opt("Prone toggle")
 		toggle.toggled.connect(func(value):put("Prone toggle",value))
 		ui.add_child(toggle)
@@ -853,19 +853,19 @@ func key_label(code):
 func binding_menu():
 	for i in BINDS.size():
 		var x=80+int(i/10.0)*603
-		var y=222+i%10*42
+		var y=214+i%10*34
 		label(BINDS[i],x,y+9,17)
-		tip(btn(key_label(key(i)),x+165,y,174,listen.bind(i),false,42),"Nhấn rồi gõ phím hoặc bấm nút chuột mới. Nếu trùng, hai phím sẽ đổi chỗ.")
+		tip(btn(key_label(key(i)),x+165,y,174,listen.bind(i),false,32),"Nhấn rồi gõ phím hoặc bấm nút chuột mới. Nếu trùng, hai phím sẽ đổi chỗ.")
 		if i in [5,6,7,8,10]:
 			var b=CheckButton.new()
 			b.text="Nhấn 1 lần"
 			b.button_pressed=latch(i)
-			b.position=Vector2(x+353,y+4)
+			b.position=Vector2(x+353,y-1)
 			b.size=Vector2(153,35)
 			b.toggled.connect(set_latch.bind(i))
 			ui.add_child(b)
 			tip(b,"Tích để nhấn một lần giữ trạng thái, nhấn lần nữa để nhả. Bỏ tích để phải giữ phím.")
-	label("Bật để nhấn một lần. Tắt để giữ phím. Esc về menu.",329,619,16,DIM)
+	label("Bấm %s để tiêm nhanh. Giữ để xử lý vết thương."%key_label(key(13)),683,572,15,DIM)
 func set_latch(value,i):
 	cfg.set_value("keys","tap"+str(i),value)
 	save()
@@ -1927,7 +1927,9 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	var run=held(14)
 	var grounded=jump_y<=0. and vy<=0. and travel.remaining<=0.
 	var request=ctrl and held(1) and (held(5) or crouch>=.50 or prone.latched)
-	prone.update(dt,request,opt("Prone toggle"),run,grounded)
+	var body=course.fight.player if combat() else null
+	var forced=body and body.disabled_legs()
+	prone.update(dt,request,opt("Prone toggle"),run,grounded,forced)
 	var crawling=prone.weight>.02
 	var low=Travel.wants_low(requested_low,run,terrain,base_pos+Vector3.UP*jump_y)
 	ctrl=ctrl and not run
@@ -1937,7 +1939,6 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	aim.x=clamp(aim.x+mouse_side,-1,1) if not crawling else 0.
 	if low:aim.y=0.
 	lean=lean.move_toward(aim,dt*7)
-	var body=course.fight.player if combat() else null
 	var fold=body.fold() if body else 0.
 	if travel.step(dt,requested_low and not crawling and not request,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
 		radio.foley(cam,"skid",.92)
@@ -2106,6 +2107,8 @@ func _input(e):
 		if key(i)!=code:
 			continue
 		actions[i]=e.pressed
+		if i==13 and not e.pressed and combat() and elapsed>=0:
+			course.fight.release_treatment()
 		if not e.pressed:
 			return
 		press_action(i)
@@ -2118,8 +2121,8 @@ func _input(e):
 				blade.drawn=not blade.drawn
 				lower_scope()
 				radio.play("switch",.55)
-		if i==13 and not climb and combat() and elapsed>=0 and (not squad.single() or course.phase!=DuelCourse.Phase.DOWN):
-			course.fight.start_heal(course.fight.player)
+		if i==13 and not e.is_echo() and not climb and combat() and elapsed>=0 and (not squad.single() or course.phase!=DuelCourse.Phase.DOWN):
+			course.fight.player.press_treatment()
 		if i==4 and mode!=3 and elapsed>=0 and prone.weight<=.02 and jump_y<=0 and vy<=0 and travel.remaining<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
 			if start_climb():return
 			travel.quiet_jump=held(5)
@@ -2901,7 +2904,10 @@ func verify_duel_health():
 	assert(me.limp() and me.hp==20)
 	assert(rules.start_heal(me))
 	me.step(2.5)
-	assert(not me.limp() and me.hp==65 and me.meds==2)
+	assert(me.limp() and me.hp==65 and me.meds==2)
+	assert(me.start_treatment(true) and me.treatment_zone==4)
+	me.step(6.)
+	assert(not me.limp() and me.hp==81 and me.meds==2)
 	for i in 2:
 		me.hp=14
 		assert(rules.start_heal(me))
@@ -3036,6 +3042,9 @@ func verify_preview():
 	assert(me.hp==62 and squad.units.size()==3)
 	assert(first.fight.start_heal(me))
 	for j in 24:squad.tick(.1)
+	assert(me.backup and me.left and active_weapon==0 and me.meds==2)
+	assert(me.start_treatment(true))
+	for j in 58:squad.tick(.1)
 	assert(not me.backup and not me.left and active_weapon==2 and me.meds==2)
 	for n in [3,4,5]:
 		assert(squad.units.size()==n)
@@ -3075,6 +3084,9 @@ func verify_preview():
 		assert(c.fight.active_id==0 and c.fight.enemy.left)
 		assert(c.fight.start_heal(c.fight.enemy))
 		c.fight.tick(c,2.45)
+		assert(c.fight.enemy.left and c.fight.active_id==0)
+		assert(c.fight.enemy.start_treatment(true))
+		c.fight.tick(c,6.)
 		assert(not c.fight.enemy.left and c.fight.active_id==2)
 		finish()
 	var yt=preload("res://youtube.gd")
