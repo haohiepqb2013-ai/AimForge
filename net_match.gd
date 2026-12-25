@@ -132,6 +132,11 @@ func add_armband(character,color: Color):
 	var band=g.mesh(character.limbs[1][0],Vector3(0,-.08,0),Vector3(.22,.115,.23),color,false,true)
 	band.name="TeamArmband"
 	band.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The stripes wrap around the band so the sides remain distinguishable from any angle.
+	var stripe_offsets=[0.] if color==TEAM_BLUE else [-.23,.23]
+	for offset in stripe_offsets:
+		var stripe=g.mesh(band,Vector3(0,offset,0),Vector3(1.02,.12,1.02),Color("f3f7fb"),false,true)
+		stripe.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func depart(id):
 	if not units.has(id):return
