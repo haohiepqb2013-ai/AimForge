@@ -215,7 +215,7 @@ func controls(cmd="",arg=0):
 		for i in 15:
 			if g.raw_held(i):mask|=1<<i
 	seq+=1
-	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),g.optic(me.gun),me.gun]
+	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),0,me.gun]
 	if g.room.coop:
 		var pose=int(me.crouch>.25) | int(me.jump>0)<<1 | int(me.travel.remaining>0)<<2
 		p.append_array([me.base+Vector3.UP*me.jump,pose,me.noise])
@@ -244,7 +244,6 @@ func receive_input(id,p):
 			pawn.reported_noise=p[13]
 	if p[2]>pawn.seq:
 		pawn.seq=p[2]
-		if p[10]==pawn.gun:pawn.scope=p[9]
 		pawn.keys=p[3]
 		pawn.yaw=wrapf(p[4],-PI,PI)
 		pawn.pitch=clampf(p[5],-1.4,1.4)

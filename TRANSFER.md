@@ -67,3 +67,10 @@
 - Tốc độ dùng màu phẳng. Cân bằng thêm sáng tối theo mặt. Đẹp có vân vải rõ hơn và bề mặt kim loại có hạt, vết xước mịn và phản sáng. Ultra có thêm chi tiết hình học trên thân và báng SG8, cùng chất liệu tay và kim loại chi tiết hơn.
 - Godot 4.8 OpenGL Compatibility đã mở đủ sáu khẩu ở cả bốn mức, xác nhận SG8 có mẫu riêng, bắn trừ đạn và nạp lại từ 7 lên 8. Bài kiểm tra Duel xác nhận SG8 của cả người chơi và AI hoạt động, và bài thử Online đạt bước đồng bộ đạn SG8.
 - Đợt chỉnh ngoại hình SG8 tiếp theo vát cạnh thân, báng và hộp đạn. Báng cùng ốp bơm dùng tông gỗ sẫm, thân là thép xám và chỉ giữ các điểm nhấn đồng nhỏ. Đã xem ảnh Ultra trong trận và kiểm tra lại cả bốn mức, mẫu góc nhìn thứ ba, bắn và nạp SG8.
+
+## Cấu hình cơ bản và soi súng
+
+- P9, V12, ARC, L40, S7 và SG8 có thân, báng hoặc tay cầm vát và dáng riêng theo từng khẩu. Người chơi, đồng đội và bot dùng cùng mẫu cơ bản với thước ngắm cơ khí 1×. Gỡ các phụ kiện gắn sẵn, ẩn chọn ống ngắm cho sáu súng và bỏ chấm đỏ khi ADS. Lưu lựa chọn ống ngắm cũ trong hồ sơ để dùng khi cần. Chớp đầu nòng khi bắn và ống ngắm của súng laser Tracking vẫn hoạt động.
+- Phím mặc định `I` soi súng trong trận, đổi được ở Cài đặt → Điều khiển. Ngắm, bắn, đổi hoặc nạp đạn ngắt thao tác soi.
+- Tốc độ dựng 3D ở 70% thay cho 80%. Cân bằng giữ nguyên phần dựng cảnh và khử răng cưa 2×. Đẹp dùng 4× và thêm hạt, vết xước lên bề mặt gần. Ultra giữ bóng động, chất liệu và chi tiết hình học riêng. Chưa đo mức tăng FPS.
+- Godot 4.8 OpenGL Compatibility qua 24 lượt kiểm tra kết hợp sáu khẩu với bốn mức, gồm soi, ADS 1×, bắn và nạp lại. Qua kiểm tra mẫu cả sáu khẩu ở góc nhìn thứ ba, smoke tổng và hồi quy Online trên cùng máy.
