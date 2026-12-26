@@ -361,7 +361,7 @@ func simulate(dt):
 	lean=lean.move_toward(tilt,dt*6.)
 	if travel.step(dt,down(5) and not crawling,velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
 		g.room.game.emit_sound(id,"skid")
-	var sliding=travel.remaining>0
+	var sliding=not travel.slide_motion.is_zero_approx()
 	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if low else 0.)),dt*7.)
 	if crawling:crouch=maxf(crouch,lerpf(.62,g.Prone.DEPTH,prone.weight))
 	var airborne=jump>0 or vy>0
@@ -377,7 +377,7 @@ func simulate(dt):
 	if drag_target:speed=minf(speed,1.10)
 	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
 	if dragged or (crawling and (ads or body.field_dressing)):goal=base
-	if sliding:goal=base+travel.velocity()*dt
+	if sliding:goal=base+travel.slide_motion
 	goal=fall.steer(base,goal,velocity,airborne,dt)
 	var bounds=g.custom.bounds.grow(-.46) if g.custom else Rect2(-19.4,-36.4,38.8,42.1)
 	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
@@ -412,6 +412,7 @@ func simulate(dt):
 	else:
 		var safe=c.slide(base,goal,.40)
 		if g.actor_motion(feet,safe+Vector3.UP*jump,height,c).is_equal_approx(safe+Vector3.UP*jump):base=safe
+	if sliding:travel.stop_if_blocked(before,base)
 	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")
 	velocity=(base-before)/maxf(.0001,dt)
 	run_up.tick(velocity,fast,dt)
@@ -595,6 +596,7 @@ func pose(dt):
 	if not climb_pose.is_empty():c.actor.rotation.y=climb_pose[4]+PI
 	c.climb_weight=climb_weight
 	c.glide.remaining=travel.remaining
+	c.update_bot_slide_pose(dt)
 	if climb:c.rig_mantle=climb.mantle
 	c.actor.rotation.x+=.48*climb_weight
 	c.load_pose=move_toward(c.load_pose,0. if swap_time>0 else (1. if ads else (.32 if fast else .78)),dt*8.)

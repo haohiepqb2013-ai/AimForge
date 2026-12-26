@@ -2522,7 +2522,7 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	var fold=body.fold() if body else 0.
 	if travel.step(dt,requested_low and not crawling,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
 		radio.foley(cam,"skid",.92)
-	var sliding=travel.remaining>0
+	var sliding=not travel.slide_motion.is_zero_approx()
 	crouch=move_toward(crouch,maxf(.86*fold,.78 if sliding else (.62 if low else 0.)),dt*7)
 	if crawling:crouch=maxf(crouch,lerpf(.62,Prone.DEPTH,prone.weight))
 	var airborne=jump_y>0 or vy>0
@@ -2541,7 +2541,9 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 			var crawl=prone.crawl_stride(dt,axes!=Vector2.ZERO,body.speed_scale() if body else 1.,held(10) or (body and body.field_dressing))
 			goal=base_pos+Vector3(axes.x,0,-axes.y).normalized().rotated(Vector3.UP,cam.rotation.y)*dt*crawl
 		if ctrl and not sliding:goal=base_pos
-		if sliding:goal=base_pos+travel.velocity()*dt
+		if sliding:
+			goal=base_pos+travel.slide_motion
+			move_speed=travel.slide_speed
 		goal=fall.steer(base_pos,goal,velocity,airborne,dt)
 		if custom:
 			var limited=custom.bounds.grow(-.46)
@@ -2562,6 +2564,7 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 			if run:cue.text="Trần thấp"
 			elif cue.text=="Trần thấp":cue.text=""
 		elif cue.text=="Trần thấp":cue.text=""
+	if sliding:travel.stop_if_blocked(before,base_pos)
 	var offset=Vector3(lean.x*.7,lean.y*Prone.EYE_LEAN_HEIGHT,0).rotated(Vector3.UP,cam.rotation.y)
 	var eye=base_pos+Vector3.UP*(1.65-crouch+jump_y)+offset
 	if terrain:

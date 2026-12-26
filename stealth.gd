@@ -3,7 +3,11 @@ extends RefCounted
 const WALK=2.1
 const RUN=5.05
 const SLIDE=.58
+const SLIDE_MIN_SPEED=3.5
+const SLIDE_DRAG=7.6
 var direction=Vector3.ZERO
+var slide_speed=0.
+var slide_motion=Vector3.ZERO
 var remaining=0.
 var delay=0.
 var low_before=false
@@ -17,17 +21,40 @@ static func wants_low(request,run,terrain,feet):
 
 func step(dt,low,previous,grounded,can_slide):
 	delay=maxf(0.,delay-dt)
-	remaining=maxf(0.,remaining-dt) if can_slide and grounded else 0.
-	var start=low and not low_before and grounded and can_slide and delay<=0 and previous.length()>3.5
+	if not grounded or not can_slide:stop_slide()
+	var start=low and not low_before and grounded and can_slide and begin_slide(previous)
 	low_before=low
-	if start:
-		direction=previous.normalized()
-		remaining=SLIDE
-		delay=1.25
+	advance_slide(dt)
 	return start
 
+func begin_slide(previous: Vector3) -> bool:
+	var horizontal=Vector3(previous.x,0.,previous.z)
+	var speed=horizontal.length()
+	if remaining>0. or delay>0. or speed<SLIDE_MIN_SPEED:return false
+	direction=horizontal/speed
+	slide_speed=minf(speed,RUN)
+	remaining=minf(SLIDE,slide_speed/SLIDE_DRAG)
+	delay=1.65
+	return true
+
+func advance_slide(dt: float):
+	var time=minf(dt,remaining)
+	var next_speed=maxf(0.,slide_speed-SLIDE_DRAG*time)
+	slide_motion=direction*((slide_speed+next_speed)*.5*time)
+	remaining=maxf(0.,remaining-time)
+	slide_speed=next_speed if remaining>0. else 0.
+
+func stop_slide():
+	remaining=0.
+	slide_speed=0.
+	slide_motion=Vector3.ZERO
+
+func stop_if_blocked(from: Vector3,to: Vector3):
+	var actual=Vector3(to.x-from.x,0.,to.z-from.z)
+	if slide_motion.distance_to(actual)>.025:stop_slide()
+
 func velocity():
-	return direction*lerpf(1.1,6.15,remaining/SLIDE)
+	return direction*slide_speed
 
 func landed(low):
 	var noisy=not (quiet_jump or low)

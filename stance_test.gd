@@ -87,7 +87,7 @@ func run():
 	bot.vault_check=0.
 	bot.field.jump_speed=0.
 	for i in 30:bot.animate(.02)
-	assert(absf(bot.crouch_peek)<.01)
+	assert(bot.crouch_peek<-.16)
 	bot.phase=bot.Phase.AIM
 	bot.tracking=true
 	bot.field.incoming=false
