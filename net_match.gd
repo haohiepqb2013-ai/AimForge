@@ -542,6 +542,9 @@ func first_person(dt):
 	elif b.missing and g.pickup_slot(me.id,me.base,me.eye(),b,me.c)>=0:note="[%s] Nhặt súng đã rơi"%g.key_label(g.key(g.PICKUP_KEY))
 	elif aimed_teammate(me):note="[%s] Tiêm cho đồng đội"%g.key_label(g.key(13))
 	elif b.disabled_legs() and b.heal<=0. and not b.unarmed():note="Chân bị liệt • Chỉ có thể bò"
+	if note=="" and g.terrain and not g.terrain.ladders.is_empty() and not me.climb and me.jump<=.01:
+		var access=g.terrain.ladder_at(me.base,-g.cam.global_basis.z)
+		if not access.is_empty():note="[%s] %s thang"%[g.key_label(g.key(4)),"Leo" if access[1]>0 else "Xuống"]
 	status.text="%d HP  •  %d ống [%s]  •  %d hạ gục  %s"%[b.hp,b.meds,g.key_label(g.key(13)),me.kills,note]
 
 func send_snapshot():

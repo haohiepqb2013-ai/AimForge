@@ -153,7 +153,7 @@ func command(cmd,arg):
 	if cmd=="fire_right" and twin:trigger_right=true
 	if cmd=="jump" and prone.weight<=.02 and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
 		if g.terrain and g.custom and not busy() and c.blade.time<=0.:
-			climb=preload("res://vault.gd").try_vault(g.terrain,g.custom.bounds,base,Vector3.FORWARD.rotated(Vector3.UP,yaw))
+			climb=g.terrain.try_climb(g.custom.bounds,base,Vector3.FORWARD.rotated(Vector3.UP,yaw))
 			if climb:
 				lean=Vector2.ZERO
 				fast=false

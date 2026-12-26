@@ -175,19 +175,52 @@ func cargo(t,center,size,ink,tag,wood):
 	box(t,center,size,ink,tag,WALK|SHOT)
 	preload("res://cargo.gd").new().draw(cargo_batches,t.translated_local(center),size,ink,wood)
 
-func build(g):
+func build(g,compact_foliage=false):
 	for key in cargo_batches:
 		render_batch(g,cargo_batches[key],.39 if key else .91)
 	for entries in batches.values():
 		render_batch(g,entries,.79)
 
+	var foliage={}
 	for item in assets:
-		var node=g.art(g.arena,item[0])
-		var bounds=node.mesh.get_aabb()
-		var scale_by=item[2]/bounds.size
-		var anchor=bounds.get_center()
-		anchor.y=bounds.position.y
-		node.transform=item[1]*Transform3D(Basis.IDENTITY.scaled(scale_by),-anchor*scale_by)
+		if compact_foliage and item[0] in ["oak","spruce1","grass","weeds"]:
+			var offset=item[1].origin
+			var sector=Vector2i(floori(offset.x/16.),floori(offset.z/16.))
+			var key=[item[0],sector]
+			if not foliage.has(key):foliage[key]=[]
+			foliage[key].append(item)
+		else:
+			var node=g.art(g.arena,item[0])
+			node.transform=asset_frame(item,node.mesh.get_aabb())
+	for entries in foliage.values():
+		batch_foliage(g,entries)
+
+func asset_frame(item,bounds: AABB) -> Transform3D:
+	var scale_by=item[2]/bounds.size
+	var anchor=bounds.get_center()
+	anchor.y=bounds.position.y
+	return item[1]*Transform3D(Basis.IDENTITY.scaled(scale_by),-anchor*scale_by)
+
+func batch_foliage(g,entries):
+	var asset=g.art(g.arena,entries[0][0])
+	var batch=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.mesh=asset.mesh
+	var small=entries[0][0] in ["grass","weeds"]
+	var quality=int(g.opt("Quality"))
+	var stride=2 if small and quality==0 else 1
+	batch.instance_count=ceili(float(entries.size())/stride)
+	var bounds=asset.mesh.get_aabb()
+	for i in batch.instance_count:
+		batch.set_instance_transform(i,asset_frame(entries[i*stride],bounds))
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=batch
+	node.material_override=asset.material_override
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else asset.cast_shadow
+	if small:node.visibility_range_end=[17.,25.,32.,40.][quality]
+	g.arena.remove_child(asset)
+	asset.queue_free()
+	g.arena.add_child(node)
 
 func render_batch(g,entries,roughness):
 	var batch=MultiMesh.new()

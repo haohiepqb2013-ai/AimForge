@@ -431,3 +431,12 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - Godot 4.8 đã qua kiểm tra song lục offline, LAN loopback, trang bị gửi lên host, tọa độ bụng chủ/khách, Nhiệm vụ Rừng Đêm hai người, và 42 cấu hình ADS súng đơn trên host/khách. Đã render băng bụng và nạp từng tay. Chưa chơi tay giữa hai máy thật.
 - Bản sửa địa phương dùng giao thức 31. Bản tải Patch 1 trên GitHub vẫn dùng giao thức 30. Hai người cần cùng bản để vào phòng. Chưa công bố bản tải mới.
 - Hồi quy Online chạy riêng qua COOP_FIVE_PLAYERS_LATE_WATCH_RETURN_OK. Lượt chạy song song trước đó trượt kiểm tra ngồi của máy khách; lần chạy riêng không tái hiện.
+
+
+## Nhiệm vụ Bãi Tiếp Vận Đông
+- Bản đồ mới dùng nền phẳng 48 × 50 m, phong cách sân kho ngoài trời với container, hàng rào, cây ven sân và bê tông. Sàn bốc dỡ cao 2,59 m có hai cầu thang 2,7 m từ hai phía. Thang đứng ở mặt nam, áp sát nhìn vào thang rồi nhấn phím Nhảy để leo. Trên sàn, áp sát miệng thang và nhìn ra ngoài để xuống. Bot dùng hai cầu thang.
+- Dời hộp ở chân cầu thang nam tới X/Z (-8,8; 2,8). Mép hộp còn cách cầu thang 2,7 m, đủ để tách lối ngang khỏi dòng đi cầu thang. Đồ thị từ examples/depot_east.json nướng lại thành depot_east.afnav có 7.723 điểm và 21.560 cạnh.
+- Gộp cây cỏ theo ô 16 m, giảm mật độ cỏ ở mức Tốc độ, cắt tầm vẽ cỏ theo cấp đồ họa và giới hạn bóng ở 43 m (Cao), 55 m (Ultra). Tách pha AI theo lịch có sẵn, dùng nạp nền và làm nóng vật liệu cho bản đồ này ở cả offline/co-op. Nguồn map hiện có giữ nguyên.
+- Godot 4.8 qua kiểm tra khoảng hở hộp, đi cả hai cầu thang và tìm đường từ đủ 5 cổng lên sàn, leo xuống/lên trực tiếp và đồng bộ leo co-op trên một máy. Rừng Đêm vẫn qua TWO_PLAYERS_INTEL_WIN_OK. Ca cũ check_ceiling của vault_test vẫn trượt ở dòng 78, tái hiện trên ổ E trước khi chép map mới. Các ca trèo khác chạy tiếp và qua.
+- Đã triển khai vào bản chơi ổ E. Vào Chơi → Nhiệm vụ → Bãi Tiếp Vận Đông. Với co-op, chủ phòng chọn Nhiệm vụ rồi chọn cùng map. Chưa phát hành bản tải mới và chưa thử qua hai máy vật lý.
+- Bản sau dời hộp render ở 1440×900 mức Cao, RTX 4050 Laptop, Godot 4.8 Compatibility. Mẫu 150 khung sau làm nóng đạt trung bình 13,81 ms, trung vị 12,75 ms, P99 19,52 ms, max 109,25 ms. Có một khung trên 100 ms, lượt đo chạy cùng bài kiểm tra headless. Chưa kết luận 60 FPS ổn định.

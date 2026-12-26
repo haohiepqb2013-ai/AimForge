@@ -213,6 +213,8 @@ var save_ok=true
 var save_note
 var shade_cache={}
 var grain_map
+var depot_floor_program
+var previous_depot_sky_fog=null
 var sky_program
 var motes_program
 var cfg=ConfigFile.new()
@@ -1599,6 +1601,9 @@ func make_actor():
 	return [model,joints]
 
 func build():
+	if previous_depot_sky_fog!=null:
+		cam.environment.fog_sky_affect=previous_depot_sky_fog
+		previous_depot_sky_fog=null
 	custom=room.layout if online() else ((mission.layout() if mission.active else maps.current) if mode==4 else null)
 	terrain=custom.terrain if custom else null
 	cam.far=4000.
@@ -1647,7 +1652,9 @@ func build():
 	mapmat.set_shader_parameter("area",current_map)
 	mapmat.set_shader_parameter("details",opt("Quality")>0)
 	mapmat.set_shader_parameter("fine_surface",opt("Quality")==2)
-	if custom:custom.build(self)
+	if custom:
+		if custom.get_meta("depot_east",false):previous_depot_sky_fog=cam.environment.fog_sky_affect
+		custom.build(self)
 	if opt("Atmosphere") and opt("Quality")>0 and mode!=3 and (not custom or custom.weather>=0):
 		var cloud=MultiMeshInstance3D.new()
 		var flakes=MultiMesh.new()
@@ -1672,6 +1679,10 @@ func build():
 		landscape.position=Vector3(0,-.055,-7.5)
 	var hills=terrain!=null and terrain.heightfield!=null
 	floor_mat=ultra.terrain if ultra.active and not hills else material_for(floor_shader)
+	if custom and custom.get_meta("depot_east",false) and opt("Quality")==2:
+		if not depot_floor_program:
+			depot_floor_program=make_shader(floor_shader.code.replace("render_mode unshaded;", "render_mode diffuse_burley;"))
+		floor_mat=material_for(depot_floor_program)
 	if hills:floor_mat.set_shader_parameter("hills",true)
 	var c=Color(custom.doc.get("ground","#687781")) if custom else Color(CONCRETE[current_map])
 	floor_mat.set_shader_parameter("tint",Vector3(c.r,c.g,c.b))
@@ -1784,7 +1795,7 @@ func warm_round_view():
 	pose_weapon(0.)
 	view_warm_keys[key]=true
 
-func warm_forest_render(session):
+func warm_field_render(session):
 	var camera_transform=cam.global_transform
 	var selected=active_weapon
 	var original_parts=gear.parts
@@ -1819,7 +1830,7 @@ func warm_forest_render(session):
 	fx_age=old_fx
 	pose_weapon(0.)
 	await warm_hit_effects(session)
-	if room.game==session:print("FOREST_WARM_RENDER_MS ",(Time.get_ticks_usec()-stamp)/1000.)
+	if room.game==session:print("FIELD_WARM_RENDER_MS ",(Time.get_ticks_usec()-stamp)/1000.)
 
 
 func warm_hit_effects(session=null):
@@ -2281,7 +2292,7 @@ func touchdown(low):
 
 func start_climb():
 	if not terrain or not custom or online() or gear.busy() or blade.time>0 or vy!=0.:return false
-	climb=Vault.try_vault(terrain,custom.bounds,base_pos,-cam.global_basis.z)
+	climb=terrain.try_climb(custom.bounds,base_pos,-cam.global_basis.z)
 	if not climb:return false
 	fall=preload("res://fall.gd").new()
 	lower_scope()

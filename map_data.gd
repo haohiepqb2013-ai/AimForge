@@ -207,6 +207,19 @@ func build(g):
 	env.fog_density=light.get("fog",0.)
 	env.fog_enabled=env.fog_density>0
 	env.fog_light_color=Color(g.HORIZON[theme])
+	if get_meta("depot_east",false):
+		env.fog_sky_affect=0.
+		sun.shadow_enabled=g.opt("Quality")>=2
+		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL if g.opt("Quality")==2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance=43. if g.opt("Quality")==2 else 55.
+		sun.directional_shadow_blend_splits=true
+		var sky_mat=g.material_for(g.ultra.program("skies",g.ultra.SKY))
+		sky_mat.set_shader_parameter("noise_field",g.grain_map)
+		sky_mat.set_shader_parameter("sun_vector",sun.global_basis.z)
+		sky_mat.set_shader_parameter("horizon",Vector3(.63,.72,.77))
+		sky_mat.set_shader_parameter("night",false)
+		env.sky.sky_material=sky_mat
+		build_depot_backdrop(g)
 	g.cam.far=maxf(200.,bounds.size.length()*1.5)
 	if terrain:terrain.build(g)
 	var batches={}
@@ -233,7 +246,7 @@ func build(g):
 			append_box(batches,box.get_center()+Vector3.UP*(box.size.y*.5-.15),Vector3(box.size.x+.008,.062,box.size.z+.008),c.lightened(.36))
 			append_box(batches,box.get_center()-Vector3.UP*(box.size.y*.5-.08),Vector3(box.size.x+.008,.156,box.size.z+.008),c.darkened(.45))
 	if terrain:terrain.markings(g,self,batches)
-	if doc.get("backdrop",true):build_skyline(batches)
+	if doc.get("backdrop",true) and not get_meta("depot_east",false):build_skyline(batches)
 	var mid=bounds.get_center()
 	if not terrain or not terrain.heightfield:
 		for sign_x in [-1,1]:
@@ -272,6 +285,29 @@ func append_box(groups,p,size,c):
 	var sector=Vector2i(floor(p.x/24.),floor(p.z/24.))
 	if not groups.has(sector):groups[sector]=[]
 	groups[sector].append([Transform3D(Basis.IDENTITY.scaled(size),p),c])
+
+func build_depot_backdrop(g):
+	var base=PlaneMesh.new()
+	base.size=Vector2(108.,116.)
+	var border=MeshInstance3D.new()
+	border.mesh=base
+	border.position=Vector3(0.,-.09,-3.)
+	var material=StandardMaterial3D.new()
+	material.albedo_color=Color("#77795e")
+	material.roughness=.95
+	border.material_override=material
+	border.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.arena.add_child(border)
+	for col in 4:
+		var shed=g.art(g.arena,"hangar")
+		var form=Transform3D(Basis(Vector3.UP,PI),Vector3(-20.+13.*col,-.09,-37.-float(col%2)*3.))
+		shed.transform=terrain.geo.asset_frame(["hangar",form,Vector3(12.4,5.9+float(col%2)*1.4,7.5)],shed.mesh.get_aabb())
+	for col in 7:
+		var key="oak" if col%3==0 else "spruce1"
+		var tree=g.art(g.arena,key)
+		var form=Transform3D(Basis(Vector3.UP,col*1.22),Vector3(-26.+8.4*col,-.08,-31.6-float(col%3)*1.3))
+		tree.transform=terrain.geo.asset_frame([key,form,Vector3(4.7,8.5+float(col%3)*1.7,4.7)],tree.mesh.get_aabb())
+		tree.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func build_skyline(groups):
 	# Decorative geometry remains outside the playable rectangle.

@@ -8,6 +8,8 @@ const HEIGHT=1.86
 var heightfield
 var boxes=[]
 var ramps=[]
+var ladders=[]
+const Ladder=preload("res://ladder.gd")
 var graph=AStar3D.new()
 var nodes={}
 
@@ -97,6 +99,8 @@ func add_feature(map,group,row):
 	var t=Transform3D(Basis(Vector3.UP,deg_to_rad(row.get("yaw",0.))),center)
 	var kind=row.get("kind") if group=="props" else ("platform" if group=="platforms" else "wall")
 	if group=="props" and (not kind is String or kind=="platform"):return "kind không hợp lệ."
+	if group=="props" and kind=="ladder":
+		return Ladder.add_to(self,map,t,row)
 	if group=="props" and not COLORS.has(kind):return Props.new().put(row,self,map)
 	if not number(row.get("w")) or not number(row.get("d")) or minf(row.w,row.d)<.1 or not fits(map.bounds,t,row.w,row.d):
 		return "Sai kích thước hoặc vượt biên sau xoay."
@@ -178,6 +182,19 @@ func slope_at(p):
 	for r in ramps:
 		if r.contains(p) and absf(r.top(q)-p.y)<.105:return r
 	return null
+
+func ladder_at(feet: Vector3,look: Vector3):
+	for ladder in ladders:
+		var side=ladder.approach(feet,look)
+		if side:return [ladder,side]
+	return []
+
+func try_climb(bounds: Rect2,feet: Vector3,look: Vector3):
+	var access=ladder_at(feet,look)
+	if not access.is_empty():
+		var arc=access[0].start(self,bounds,feet,access[1])
+		if arc:return arc
+	return Ladder.Vault.try_vault(self,bounds,feet,look)
 
 func soil(p):
 	return heightfield.ground_y(p.x,p.z) if heightfield else 0.
@@ -493,7 +510,7 @@ func build_ground(arena,material):
 			arena.add_child(node)
 
 func build(g):
-	geo.build(g)
+	geo.build(g,g.custom!=null and g.custom.get_meta("depot_east",false))
 	for r in ramps:
 		if r.steps:continue
 		var pivot=Node3D.new()

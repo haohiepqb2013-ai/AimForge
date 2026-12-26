@@ -456,8 +456,8 @@ func begin():
 		g.mission.selected=stage_index
 		g.mission.prepare(layout if solo else null)
 		g.mission.options["Bot level"]=level-1
-	var forest_staged=coop and drill<0 and layout and layout.doc.get("meta",{}).has("trees")
-	var staged=(forest_staged or solo) and (not g.testing or frame_loading)
+	var field_staged=coop and drill<0 and layout and (layout.doc.get("meta",{}).has("trees") or layout.get_meta("depot_east",false))
+	var staged=(field_staged or solo) and (not g.testing or frame_loading)
 	if staged:
 		show_loading("Đang dựng cảnh và chuẩn bị trang bị…")
 		await g.get_tree().process_frame
@@ -469,8 +469,8 @@ func begin():
 	if game!=loading_game:return
 	if staged:
 		loading_text.text="Đang làm nóng vật liệu và ống ngắm…"
-		if forest_staged:
-			await g.warm_forest_render(loading_game)
+		if field_staged:
+			await g.warm_field_render(loading_game)
 		elif coop:
 			await g.warm_hit_effects(loading_game)
 		if game!=loading_game:return

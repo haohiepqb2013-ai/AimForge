@@ -13,6 +13,7 @@ var traces={}
 var last_hit={}
 var eliminated={}
 var forest
+var schedule_field_bots=false
 var next_coordination=0.
 var next_forest_hud=0.
 var bot_schedule={}
@@ -34,6 +35,7 @@ func spawns(n):
 
 func mount():
 	home_gate=g.base_pos
+	schedule_field_bots=g.custom!=null and g.custom.get_meta("depot_east",false)
 	super.mount()
 	if ended!="":return
 	for id in units:
@@ -109,7 +111,7 @@ func server(dt):
 		return
 	super.server(dt)
 
-func forest_bot_step(bot,dt):
+func field_bot_step(bot,dt):
 	var recorder=preload("res://frame_recorder.gd")
 	if g.room.solo and recorder.active and recorder.comparison=="B":return
 	if not bot_schedule.has(bot.slot):
@@ -140,13 +142,13 @@ func resolve_combat(dt):
 	if forest:
 		forest.collect()
 		forest.politics()
-	if not forest or elapsed>=next_coordination:
+	if (not forest and not schedule_field_bots) or elapsed>=next_coordination:
 		g.squad.coordinate()
 		next_coordination=elapsed+.1
 	g.squad.banter.tick(dt,true)
 	for c in g.squad.units:
-		if forest:
-			forest_bot_step(c,dt)
+		if forest or schedule_field_bots:
+			field_bot_step(c,dt)
 		else:
 			target_step(c)
 			c.tick_scheduled(dt)
@@ -219,7 +221,7 @@ func tick(dt):
 			if not g.room.solo or g.hud.text!=title:g.hud.text=title
 		return
 	update_badge()
-	g.hud.text="CO-OP   /   %02d     •     %s     •     %d còn sống     •     Esc"%[g.room.stage_index+1,g.mission.stamp(maxi(0,int(elapsed*1000))),living().size()]
+	g.hud.text="%s   /   %02d     •     %s     •     %d còn sống     •     Esc"%["NHIỆM VỤ" if g.room.solo else "CO-OP",g.room.stage_index+1,g.mission.stamp(maxi(0,int(elapsed*1000))),living().size()]
 
 
 func send_snapshot():

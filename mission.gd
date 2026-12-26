@@ -10,7 +10,8 @@ const LEVELS=["Tân binh","Cân bằng","Chiến thuật","Tinh nhuệ","Ác m�
 var g
 var stages=[]
 var trials=[]
-const NIGHT=[{"id":"forest_night","name":"Rừng Đêm","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"forest_night","enemies":{"count":5,"weapons":["ARC","SG8","L40","ARC","SG8"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":240},{"id":"pine_pass","name":"Đèo Thông Đen","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"pine_pass","enemies":{"count":5,"weapons":["S7","L40","ARC","SG8","ARC"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":280}]
+const FIELD_TRIALS=[{"id":"forest_night","name":"Rừng Đêm","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"forest_night","enemies":{"count":5,"weapons":["ARC","SG8","L40","ARC","SG8"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":240},{"id":"pine_pass","name":"Đèo Thông Đen","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"pine_pass","enemies":{"count":5,"weapons":["S7","L40","ARC","SG8","ARC"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":280},
+	{"id":"depot_east","name":"Bãi Tiếp Vận Đông","description":"Qua sân kho và kiểm soát tầng bốc dỡ. Hai cầu thang và thang đứng nối các đường tiến công.","map":"depot_east","enemies":{"count":5,"weapons":["SG8","ARC","L40","ARC","SG8"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"eliminate_all"},"par_time":160}]
 var selected=0
 var level=2
 var active=false
@@ -37,7 +38,7 @@ func _init(game):
 		if valid(stage) and not ids.has(stage.id):
 			stages.append(stage)
 			ids[stage.id]=true
-	trials=stages+NIGHT
+	trials=stages+FIELD_TRIALS
 
 func integer(n,lo,hi):
 	return (n is int or n is float) and n>=lo and n<=hi and n==floor(n)
