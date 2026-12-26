@@ -27,6 +27,27 @@ var ads=false
 var gun=2
 var scope=0
 var clip
+var kit=[]
+var slot=1
+var next_slot=1
+var fittings=[0,0,0,0,0,0]
+var parts=Vector3i.ZERO
+var twin=false
+var wheel=false
+
+func capacity(index):
+	if index!=0 or kit.is_empty():return g.gear.CAP[index]
+	return (6 if wheel else 15)*(2 if kit.count(kit[0])==2 else 1)
+
+func sync_parts():
+	if kit.is_empty():return
+	parts=g.room.ARM.decode(fittings[gun])
+	twin=gun==0 and kit.count(kit[0])==2 and not body.backup and not body.unarmed() and not body.left
+	scope=0
+
+func slot_for(index):
+	return 0 if index==0 else kit.find(index)
+
 var reload_time=0.
 var swap_time=0.
 var target=2
@@ -56,6 +77,13 @@ func _init(owner,number,pos):
 	body=c.fight.enemy
 	body.dress(g.room.members.get(id,{}).get("skin",0))
 	clip=g.gear.CAP.duplicate()
+	if g.room.coop and g.room.drill<0:
+		kit=g.room.members[number].get("kit",[0,2,5]).duplicate()
+		wheel=kit[0]==6
+		gun=kit[1]%6
+		target=gun
+		clip[0]=capacity(0)
+		sync_parts()
 	base=pos
 	last_pos=pos
 	dest=pos
@@ -90,6 +118,17 @@ func wants_low():
 func command(cmd,arg):
 	if climb:return
 	if body.hp<=0:return
+	if cmd=="fit" and not kit.is_empty():
+		if not busy() and body.can_attack() and not body.lost_gun(gun) and arg>=0 and (arg>>8)==gun and g.room.ARM.legal(arg&255):
+			fittings[gun]=arg&255
+			sync_parts()
+		return
+	if cmd=="slot" and not kit.is_empty():
+		if arg<0 or arg>=3:return
+		if kit[arg]%6==gun and not busy():slot=arg
+		cmd="gun"
+		arg=kit[arg]%6
+	if cmd=="gun" and not kit.is_empty() and arg!=0 and arg not in kit:return
 	if cmd=="fire":trigger=true
 	if cmd=="jump" and prone.weight<=.02 and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
 		if g.terrain and g.custom and not busy() and c.blade.time<=0.:
@@ -128,13 +167,15 @@ func command(cmd,arg):
 		return
 	if busy():return
 	if cmd=="pickup":
-		var slot=g.pickup_slot(id,base,eye(),body,c)
-		if slot>=0:
-			clip[slot]=g.loose_weapons[Vector2i(id,slot)].rounds
-			g.room.game.collect_drop(id,slot)
-			body.missing&=~(1<<slot)
-			if body.saved==slot:body.saved=-1
-			gun=slot
+		var dropped_slot=g.pickup_slot(id,base,eye(),body,c)
+		if dropped_slot>=0:
+			clip[dropped_slot]=g.loose_weapons[Vector2i(id,dropped_slot)].rounds
+			g.room.game.collect_drop(id,dropped_slot)
+			body.missing&=~(1<<dropped_slot)
+			if body.saved==dropped_slot:body.saved=-1
+			gun=dropped_slot
+			if not kit.is_empty():self.slot=slot_for(gun)
+			sync_parts()
 			g.room.game.emit_sound(id,"switch")
 		return
 	if cmd=="heal" and body.start_treatment(false,false,true):
@@ -142,9 +183,10 @@ func command(cmd,arg):
 	if not body.can_attack():return
 	if cmd=="gun" and not body.backup and arg>=0 and arg<g.GUNS.size() and gun!=arg and not body.lost_gun(arg):
 		target=arg
+		if not kit.is_empty():next_slot=slot_for(arg)
 		swap_time=g.gear.CHANGE[arg]
 		g.room.game.emit_sound(id,"switch")
-	if cmd=="reload" and not body.lost_gun(gun) and clip[gun]<g.gear.CAP[gun]:
+	if cmd=="reload" and not body.lost_gun(gun) and clip[gun]<capacity(gun):
 		reload_time=g.gear.SECS[gun]
 		g.room.game.emit_sound(id,"out")
 
@@ -189,14 +231,19 @@ func simulate(dt):
 	cooldown=maxf(0.,cooldown-dt)
 	if swap_time>0:
 		swap_time=maxf(0.,swap_time-dt)
-		if swap_time<=0:gun=target
+		if swap_time<=0:
+			gun=target
+			slot=next_slot
+	if not kit.is_empty():
+		if body.backup:slot=0
+		sync_parts()
 	if reload_time>0:
 		var prev=reload_time
 		reload_time=maxf(0.,reload_time-dt)
 		for t in [.32,.15]:
 			var mark=t*g.gear.SECS[gun]
 			if prev>mark and reload_time<=mark:g.room.game.emit_sound(id,"seat" if t>.2 else "rack")
-		if reload_time<=0:clip[gun]=g.gear.CAP[gun]
+		if reload_time<=0:clip[gun]=capacity(gun)
 	if climb:
 		fall.fall_peak_y=-INF
 		var previous=climb.elapsed
@@ -315,7 +362,7 @@ func shoot(others):
 	else:
 		if clip[gun]<=0:return
 		clip[gun]-=1
-		cooldown=g.INTERVAL[gun]
+		cooldown=(.37 if wheel else .23)*(.55 if twin else 1.) if gun==0 else g.INTERVAL[gun]
 	var o=eye()
 	var angles=view()
 	if fast and not melee:
@@ -325,45 +372,16 @@ func shoot(others):
 	if g.room.coop:
 		g.room.game.attack(id,gun,o,dir,melee)
 		return
-	if not melee and gun==5:
-		var hits={}
-		var points={}
-		for ray in g.gear.pattern(dir):
-			var closest=INF
-			var target_unit=null
-			var part=-1
-			for unit in others:
-				if unit==self or unit.body.hp<=0:continue
-				var contact=unit.c.fight.ray(unit.c,false,o,ray)
-				if contact[1]<closest:
-					closest=contact[1]
-					target_unit=unit
-					part=contact[0]
-			if target_unit:
-				if not points.has(target_unit):points[target_unit]={}
-				points[target_unit][part]=[o+ray*closest,ray]
-				c.fight.record_hit(hits,target_unit,part,g.gear.pellet(part,closest))
-		var feedback_id=0
-		var hit_zone=-1
-		for unit in hits:
-			for part in [4,5,2,3,1,0]:
-				if hits[unit][part]>0:
-					var dealt=unit.body.hurt(part,gun,hits[unit][part])
-					g.room.game.confirm_visual(unit.id,unit.c,part,gun,dealt,hits[unit][part],points[unit][part])
-					hit_zone=part
-					if unit.body.hp<=0:
-						kills+=1
-						break
-			if feedback_id==0:feedback_id=unit.id
-			else:g.room.game.emit_sound(unit.id,"hurt")
-		g.room.game.emit_sound(id,"shot",gun,feedback_id,hit_zone)
+	if not melee:
+		g.room.game.emit_sound(id,"shot",gun)
+		g.bullets.fire(g,id,gun,o,dir,g.gear.pattern(dir) if gun==5 else [dir])
 		return
 	var best=INF
 	var victim=null
 	var zone=-1
 	for unit in others:
 		if unit==self or unit.body.hp<=0:continue
-		var hit=unit.c.fight.ray(unit.c,false,o,dir)
+		var hit=unit.c.fight.ray(unit.c,false,o,dir) if melee else unit.c.fight.bullet(unit.c,false,o,dir,gun)
 		if hit[1]<best:
 			best=hit[1]
 			victim=unit
@@ -372,7 +390,7 @@ func shoot(others):
 		if melee and best>c.blade.REACH:return
 		var back=dir.dot(victim.c.actor.global_basis.z)>.45
 		var dealt=victim.body.hurt(zone,gun,c.blade.power(zone,best,back) if melee else 0)
-		g.room.game.confirm_visual(victim.id,victim.c,zone,-1 if melee else gun,dealt,0,[o+dir*best,dir])
+		g.room.game.confirm_visual(victim.id,victim.c,zone,-1 if melee else gun,dealt,0,g.Flight.hit(o,dir,-1 if melee else gun,best))
 		if melee:g.room.game.emit_sound(victim.id,"slash")
 		if victim.body.hp==0:kills+=1
 	if not melee:g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
@@ -451,7 +469,7 @@ func pose(dt):
 				g.radio.foley(c.actor,"sprint" if fast else ("sneak" if crouch>.25 else "step"),1.)
 	c.moving_weight=move_toward(c.moving_weight,minf(1.,motion.length()/maxf(.0001,dt)*.32),dt*9.)
 	c.fight.primary=gun
-	c.fight.mirror_weapon(c,scope)
+	c.fight.mirror_weapon(c,scope,parts,wheel and gun==0,twin)
 	c.fight.bot_reload=reload_time
 	c.actor_flash=maxf(0.,c.actor_flash-dt)
 	c.muzzle.visible=c.actor_flash>.024 and g.opt("Flash")
@@ -480,7 +498,7 @@ func snapshot():
 	# Bits 15..22 fit exactly in a float32, even for five peers.
 	flags|=fall.tier<<15 | roundi(fall.remaining*80.)<<17 | int(body.fell)<<22
 	flags|=int(body.field_dressing)<<23
-	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,scope,
+	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,g.room.ARM.encode(parts)+(int(twin)<<8)+(slot<<9) if not kit.is_empty() else scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
 		body.flinch,body.wrapped | body.treatment_zone<<3,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])
 
@@ -520,7 +538,12 @@ func apply(s):
 	c.rig_mantle=bool(int(s[43])&(1<<17))
 	stride=s[11]
 	gun=int(s[12])
-	scope=int(s[13])
+	if kit.is_empty():scope=int(s[13])
+	else:
+		var packed=int(s[13])
+		parts=g.room.ARM.decode(packed&255)
+		twin=bool(packed&256)
+		slot=clampi(packed>>9,0,2)
 	reload_time=s[14]
 	swap_time=s[15]
 	target=int(s[16])

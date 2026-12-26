@@ -16,6 +16,8 @@ var index=0
 var age=0.
 var header=false
 var transitioning=false
+var noel_menu=false
+var next_snow_frame=0.
 var bg: Color
 var card: Color
 var accent: Color
@@ -83,12 +85,45 @@ func start_transition():
 	z_index=20
 	if index==0:queue_free()
 
+func start_noel_menu():
+	noel_menu=true
+	mouse_filter=MOUSE_FILTER_IGNORE
+	clip_contents=true
+	position=Vector2(450,77)
+	size=Vector2(430,451)
+
+func draw_noel_menu():
+	for i in 27:
+		var x=fposmod(i*101.+i*i*11.+sin(age*.55+i)*14.,size.x)
+		var y=fposmod(i*61.+i*i*19.+age*(11.+i%5*4.),size.y)
+		var opacity=.50*smoothstep(0.,30.,y)*(1.-smoothstep(size.y-38.,size.y,y))
+		draw_circle(Vector2(x,y),.85+i%4*.38,Color(1.,.98,.91,opacity),true,-1.,true)
+	var wire=PackedVector2Array()
+	for i in 25:
+		var t=i/24.
+		wire.append(Vector2(size.x*t,2.+14.*sin(t*PI)))
+	draw_polyline(wire,Color("#164637"),2.,true)
+	for i in range(1,24,2):
+		var point=wire[i]+Vector2(0,3)
+		var pigment=[Color("#ffe6ab"),Color("#fc7380"),Color("#9cdec8")][int(i/2.)%3]
+		var glow=.74+.20*sin(age*1.6+i)
+		draw_circle(point,5.,Color(pigment,.16*glow),true,-1.,true)
+		draw_circle(point,2.5,Color(pigment,glow),true,-1.,true)
+
 func _process(dt):
 	age+=dt
+	if noel_menu:
+		if age>=next_snow_frame:
+			next_snow_frame=age+1./24.
+			queue_redraw()
+		return
 	if age>=.46:queue_free()
 	else:queue_redraw()
 
 func _draw():
+	if noel_menu:
+		draw_noel_menu()
+		return
 	if header:
 		draw_rect(Rect2(Vector2.ZERO,size),Color(detail,.36))
 		var spacing=[0,40,25,72,16,47,33,22][index]

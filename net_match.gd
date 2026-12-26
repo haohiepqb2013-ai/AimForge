@@ -7,6 +7,7 @@ var units={}
 var loaded={1:true}
 var me
 var waiting=true
+var workshop=preload("res://armory.gd").new()
 var elapsed=-3.
 var waiting_time=0.
 var ended=""
@@ -122,7 +123,7 @@ func mount():
 	status.size.x=467
 	status.clip_text=true
 	status.z_index=3
-	exit_panel=[g.panel(393,241,494,218,g.PANEL),g.label("Trận đấu vẫn tiếp tục",428,264,23),g.btn("Tiếp tục",429,315,422,resume,true),g.btn("Đóng phòng" if r.host else "Rời trận",429,379,422,g.home)]
+	exit_panel=[g.panel(393,241,494,279,g.PANEL),g.label("Trận đấu vẫn tiếp tục",428,264,23),g.btn("Tiếp tục",429,315,422,resume,true),g.btn("Về menu" if r.solo else ("Đóng phòng" if r.host else "Rời trận"),429,379,422,g.home),g.btn("Bảng hiệu năng",429,443,422,g.performance_hud.show_options.bind(g.performance_hud.close_options))]
 	for item in exit_panel:
 		item.z_index=14
 		item.visible=false
@@ -146,6 +147,7 @@ func depart(id):
 	units.erase(id)
 
 func blur():
+	workshop.close()
 	keys.clear()
 	g.actions.clear()
 	g.locked.clear()
@@ -155,6 +157,7 @@ func blur():
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func resume():
+	g.performance_hud.close_options()
 	menu=false
 	for item in exit_panel:item.visible=false
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -175,9 +178,12 @@ func cycle(offset):
 
 func input(e,code):
 	if menu:
-		if code==KEY_ESCAPE and e.pressed:resume()
+		if code==KEY_ESCAPE and e.pressed:
+			if is_instance_valid(g.performance_hud.options):g.performance_hud.close_options()
+			else:resume()
 		return
 	if not watching and (waiting or elapsed<0) and code!=KEY_ESCAPE:return
+	if not watching and g.room.coop and g.room.drill<0 and workshop.handle(g,e,code):return
 	if not watching and g.gear.handle(e,code):return
 	if code==KEY_ESCAPE and e.pressed:
 		blur()
@@ -186,7 +192,7 @@ func input(e,code):
 		if g.radio.shortcut(e):return
 	if e is InputEventMouseMotion and (not watching or fly):
 		if not watching and me and me.body.field_dressing and me.body.heal>0.:return
-		var delta=e.screen_relative*deg_to_rad(g.rate(g.opt("Game"),g.sens))/lerpf(1.,g.magnification(),g.ads)
+		var delta=e.screen_relative*deg_to_rad(g.mouse_ads_rate() if not watching else g.rate(g.opt("Game"),g.sens))
 		g.cam.rotation.y=wrapf(g.cam.rotation.y-delta.x,-PI,PI)
 		g.cam.rotation.x=clampf(g.cam.rotation.x+delta.y*(1 if g.opt("Invert Y") else -1),-1.4,1.4)
 	if not code:return
@@ -218,7 +224,7 @@ func action(cmd,arg=0):
 
 func controls(cmd="",arg=0):
 	var mask=0
-	if not menu and not g.gear.menu:
+	if not menu and not g.gear.menu and not workshop.opened() and not workshop.installing:
 		for i in 15:
 			if g.raw_held(i):mask|=1<<i
 	if g.opt("Prone toggle"):mask|=1<<15
@@ -332,6 +338,11 @@ func aid_teammate(medic):
 	return true
 
 func receive_state(p):
+	if p[0]=="confirmed":
+		if me and me.id==p[2]:
+			g.hit_mark=.14
+			g.reticle.queue_redraw()
+		return
 	if p[0]=="loose":
 		apply_loose(p)
 		return
@@ -397,6 +408,8 @@ func server(dt):
 	for u in units.values():u.simulate(dt)
 	if g.room.coop:move_rescues(dt)
 	for u in units.values():u.pose(dt)
+	g.elapsed=elapsed
+	g.bullets.tick(g,dt)
 	resolve_combat(dt)
 
 func update_rescue():
@@ -497,17 +510,19 @@ func first_person(dt):
 	g.sprinting=me.fast
 	g.run_phase=me.stride
 	var gear=g.gear
-	if g.active_weapon!=me.gun:gear.equip(me.gun)
+	if not me.kit.is_empty():workshop.sync(g,me)
+	elif g.active_weapon!=me.gun:gear.equip(me.gun)
 	gear.ammo=me.clip
 	gear.loading=me.reload_time
 	gear.changing=me.swap_time
 	gear.target=me.target if me.swap_time>0 else -1
 	gear.duration=gear.CHANGE[me.target]
 	gear.refresh()
-	g.zoomed=not g.blade.active() and me.travel.remaining<=0 and g.held(10) and not me.busy() and not g.held(14) and not me.fast
+	g.zoomed=not workshop.opened() and not workshop.installing and not g.blade.active() and me.travel.remaining<=0 and g.held(10) and not me.busy() and not g.held(14) and not me.fast
 	if g.held(14):g.lower_scope()
 	g.pose_weapon(dt)
 	me.c.fight.pose_player(me.body,dt)
+	if not me.kit.is_empty():workshop.pose(g,me,dt)
 	g.update_impact_view(dt,me.body)
 	g.reticle.visible=true
 	var offset=me.c.fight.run_sway(me.stride) if me.fast else Vector2.ZERO
@@ -537,6 +552,7 @@ func tick(dt):
 	g.clock=maxf(0.,g.room.duration-maxf(0.,elapsed))
 	g.cue.text=ended if ended!="" else ("Đang tải sân…" if waiting or not received else (str(ceili(-elapsed)) if elapsed<0 else ""))
 	if not received:return
+	if not g.room.host:g.bullets.hud(g)
 	g.casings.tick(dt)
 	var entering=elapsed<0
 	var t=clampf(1.+elapsed/3.,0.,1.)
@@ -548,6 +564,7 @@ func tick(dt):
 			u.c.actor.position+=u.entry_offset(t)
 		elif u.entry and not u.entry.done:u.entry.sample(1.)
 	if not me or me.body.hp<=0:
+		workshop.close()
 		spectator(dt)
 		if me and me.body.fell:g.cue.text="Rơi từ độ cao"
 	elif entering:
@@ -556,4 +573,5 @@ func tick(dt):
 		g.weapon.visible=false
 		g.reticle.visible=false
 	else:first_person(dt)
+	if g.room.solo:return
 	g.hud.text="ONLINE     /     %02d s      •      %d còn sống      •      Esc   Tùy chọn"%[ceili(g.clock),living().size()]

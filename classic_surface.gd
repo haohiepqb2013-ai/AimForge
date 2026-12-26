@@ -2,8 +2,11 @@ extends RefCounted
 
 var triangles={}
 
-func hit(mesh: Mesh,from: Vector3,to: Vector3) -> Dictionary:
+func prepare(mesh: Mesh):
 	if not triangles.has(mesh):triangles[mesh]=mesh.generate_triangle_mesh()
+
+func hit(mesh: Mesh,from: Vector3,to: Vector3) -> Dictionary:
+	prepare(mesh)
 	var surface: TriangleMesh=triangles[mesh]
 	return surface.intersect_segment(from,to) if surface else {}
 

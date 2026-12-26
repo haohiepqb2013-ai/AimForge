@@ -35,7 +35,7 @@ static func color(v):
 		if not "0123456789abcdefABCDEF".contains(k):return false
 	return true
 
-func validate(source):
+func validate(source,baked_path=""):
 	if source.to_utf8_buffer().size()>MAX_BYTES:return "Tệp JSON vượt 2 MiB."
 	var reader=JSON.new()
 	if reader.parse(source)!=OK:return "Dòng %d • %s"%[reader.get_error_line()+1,reader.get_error_message()]
@@ -139,7 +139,7 @@ func validate(source):
 			if auto_height:d.speaker[1]=surface+4.6
 			elif d.speaker[1]<surface-.001:return "Loa nằm dưới mặt địa hình."
 		if (d.gates.size()+d.get("cover",[]).size())*region.get_area()>4000000:return "Quá nhiều lối cần kiểm tra."
-		if not terrain.build_graph(region,spawn):return "Quá nhiều lớp hoặc không có lối đi tại vị trí xuất phát."
+		if not terrain.load_baked_graph(baked_path,source,region) and not terrain.build_graph(region,spawn):return "Quá nhiều lớp hoặc không có lối đi tại vị trí xuất phát."
 	var origin=Vector2(spawn.x,spawn.z)
 	if not open_point(origin):return "Vị trí người chơi sát tường, ngoài sân hoặc nằm trong vật cản."
 	for i in d.gates.size():
@@ -210,11 +210,19 @@ func build(g):
 	g.cam.far=maxf(200.,bounds.size.length()*1.5)
 	if terrain:terrain.build(g)
 	var batches={}
+	var forest_trunks={}
+	if get_meta("west_container",false):
+		for point in doc.meta.get("trees",[]):
+			forest_trunks[Vector2(point[0],point[1])]=true
 	for i in solids.size():
 		var box=solids[i]
 		var c=colors[i]
 		if cargo_indices.has(i):continue
-		append_box(batches,box.get_center(),box.size,c)
+		var center=box.get_center()
+		# Offline trees supply their own trunk meshes. These authored boxes
+		# remain in solids and the navigation graph.
+		if is_equal_approx(box.size.x,.47) and is_equal_approx(box.size.z,.47) and forest_trunks.has(Vector2(center.x,center.z)):continue
+		append_box(batches,center,box.size,c)
 		if (not terrain or box.position.y<.01) and box.size.y>1.5 and minf(box.size.x,box.size.z)>.45:
 			for x in [-1,1]:
 				for z in [-1,1]:

@@ -301,3 +301,124 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - Godot 4.8 OpenGL. Chạy godot --headless --path . --script res://forest_test.gd -- --test và thêm --pass cho đèo. Hai phiên ENet trên một máy qua cả hai map với hai mức đồ họa khác nhau. Test tạo tình huống tranh cãi, ngắm phe cũ, gây sát thương, kiểm đường tới tài liệu rồi đặt hai người tại lều để xác minh thắng. ai_test, terrain_test, mission_test và online_test đã qua khi phát triển. Chưa đo FPS trên máy yếu hay kiểm tra Radmin hai máy vật lý.
 - Tạo gói bằng python package_classic.py ten-moi.zip, không kèm profile, nhạc cá nhân, cache hoặc GLB cũ. RC2 là bản thử trước Gói 1.
 - Gói AimForge-Classic-0.1-rc2.zip đã giải nén sạch và chạy qua AIMFORGE_TEST_OK. Bài verify_ten giới hạn tình huống chạy nhanh cho bot nóng tính để không xung đột với kiểu di chuyển chậm.
+
+## Gói 1 • thay đổi cục bộ chờ Patch 1
+- gear.gd, main.gd, ultra.gd bỏ cắt mặt sau bằng rear_limit cho L40 và S7, dùng độ dịch riêng như V12, ARC và SG8. P9 giữ nguyên. Co-op dùng ống ngắm cá nhân góc thứ nhất, giữ nòng chuẩn, không đèn và chưa đồng bộ hình phụ kiện cho người khác. Duel Online giữ súng cơ bản.
+- coop_ads_test.gd chạy --headless --script res://coop_ads_test.gd -- --test đạt 24 cấu hình mỗi phía, online_test.gd qua tới COOP_FIVE_PLAYERS_LATE_WATCH_RETURN_OK. Kiểm ảnh ARC red dot trên Rừng Đêm hai phía. Chưa tái hiện chính xác ảnh lỗi ARC trước sửa. Chưa phát hành patch.
+
+## Gói 1 • tiếp nối Patch 1 cục bộ, giao thức 28
+- Chưa phát hành. Tất cả máy co-op phải cùng bản mới. Nhiệm vụ riêng cho Rừng Đêm và Đèo Thông Đen. Offline chạy cùng mô phỏng host với một người và không mở socket. Kỷ lục tách riêng.
+- Nhiệm vụ và Vượt ải co-op có Trang bị. Chọn P9 hoặc R6, hai ô còn lại chọn súng dài khác nhau hoặc ghép thêm một lục cùng mẫu để cầm đôi. Đạn gộp 30/12 cho song lục. R6 là biến thể dùng chung chỉ số sát thương P9, có ổ 6 viên và nhịp bắn riêng. Phím 1–3 đổi súng, V thay dao nếu phím dao cũ là 3. Z đổi trong Điều khiển. L bật đèn sau lắp. Ống 8×, nhiệt 4×, mini, laser và nòng. Host kiểm tra cấu hình, đồng bộ phụ kiện và biến thể. Laser hiện là tia trang trí tầm ngắn. Nhiệt mô phỏng bằng lớp mesh riêng, chưa kiểm tra mọi góc che khuất. Không thay đổi ZIP Gói 1 gốc.
+- flight.gd tính độ rơi theo trọng lực 9.80665, xấp xỉ thời gian bay có cản, cự ly chỉnh tâm riêng, va chạm thể tích nhân vật và kiểm tra vật cản từng đoạn tối đa 8 m. Áp dụng giao chiến với nhân vật trong Duel, co-op, ải và nhiệm vụ. Đã bổ sung thời gian bay và gió ở mục kế tiếp.
+- Kiểm thử Godot 4.8 với --headless --path . --script res://TEN.gd -- --test. flight_test kiểm tra tâm 7 loại, S7 ở 200 m thấp hơn 0,148 m và bị chặn bởi tường. armory_test, forest_test và online_test đã qua trên một máy. coop_ads_test đạt 42 trường hợp mỗi phía với sáu mã súng gốc. Chưa thử hai máy vật lý.
+
+
+## Patch 1 cục bộ • thời gian bay và gió
+- projectiles.gd quản lý đạn theo từng trận. Mỗi lần cập nhật dùng hàm nghịch đảo thời gian bay trong flight.gd, chia cung bay thành đoạn tối đa 8 m, so với các vùng va chạm đang di chuyển rồi kiểm tra vật cản. Tính sát thương tại va chạm, giữ loại súng khi khai hỏa. Không làm chậm dao. Chủ phòng mô phỏng đạn, khách nhận kết quả. Không dùng chung hàng đợi giữa các trận.
+- Gió ngang thay đổi theo đồng hồ trận, lấy mẫu lúc rời nòng. Độ dạt phụ thuộc phần thời gian tăng do lực cản. Chỉ báo gió ngang khi ADS L40/S7. Đây là mô phỏng game, chưa có vùng khuất gió hoặc khí tượng thực. Áp dụng khi giao chiến với nhân vật, không thay cơ chế tính thời gian bám bia laser.
+- duel.gd ước lượng vận tốc ngang từ mẫu nhìn thấy gần đây, bù hướng theo cấp bot. Khi chơi trên map tùy chỉnh, bot bước vào sân lúc cửa mở để tránh dừng ngoài biên. Kiểm tra kỷ lục theo khung hình viên cuối chạm đích.
+- flight_test.gd kiểm tra mục tiêu chạy ngang 4 m/s ở 200 m, bắn thẳng trượt, đón trước trúng, đổi hướng giữa đường trượt, ở 30/60/144 Hz. S7 mất khoảng 0,240 s, gió ngang 5 m/s làm dạt 0,057 m. Đã qua smoke, mission_test, ai_test và forest_test trên máy phát triển. Chưa phát hành ZIP hoặc patch mới.
+
+## Patch 1 • hiệu năng Giai đoạn 1
+- room.gd, map_library.gd và main.gd chuẩn bị các ải JSON qua WorkerThreadPool khi mở mục Nhiệm vụ hoặc chủ phòng đổi map. Giữ cache trong phiên. Màn tải hiển thị trước dựng cảnh. Lượt render đầu chạy dưới màn tải. Khách co-op vẫn có đường kiểm tra đồng bộ khi nhận map chưa có sẵn.
+- Ba ô vũ khí lưu bằng ConfigFile ở user://mission_loadout.cfg sau khi xác nhận trang bị. Kiểm tra dạng dữ liệu và dùng P9 / ARC / SG8 nếu tệp thiếu hoặc hỏng.
+- Đo Cao và Ultra 1080p. Phản hồi đầu khi mở Rừng Đêm lần đầu giảm từ 1633/2087 ms còn 13/11 ms. Bắt đầu đến điều khiển được là 4,80/5,33 giây, trước đó 4,43/5,15 giây. FPS giao tranh 28,85/19,04 trong lượt đo sau. Bước dựng cảnh vẫn đồng bộ và FPS là phần việc Giai đoạn 2. armory_test và forest_test qua, đã kiểm lưu/mở lại trên các tiến trình riêng. Bản cục bộ chờ đại ka nghiệm thu Giai đoạn 1.
+
+## Patch 1 • hiệu năng Giai đoạn 2
+- forest_ops.gd gom cây cỏ theo ô 12 m, cây xa có LOD nhẹ, Cao và Ultra giảm tầm bóng, đèn trại bỏ đổ bóng. Giữ hình học va chạm và đường đi AI. Occlusion culling thử ở trại kém hơn nên để tắt. AFM thực vật dùng màu đỉnh và vật liệu đục.
+- Rừng Đêm 1080p gần trại. Cao giảm primitive/frame từ 2,91 triệu xuống 152 nghìn và FPS từ 28,85 lên 31,33. Ultra từ 11,42 triệu xuống 441–451 nghìn và FPS từ 19,04 lên 24,37–30,59. Ultra có ngoại lệ tới 3,77 giây khi xuất phát, cần đo tiếp để tìm nguyên nhân. Đạt hai bài forest_test, gồm Rừng Đêm và Đèo Thông Đen, qua hai phiên trên một máy.
+- performance_hud.gd, main.gd và net_match.gd thêm Bảng hiệu năng trong Hiển thị và menu Esc của Nhiệm vụ/co-op. Sáu chỉ số bật tắt độc lập và lưu vào profile. Đã chạy bài kiểm tra HUD bằng Godot headless. Chờ nghiệm thu trên ổ E.
+
+## Patch 1 • Giai đoạn 3.1 • cây thông
+- forest_trees.gd và forest_ops.gd dựng ba mẫu thông theo thủ tục. LOD gần 6.106 tam giác, trung 528, xa billboard alpha cutout 2. Shader lấy cùng gió với đạn. Tán và cành nhỏ xuyên đạn, thân dùng collider cũ. AI giảm tầm nhận biết khi nhìn xuyên vùng tán. Pool tối đa 72 mảnh.
+- projectiles.gd, coop.gd và room.gd đồng bộ gãy cành trang trí từ host, gồm trạng thái khi khách vào. Giao thức 29. Đã kiểm cả hai map co-op trên cùng máy, có bài xác minh đạn tới cành, thân chắn, khách nhận trạng thái và pool tự ẩn mảnh.
+- Giao tranh 1080p Rừng Đêm đạt 32,52 FPS Cao và 29,18 FPS Ultra trong lượt đo. Ultra lần vào đầu 10,23 giây, lần vào lại 4,06 giây. Cao có khung ngoại lệ 3,59 giây lúc xuất phát. Chờ nghiệm thu cây trước khi chuyển sang cỏ.
+
+## Patch 1 • Giai đoạn 3.2 • cỏ rừng
+- forest_grass.gd, forest_ops.gd và coop.gd. Cỏ thấp rẽ và dựng lại, cỏ cao rung theo tốc độ. Mẫu chuyển động lấy vị trí chân người chơi/bot trên mỗi máy, không thêm gói mạng. MultiMesh ô 12 m. Cụm cỏ cao nhất quán giữa các mức đồ họa, giảm tầm nhận biết của AI khi điểm ngắm nằm trong vùng cỏ. Đạn vẫn bay qua.
+- Godot 4.8 qua fixture 10 nguồn chuyển động đồng thời và hồi quy forest_test cả hai map trên cùng máy. Đã render Cao và Ultra. Đo gần trại 1080p, Cao 12,19 FPS lượt có khung 7,41 giây và 32,34 FPS lượt lặp. Ultra 31,38 FPS. Chưa đạt 60 FPS ổn định. Chờ nghiệm thu cỏ trước khi làm đá.
+
+## Patch 1 • đo lặp và tối ưu giao tranh rừng
+- coop.gd giãn bot rừng khoảng 24 Hz theo pha, quét ứng viên mỗi 120 ms và cập nhật điều phối/HUD khoảng 10 Hz. Trước sửa, ba phần tốn nhất là AI, tia nhìn và hoạt ảnh bot. Tắt riêng từng phần trên bản đo để đối chứng.
+- main.gd và room.gd làm nóng cảnh theo bốn hướng, vũ khí gốc, ống ngắm và các hiệu ứng chung dưới màn tải. Ghi khung kéo dài kèm giai đoạn trận, process, physics, draw call và số đạn. Chưa phủ mọi biến thể VFX tạo động.
+- Dựng sẵn examples/forest_night.afnav và examples/pine_pass.afnav bằng tools/bake_forest_nav.gd. terrain.gd/map_data.gd/map_library.gd nạp đồ thị khi nguồn khớp. package_classic.py đưa cache vào gói. CACHE_PARITY_OK cho từng nút và cạnh, có kiểm tra fallback. forest_test qua cả hai map trên cùng máy.
+- Bài cố định 1080p Cao, 5 bot, 20 phát ARC, 240 khung. Trung vị 3 lượt sạch từ trước 26,279 ms/khung và 18,470 ms process xuống 16,600 ms và 9,039 ms. Physics trung vị 1,401 → 1,455 ms. Không có khung giao tranh trên 100 ms sau sửa. Lượt qua loading thật vẫn 17,102 ms/khung và có 5 khung loading trên 100 ms. Dừng tại đây, mục tiêu ổn định chưa đạt trên mọi lượt, chưa làm model mới.
+
+## Patch 1 • sửa sơ cứu và HUD offline
+- main.gd, dressing_view.gd và room.gd tạo/nạp sẵn bộ gắp và băng ở nhánh offline, làm nóng trong loading rừng. Cả hai băng chân gắn theo mesh chân, camera không bị phủ kín trong ảnh thử. Nhả H hủy đúng. Co-op và camera đồng đội giữ trình bày mặc định.
+- net_match.gd và coop.gd sửa HUD rừng một người. room.solo bỏ ghi ONLINE ở lớp cha. Bài mô phỏng 300,2 giây không có khung đọc được chữ ONLINE. Chưa test co-op qua mạng và chưa chơi tay đủ 5 phút.
+- Render mức Cao. Khung mở sơ cứu 76,42 xuống 18,37 ms lần đầu, khung vào quấn 2.637,81 xuống 21,26 ms. Giao tranh có bot bắn trả vẫn có khung dài. Bài seed 915220 trung vị 17,387 ms. Bài giao tranh thật 21,152 ms TB, 366,709 ms max và 3 khung vượt 100 ms. Dừng chờ nghiệm thu hai lỗi trước khi làm các tối ưu còn lại.
+
+
+## Patch 1 • điều tra khựng bằng F9 offline
+- frame_recorder.gd giữ tối đa 24.000 khung trong RAM và lưu CSV cùng metadata khi dừng. F9 chỉ bắt trong trận offline. Các điểm đo chung ghi thời gian AI, tia, pose, đạn, hiệu ứng, âm thanh, HUD, bộ đếm render và sự kiện. Công tắc B/D chỉ có trong kịch bản. Không sửa gameplay hoặc model. Chưa chạy hồi quy co-op.
+- Đã chạy PCK ngoài Editor trên Godot 4.8 Compatibility. Máy dùng nguồn AC và RTX 4050 Laptop. Bài Rừng Đêm Cao cùng seed 915220, 5 bot, mỗi ca 3 lượt, có đạn bắn trả. Trung vị ms/khung A 22,343, B 13,277, C 21,960, D 21,338. Số khung trên 50 ms tương ứng 12/3/12/5. Trong 32 khung dài, 6 khung có main._process chiếm ít nhất 65%, 26 khung chưa rõ.
+- AI là phần tải lớn nhất đã đối chứng. Tia heightfield và quét solids là điểm nóng trong script. Tắt dựng hiệu ứng giảm khung dài, chưa xác nhận chi phí biên dịch shader. GPU viewport có mẫu, PresentMon bị từ chối quyền ETW. F9 đã thử ngoài Editor và lưu được CSV 7 khung cùng metadata. Báo cáo và dữ liệu lưu riêng ngoài dự án. Chờ duyệt trước khi sửa hiệu năng.
+
+
+
+## Patch 1 • bước 1 • làm nóng hiệu ứng hit đầu offline
+- classic_surface.gd, gore_fx.gd, main.gd và room.gd. Dựng TriangleMesh của thân bot, 12 emitter, vết máu và vết thương trong màn tải. Vẽ instance thật qua ba khung rồi giữ lại để dùng trong trận. Dọn hiệu ứng theo vòng đời arena. Chỉ bổ sung làm nóng và giữ pool cho offline. Bài co-op headless Rừng Đêm qua TWO_PLAYERS_INTEL_WIN_OK.
+- PCK ngoài Editor, RTX 4050 Laptop, cùng bài seed 915220 và 12 lượt. Lượt mới đi qua màn tải thật, lượt cũ bypass. A trung vị giao tranh 22,343 → 19,429 ms. Hit đầu trung vị 106,709 → 35,458 ms, riêng CPU hiệu ứng 17,303 → 0,325 ms. Hai trận A liên tiếp có hit đầu 175,781 và 42,749 ms. D có lượt hit đầu 60,906 ms dù tắt dựng hiệu ứng. Chưa đạt dưới 33 ms ổn định. Nguyên nhân phần khung dài còn lại chưa rõ.
+- Chờ đại ka chơi thử bước 1. Chưa sửa tia, vật cản hay lịch AI.
+
+
+
+## Patch 1 • bước 2 • tia địa hình và vật cản offline
+- heightfield.gd, terrain.gd, solid_ray_grid.gd, duel.gd, coop.gd và gore_fx.gd. Offline duyệt giao điểm hàng/cột/đường chéo theo thứ tự, giữ nội suy cũ. AABB tĩnh chia ô 8 m cho truy vấn có vật chắn, dùng lại lưới giữa bot. Map thưa và tia dài giữ quét tuyến tính. Co-op qua mạng dùng đường tia cũ. Chưa thay lịch AI hoặc đạn.
+- Trên sáu map, khớp 42.952 truy vấn AABB, 24.624 tia heightfield và 1.233 kết quả mặt va chạm đầy đủ. PCK ngoài Editor RTX 4050 Laptop, đo đủ 12 lượt Rừng Đêm seed 915220. Ca A toàn khung 19,429 → 23,577 ms, AABB 314,56 → 19,00 lần/khung. Đối chứng xen kẽ cùng tiến trình, blocked 2,605 → 2,185 ms, heightfield 1,895 → 1,585 ms, toàn khung 21,084 → 20,608 ms. Chưa xác nhận tăng FPS ổn định, chưa đạt 16,7 ms.
+- flight_test và forest_test Rừng Đêm qua. heightfield_test còn assertion dòng 114 và 132, tái hiện trên PCK bước 1. Chưa chơi tay. Dừng ở bước 2.
+
+
+
+## Patch 1 • bước 3 • giãn lịch AI offline
+- duel.gd, coop.gd và squad.gd. Quyết định chiến thuật 10 Hz, nhìn khoảng 12 Hz khi tìm và 20 Hz khi đang theo dõi, lệch pha theo slot. Tìm mục tiêu Nhiệm vụ offline khoảng 125 ms, kiểm tra góc bắn thật trước khi khai hỏa. Giữ nhịp cập nhật chuyển động, đạn và co-op qua mạng.
+- Đã chạy PCK ngoài Editor trên RTX 4050 Laptop. Bài cũ Rừng Đêm seed 915220, 12 lượt. Ca A trung vị 23,577 → 20,848 ms/khung. CPU AI 5,271 → 4,833 ms và tia nhìn 1,887 → 1,248 ms. Hai khung trên 100 ms, max 179,090 ms. Chưa đạt 16,7 ms.
+- Bài phản ứng 15 lượt ở 5 m, cùng thiết lập 200 ms. Trung vị lộ mục tiêu đến khóa 33,201 → 25,496 ms, đến bắn 242,447 → 234,910 ms, riêng khóa đến bắn 209,026 → 208,481 ms. Cả hai bản bắn đủ 15/15. Qua 5 lượt kiểm không dùng tiếp mẫu nhìn cũ để bắn, ai_test, flight_test và forest_test Rừng Đêm.
+- Ca A physics monitor 2,957 ms và CPU viewport 5,166 ms. Đối chứng PhysicsServer3D bật/tắt hai lượt mỗi bên không giảm monitor nhất quán. Có 0 đối tượng động hoạt động và 0 cặp va chạm trong bài bổ sung. Scale 3D 0,5 cho CPU viewport 5,141 ms, gần ca A. Chưa xác định nguồn phần monitor physics còn lại. Chưa chơi tay, dừng sau bước 3.
+
+
+
+## Patch 1 • CPU dựng hình và đo lại monitor physics offline
+- forest_ops.gd gom chi tiết tĩnh của trại theo vật liệu và ô 12 m, giữ vật thể nhiệm vụ và va chạm. Cao chuyển cây sang LOD trung bình ở 20 m thay cho 25 m, riêng offline. frame_recorder.gd giữ cột cũ và ghi rõ semantics monitor vào metadata. Chưa đổi cấu hình physics, âm thanh hay co-op.
+- Đo PCK ngoài Editor RTX 4050 Laptop. Ca ẩn cây giảm CPU viewport 5,126 → 4,318 ms, ca ẩn BoxMesh trực tiếp giảm còn 4,401 ms. Sau sửa, ca A ba lượt CPU viewport 5,126 → 4,571 ms, draw call 343,43 → 300,02 và 20,764 → 19,038 ms/khung. Còn một khung trên 100 ms, max 187,376 ms.
+- Monitor physics là cực đại một bước trong cửa sổ khoảng 1 giây. Profiler theo khung đo trung bình 0,949/0,882 ms khi PhysicsServer3D bật và 0,880/0,953 ms khi tạm ngưng, 0 cặp va chạm. Chưa quy được nguồn đỉnh physics riêng lẻ.
+- Bài dài 1.200 khung có bot bắn trả đạt 20,483 ms/khung, 1% low 20,44 FPS, P99 41,013 ms, max 62,874 ms. Chưa đạt 60 FPS ổn định. Ba khung dài nhất có 23,61–29,56 ms ở đường gọi âm thanh. Chưa tách tiếp phần đó. forest_test Rừng Đêm qua trên một máy. Báo cáo tổng hợp và CSV lưu ngoài dự án.
+
+
+## Patch 1 • văng bộ phận và quấn băng thân offline
+- gore_fx.gd chuẩn bị mesh đầu AFM đã tách trong màn tải, vẽ mẫu đầu và tạo sẵn vật thể cùng các nút hiển thị mảnh. Tái sử dụng mảnh theo giới hạn hiệu ứng sẵn có. Ghi chi phí chuẩn bị nguồn mảnh vào F9. Không đổi sát thương, điều kiện tách hoặc nhịp đạn.
+- main.gd giữ tọa độ vết thân trong không gian model nếu phép chiếu trượt. dressing_view.gd cho vết thương, thao tác và dải băng dùng cùng lát ngang của thân ở tọa độ trúng. combat.gd cho dải băng và thao tác nhìn từ ngoài bám cùng điểm trong offline.
+- PCK ngoài Editor, RTX 4050 Laptop, bài gọi trực tiếp hiệu ứng trên Rừng Đêm. Văng đầu đầu tiên 47,883 → 0,349 ms CPU; từ lúc gọi đến frame_post_draw kế tiếp 60,563 → 6,368 ms. Đã tạo 10 mảnh đầu, tay và chân. Bài vị trí băng ngực/bụng qua ở bốn preset. Phép thử không đo cả khung giao tranh và chưa kiểm chơi tay.
+- forest_test Rừng Đêm qua hai client trên cùng máy với TWO_PLAYERS_INTEL_WIN_OK.
+
+
+## Patch 1 • một container 20 ft ở Rừng Đêm offline
+- Snapshot bản ổ E nằm ở b809d61 trên work/forest-container20. Snapshot bỏ thư mục local cùng shader cache đã có trong cây Git cũ. Không đưa profile, cache đầu máy hoặc nhạc cá nhân vào commit mới.
+- Container đóng kín do script tools/blender/container20.py tạo bằng Blender 5.3.1, gốc ở tâm đáy, một surface AFM, một LOD và 1.104 tam giác. Loader AFM không đọc hay tạo normal. Shader AFM mặc định dùng vertex color unshaded. Bevel, gân và màu mặt giữ hình cạnh, tách đỉnh chỉ cần cho màu khác mặt hoặc cho normal riêng nếu sau này có pipeline lit.
+- Tâm X/Z (-14,-34), đáy Y=5, yaw 90 độ. Dài 6,06 m, rộng 2,44 m, cao 2,59 m, khớp container20 trong props.gd. Lối tây trống 3,78 m theo biên hình học, 3,18 m nếu tính mép lưới điều hướng lùi 0,60 m. Một hộp WALK|SHOT riêng phủ thân. Map_library ghép một prop vào bản offline, tải đồ thị forest_night_offline.afnav. Map mạng giữ nguồn và cache cũ.
+- Godot 4.8 Compatibility trên RTX 4050 Laptop. Đo A/B xen kẽ cùng PCK, seed 915220, 5 bot, 179 khung/lượt, 3 lượt mỗi cấu hình. Trước → sau trung vị TB 18,618 → 18,914 ms, P99 33,562 → 36,953 ms, 1% low 28,945 → 26,321 FPS, trung vị draw call 296,49 → 297,88. Max trên ba lượt 197,739 → 77,662 ms, biến động giữa lượt. Chưa đạt 60 FPS ổn định.
+- Đối chiếu tia mesh và hộp trên 4 mặt với sai lệch dưới 6 cm, đường đạn và sight test bị chặn. Bot dùng plan/follow từ 5 cổng đến đích thử, qua bài chạy đường riêng và bài kiểm trong scene. Forest_test co-op nguyên bản qua TWO_PLAYERS_INTEL_WIN_OK trên một máy. Đã chụp ảnh game ở khoảng cách mặt thân 3 m và 20 m. Chưa chơi tay toàn nhiệm vụ, chưa kiểm mạng hai máy thật. Dừng để đại ka thử vật mẫu.
+
+## Patch 1 • trại và cây cỏ Rừng Đêm offline chờ nghiệm thu
+- Một dãy bao cát AFM 704 tam giác ở X/Z (10,-27,5), kích thước 3,20 × 0,56 × 0,96 m, lối giữa bao và thân cạnh nó rộng 3,165 m. Một chòi AFM 1.368 tam giác ở (14,-45), kích thước 4 × 4 × 7 m, lối phía đông 3,0 m. Chòi có vách, cột, giằng và ô quan sát, chưa có lối leo. Dựng bằng tools/blender/forest_camp_props.py với Blender 5.3.1. Dựng lại forest_night_offline.afnav.
+- forest_trees.gd, forest_grass.gd và forest_ops.gd dựng lại gốc và thân thông, tách cành, tạo lá kim có khe, tạo cỏ lá cong và bụi có lá. map_data.gd bỏ phần vẽ hộp thân cũ trong biến thể offline, vẫn dùng các hộp đó cho va chạm. Vùng tán/cỏ dùng cho AI, gió và quy tắc xuyên đạn của lá giữ theo map cũ.
+- Đo tách địa hình trên PCK trước sửa, cùng seed 915220, ba lượt/ca mức Cao RTX 4050 Laptop. Gốc 26,185 ms/khung. Chỉ làm phẳng mesh hiển thị 28,127 ms. Làm phẳng cả mô phỏng và dựng lại đồ thị trong bài đo 24,240 ms, thời gian truy vấn heightfield 1,596 → 0,008 ms/khung. Ca mô phỏng phẳng thay bố cục tầm nhìn và đường đi. Khung 888,783 ms của lần đầu ca gốc chưa quy được cho độ nhấp nhô. Không thay địa hình trong bản chơi.
+- PCK mới ngoài Editor ba lượt seed 915220, trung vị 20,006 ms/khung, P99 40,096 ms, 1% low 20,94 FPS. Còn một khung trên 100 ms, max 186,954 ms. Các lượt đo chạy tách tiến trình, không quy toàn bộ chênh lệch cho model. Bài kiểm offline qua đủ 5 cổng, tia qua phía trên bao cát và ô quan sát, bị chặn bởi bao, cột và vách. Đã chụp bốn ảnh game. Chờ chơi thử tay, đồng bộ co-op và phát hành Patch 1 sau nghiệm thu.
+
+
+## Patch 1 • đồng bộ Rừng Đêm và giao diện Noel
+- Offline, host và khách dùng cùng examples/forest_night.json và forest_night.afnav. Container, bao cát, chòi gác, cây/cỏ đã dựng lại và va chạm dùng chung. Lưới đã dựng lại với 14.884 điểm và 32.043 cạnh. Giao thức phòng lên 30, cả hai máy cần chạy cùng bản. Giữ dữ liệu map Đèo Thông Đen.
+- Co-op và offline cùng dùng lịch AI chia pha, truy vấn tia qua lưới, pool hiệu ứng và sơ cứu bám vị trí vết thương. Host vẫn xử lý mô phỏng co-op. F9 vẫn dành cho offline.
+- Tán Rừng Đêm dày hơn nhờ cành lá rộng và mặt cắt lá kín hơn. Số nhánh, số mặt mesh, va chạm và vùng che tầm nhìn AI giữ nguyên. Trang Hiển thị tách nút Bảng hiệu năng khỏi Đồ họa kẻ địch. Trang Điều khiển chia hai nhóm, giữ phím và tùy chọn nhấn/giữ. Chọn phong cách Noel sẽ có tuyết và dây đèn động ở menu Chơi.
+- Godot 4.8 Compatibility chạy PCK ngoài Editor trên RTX 4050 Laptop. Đã chụp menu Noel, Hiển thị, Điều khiển, cây cỏ và khu trại. Bài offline kiểm đường đi từ 5 cổng, lối bao cát 3,165 m và lối chòi 3,0 m, kiểm tia qua khe và thân vật cản.
+- Bài co-op ENet trên cùng máy xác nhận host/khách và offline có cùng bản đồ, dùng lưới dựng sẵn và kiểu sơ cứu đã căn. Rừng Đêm và Đèo Thông Đen qua TWO_PLAYERS_INTEL_WIN_OK. Bài online qua ONLINE_LOOPBACK_OK và COOP_HELMET_TOGGLE_VIEW_AUDIO_OK. Bài AI qua AI_5_BOTS_3000_TICKS_OK. Chưa chơi tay hoặc thử hai máy qua Radmin.
+- Bài giao tranh offline seed 915220 ở mức Cao, 5 bot có bắn trả, ba lượt. Trung vị frame TB 23,841 ms so với báo cáo trước 20,006 ms. P99 46,987 ms, 1% low 20,777 FPS. Lượt đầu chạy cùng bài kiểm khác, thời gian tải 41,108 giây và có 7 khung trên 100 ms (max 1.078,136 ms). Hai lượt sau tải 1,779–1,882 giây, max 48,425–51,018 ms. Chưa cô lập nguyên nhân chênh lệch, chưa đạt 60 FPS ổn định. Giữ bản thử để chơi kiểm tra trước khi công bố bản tải Patch 1.
+
+
+## Phát hành Gói 1 • Patch 1
+- Bản ổ E đã cài pack1-patch1 qua cùng trình cài Windows. radio.gd và yt_download.gd khớp SHA-256 với hai tệp đại ka gửi. Kho nhạc, bản đồ và hồ sơ cá nhân nằm ngoài payload, profile.cfg ở ổ E giữ nguyên hash.
+- Bản tải [Patch 1](https://github.com/haohiepqb2013-ai/AimForge/releases/tag/pack1-patch1) dùng game [Gói 1](https://github.com/haohiepqb2013-ai/AimForge/releases/tag/pack1) làm nền. Thoát game, chạy Setup và chọn AimForge.exe. Dữ liệu game cập nhật theo lô, hoàn tác nếu lỗi. Trình cài từ chối Gói 2 và bản có số patch mới hơn. Giao thức co-op 30, các máy cần cùng bản.
+- Dựng ZIP đầy đủ và payload theo package_classic.py và pack_patch.py như quy trình đầu. Biên dịch tools/PatchInstaller.cs bằng csc Windows, target winexe, tham chiếu System.Windows.Forms.dll, System.IO.Compression.dll và System.IO.Compression.FileSystem.dll, nhúng ZIP patch với tên resource PatchPayload. Trình cài lấy version đích từ payload, dùng tiếp cho các patch tích lũy thuộc Gói 1. Nguồn game và mã trình cài ở nhánh bàn giao. SHA-256 Setup: 7508db7523ba95c2fd6302d6bbe65bff731ec5538a43550987540fd3a542472a.
+- Đã cài trên bản giải nén Gói 1 đúng SHA-256, cài lại cùng bản, so nội dung từng tệp trong payload và kiểm tra giữ nguyên dữ liệu mẫu local, maps, music, profile.cfg. Đã thử lỗi ghi để xác nhận hoàn tác, từ chối Gói 2 và bản mới hơn.
+- Bản đã cài qua AIMFORGE_TEST_OK, RADIO_LOCAL_ID_3D_OK, TWO_PLAYERS_INTEL_WIN_OK, ONLINE_LOOPBACK_OK và COOP_WIN_SCORE_RECORD_OK bằng Godot 4.8. Bài YouTube dùng tiến trình giả, xác nhận xử lý lỗi nền. Chưa kiểm tra tải YouTube thật hoặc LAN trên hai máy. Công cụ yt-dlp, ffmpeg/ffprobe và Deno do người chơi cài riêng nếu dùng URL YouTube.

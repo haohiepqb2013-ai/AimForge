@@ -48,6 +48,41 @@ var wrap_strips: Array[MeshInstance3D]=[]
 var wrap_target: MeshInstance3D
 var wrap_center: Vector3
 var wound
+var offline_fit=false
+var offline_bands={}
+
+func prepare_fitted(skin: int):
+	offline_fit=true
+	var level=clampi(int(game.opt("Quality")),0,3)
+	var key=["bot1","sentinel","sentinel","operator"][game.enemy_tier()]
+	skin=clampi(skin,0,3)
+	if grade==level and body_key==key and uniform_skin==skin and not offline_bands.is_empty():return
+	build(level,key,skin)
+	for zone in range(1,6):
+		var target=torso if zone==1 else (arms[zone-2][1] if zone<4 else legs[zone-4][0])
+		var bounds=target.mesh.get_aabb()
+		var center=Vector3(bounds.get_center().x,-.71 if zone==1 else (-.17 if zone<4 else -.244),bounds.end.z)
+		fit_wrap(target,target.transform*center,zone)
+		dressing_pad.hide()
+		for strip in wrap_strips:strip.hide()
+		offline_bands[zone]={"target":target,"pad":dressing_pad,"strips":wrap_strips.duplicate(),"center":center}
+		dressing_pad=null
+		wrap_strips.clear()
+	wrap_target=null
+	for node in [torso,arms[0][1],legs[0][0]]:
+		var center=node.mesh.get_aabb().get_center()
+		surfaces.hit(node.mesh,center+Vector3.BACK,center)
+	hide()
+
+func select_offline_band(zone:int):
+	var saved=offline_bands.get(zone)
+	if not saved or saved.target==wrap_target:return
+	if is_instance_valid(dressing_pad):dressing_pad.hide()
+	for strip in wrap_strips:strip.hide()
+	wrap_target=saved.target
+	dressing_pad=saved.pad
+	wrap_strips.assign(saved.strips)
+	wrap_center=saved.center
 
 func setup(g,camera: Camera3D=null,layer: int=0):
 	game=g
@@ -176,6 +211,7 @@ func build(level: int,key: String,skin: int):
 	if model:
 		remove_child(model)
 		model.queue_free()
+	offline_bands.clear()
 	grade=level
 	body_key=key
 	uniform_skin=skin
@@ -354,8 +390,15 @@ func pose_body(zone: int,anatomy: Transform3D,missing: int,chest_contact: Vector
 		var center=Vector3(.024,-.72,.03) if not chest_contact.is_finite() else chest_contact
 		center.y=clampf(center.y,-.81,CHEST_CUT-.082)
 		center.x=clampf(center.x,-.147,.147)
-		center.z=.04
-		site=exposed_surface(torso,torso.transform*center,torso_basis.z)
+		if offline_fit:
+			var slice=torso.mesh.get_aabb().get_center()
+			slice.y=center.y
+			var angle=atan2(center.x-slice.x,center.z-slice.z)
+			var contact=band_point(torso,slice,angle,.0)
+			site=torso.transform*(contact if contact.is_finite() else center)
+		else:
+			center.z=.04
+			site=exposed_surface(torso,torso.transform*center,torso_basis.z)
 	for index in 2:
 		var sign_x=1. if index==0 else -1.
 		var hip=hip_center+Vector3(sign_x*.083,0.,0.)
@@ -414,7 +457,11 @@ func pose(zone: int,phase: float,supine: bool=false,skin: int=0,missing: int=0,c
 	var level=clampi(int(game.opt("Quality")),0,3)
 	var key=["bot1","sentinel","sentinel","operator"][game.enemy_tier()]
 	skin=clampi(skin,0,3)
-	if level!=grade or body_key!=key or uniform_skin!=skin:build(level,key,skin)
+	if offline_fit:
+		prepare_fitted(skin)
+		select_offline_band(maxi(1,zone))
+	elif level!=grade or body_key!=key or uniform_skin!=skin:
+		build(level,key,skin)
 	if not framing:
 		framing=true
 		held_yaw=source.global_rotation.y
@@ -426,6 +473,7 @@ func pose(zone: int,phase: float,supine: bool=false,skin: int=0,missing: int=0,c
 	var yaw_basis=Basis(Vector3.UP,held_yaw)
 	# Lean the eyes past the vest before looking down at the abdomen or knees.
 	var forward_shift=.155 if zone in [2,3] else (.37 if zone==1 else .19)
+	if offline_fit and zone>=4:forward_shift=.095
 	var eye_shift=yaw_basis*Vector3(0.,-.022,-forward_shift)*amount if not held_supine else Vector3.ZERO
 	set_view(lerpf(source.global_rotation.x,down_pitch,amount),camera_roll,eye_shift)
 	if not view.is_current():view.make_current()
@@ -447,26 +495,36 @@ func pose(zone: int,phase: float,supine: bool=false,skin: int=0,missing: int=0,c
 	var treated: MeshInstance3D=torso
 	if injured_arm:treated=arms[zone-2][1]
 	if injured_leg:treated=legs[zone-4][0]
+	if offline_fit and injured_leg and wrap_target==treated:
+		site=treated.transform*wrap_center
+		var center=treated.transform*(wrap_center-Vector3.BACK*.1)
+		site=exposed_surface(treated,center,treated.transform.basis.z.normalized())
 	var eye=to_local(view.global_position)
 	var outward=(eye-site).normalized()
-	# Work on the first visible fabric layer, including raised vest pockets.
-	var inv=treated.transform.affine_inverse()
-	var visible_hit=surfaces.hit(treated.mesh,inv*eye,inv*(site-outward*.14))
-	if not visible_hit.is_empty():
-		site=treated.transform*visible_hit.position
+	# A torso impact projected on its original local slice must keep that height.
+	if not (offline_fit and treated==torso):
+		var inv=treated.transform.affine_inverse()
+		var visible_hit=surfaces.hit(treated.mesh,inv*eye,inv*(site-outward*.14))
+		if not visible_hit.is_empty():
+			site=treated.transform*visible_hit.position
+	if offline_fit and treated==torso:
+		var local_site=treated.transform.affine_inverse()*site
+		if local_site.distance_to(wrap_center)>.008:
+			fit_wrap(treated,site,zone)
+			offline_bands[1]={"target":treated,"pad":dressing_pad,"strips":wrap_strips.duplicate(),"center":wrap_center}
 	site+=outward*.009
 	wound.position=site
 	wound.scale=Vector3.ONE*1.26
 	wound.basis=Basis(Quaternion(Vector3.BACK,outward))*Basis(Vector3.BACK,.11*side)
 	wound.visible=phase<.628
-	contact_pad.visible=phase>=.615
+	contact_pad.visible=phase>=.615 and not (offline_fit and injured_leg)
 	contact_pad.transform=Transform3D(wound.basis,site+outward*.003)
-	if treated==torso:
+	if treated==torso or (offline_fit and injured_leg and not held_supine):
 		var aim=(wound.global_position-view.global_position).normalized()
 		var current=view.global_basis.orthonormalized()
 		if aim.dot(-current.z)>.15:
 			var focus=Basis.looking_at(aim,current.y)
-			view.global_basis=current.slerp(focus,.86*amount)
+			view.global_basis=current.slerp(focus,(.67 if injured_leg else .86)*amount)
 
 	var pull=smoothstep(.31,.47,phase)
 	fragment.scale=Vector3.ONE*1.24
@@ -482,7 +540,7 @@ func pose(zone: int,phase: float,supine: bool=false,skin: int=0,missing: int=0,c
 	var sweep_phase=sin(wrap_progress*PI)
 	wrap_roll.visible=phase>=.53 and phase<=.94
 	wrap_roll.basis=Basis(Vector3.RIGHT,PI*.27)*Basis(Vector3.UP,-wrap_progress*TAU)
-	wrap_roll.scale=Vector3.ONE*(.66 if treated==torso else .78)
+	wrap_roll.scale=Vector3.ONE*(.45 if offline_fit and injured_leg else (.66 if treated==torso else .78))
 	var blend=smoothstep(.48,.60,phase)
 	var tool_axis=(-outward*.68-lateral+Vector3.UP*.38).normalized()
 	var tool_basis=Basis(Quaternion(Vector3.UP,tool_axis))
@@ -491,11 +549,12 @@ func pose(zone: int,phase: float,supine: bool=false,skin: int=0,missing: int=0,c
 	var sweep=outward*.055+lateral*lerpf(.055,-.045,wrap_progress)+Vector3.UP*(-.015+.032*sweep_phase)
 	if treated==torso:
 		sweep=outward*.076+lateral*lerpf(.065,-.055,wrap_progress)+torso.basis.z.normalized()*.018
+	if offline_fit and injured_leg:sweep=outward*.027+lateral*lerpf(.105,.053,wrap_progress)
 	var release=smoothstep(.82,.95,phase)
 	sweep+=lateral*.175*release-Vector3.UP*.055*release
 	hand.position=(tip-tool_axis*.084).lerp(site+sweep,blend)
 	pose_arms(zone,site,anatomy,missing,false)
-	if phase>=.615 and (treated!=wrap_target or (treated.transform.affine_inverse()*site).distance_to(wrap_center)>.008):
+	if not offline_fit and phase>=.615 and (treated!=wrap_target or (treated.transform.affine_inverse()*site).distance_to(wrap_center)>.008):
 		fit_wrap(treated,site,zone)
 	if is_instance_valid(dressing_pad):dressing_pad.visible=phase>=.615
 	var wrapped=ceili(wrap_progress*wrap_strips.size())

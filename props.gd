@@ -38,6 +38,28 @@ var tint
 func add(x,y,z,sx,sy,sz,ink,mode=-1):
 	geo.box(frame,Vector3(x*w,y*h,z*d),Vector3(sx*w,sy*h,sz*d),ink,tag,flags if mode<0 else mode)
 
+func add_forest_camp_prop(kind):
+	var asset="forest_sandbag" if kind=="sandbag_line" else "forest_watchtower"
+	geo.assets.append([asset,frame,Vector3(w,h,d)])
+	var solid=geo.WALK|geo.SHOT
+	if kind=="sandbag_line":
+		add(0,.5,0,1,1,1,tint,solid)
+		return
+	const DECK := 4.69
+	for x in [-1.78,1.78]:
+		for z in [-1.78,1.78]:
+			geo.box(frame,Vector3(x,DECK*.5,z),Vector3(.24,DECK,.24),tint,tag,solid)
+			geo.box(frame,Vector3(x,5.78,z),Vector3(.18,2.18,.18),tint,tag,solid)
+	geo.box(frame,Vector3(0,DECK-.12,0),Vector3(3.94,.24,3.94),tint,tag,solid)
+	geo.box(frame,Vector3(0,6.88,0),Vector3(4.,.24,4.),tint,tag,solid)
+	for side in [-1.,1.]:
+		geo.box(frame,Vector3(0,DECK+.48,side*1.83),Vector3(3.76,.96,.17),tint,tag,solid)
+		geo.box(frame,Vector3(side*1.83,DECK+.48,0),Vector3(.17,.96,3.49),tint,tag,solid)
+		var cross=frame*Transform3D(Basis(Vector3.BACK,-side*.62),Vector3(0,2.22,-side*1.78))
+		geo.box(cross,Vector3.ZERO,Vector3(4.30,.13,.13),tint,tag,solid,false)
+		var brace=frame*Transform3D(Basis(Vector3.RIGHT,-side*.62),Vector3(side*1.78,2.22,0))
+		geo.box(brace,Vector3.ZERO,Vector3(.13,.13,4.30),tint,tag,solid,false)
+
 func put(row,terrain,map):
 	var kind=row.kind
 	if not TYPES.has(kind):return "Loại props chưa hỗ trợ."
@@ -63,6 +85,9 @@ func put(row,terrain,map):
 	geo=terrain.geo
 	flags=geo.DRAW if kind in DECOR else geo.SOLID
 	tint=Color(row.get("color",{"metal":"#466475","wood":"#98683e","dirt":"#9a895f","stone":"#65685e"}.get(tag,"#889096")))
+	if map.get_meta("west_container",false) and kind in ["sandbag_line","watchtower"]:
+		add_forest_camp_prop(kind)
+		return ""
 	if ART.has(kind):
 		geo.assets.append([ART[kind],frame,Vector3(w,h,d)])
 		return ""
@@ -77,6 +102,10 @@ func put(row,terrain,map):
 			if kind=="watchtower":add(0,.978,0,1,.044,1,STEEL)
 			if kind!="carport":side_rails(level,row.get("railing","bars"))
 		"container20","container40","container_open":
+			if kind=="container20" and map.get_meta("west_container",false):
+				geo.assets.append(["forest_container20",frame,Vector3(w,h,d)])
+				add(0,.5,0,1,1,1,tint,geo.WALK|geo.SHOT)
+				return ""
 			var ink=Color(row.get("color","#a64f37"))
 			if kind=="container_open":
 				for side in [-1,1]:

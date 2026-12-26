@@ -1,6 +1,6 @@
 {
   "mode": "character",
-  "reference": "art/characters/operator.glb",
+  "reference": "E:/đại ka test/AimForge/art/characters/operator.glb",
   "replacement": "input/operator_new.glb",
   "output": "staging/characters/operator.glb",
   "overwrite": false,

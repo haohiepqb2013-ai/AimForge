@@ -136,6 +136,7 @@ func run():
 	sniper.fight.player.damage[5]=12
 	sniper.solution=sniper.field.leg_point(sniper)
 	sniper.discharge()
+	sniper.g.bullets.tick(sniper.g,.1)
 	assert(sniper.fight.player.buckle>0 and sniper.field.finish>0)
 	sniper.field.handle(sniper,.02)
 	assert(sniper.phase==sniper.Phase.CLOSE)

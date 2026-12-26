@@ -1,4 +1,5 @@
 extends RefCounted
+const Recorder=preload("res://frame_recorder.gd")
 # Version 2. Positions denote feet. Several walkable heights can share an XZ cell.
 const AXES={"+x":Vector2.RIGHT,"-x":Vector2.LEFT,"+z":Vector2.DOWN,"-z":Vector2.UP}
 const COLORS={"pillar":"#455666","roof":"#334555","wall":"#85909a","crate":"#b67b46","platform":"#667785"}
@@ -323,13 +324,13 @@ func move_feet(start,goal,height,grounded,allow_fall=true):
 	return p
 
 # Shared nearest surface for hits, visibility and tracers.
-func surface_hit(a,b):
+func surface_hit(a,b,ordered: bool=false):
 	var hit=ramp_hit(a,b)
 	if not geo.targets.is_empty():
 		var part=geo.hit(a,b if hit.is_empty() else hit[0])
 		if not part.is_empty():hit=part
 	if heightfield:
-		var t=heightfield.ray(a,b)
+		var t=heightfield.ray(a,b,ordered)
 		if t>=0.:
 			var point=a.lerp(b,t)
 			if hit.is_empty() or a.distance_squared_to(point)<a.distance_squared_to(hit[0]):
@@ -342,6 +343,41 @@ func ramp_hit(a,b):
 		var h=r.hit(a,b)
 		if not h.is_empty() and (nearest.is_empty() or a.distance_squared_to(h[0])<a.distance_squared_to(nearest[0])):nearest=h
 	return nearest
+
+var baked_graph_loaded=false
+
+func load_baked_graph(path,source,region):
+	if path=="" or not FileAccess.file_exists(path):return false
+	var file=FileAccess.open_compressed(path,FileAccess.READ,FileAccess.COMPRESSION_ZSTD)
+	if not file or file.get_length()>4*1024*1024:return false
+	var record=file.get_var(false)
+	if not record is Array or record.size()!=5 or record[0]!="AFNAV1" or record[1]!=source.sha256_text():return false
+	var ids=record[2]
+	var points=record[3]
+	var edges=record[4]
+	if not ids is PackedInt64Array or not points is PackedVector3Array or not edges is PackedInt32Array:return false
+	if ids.is_empty() or ids.size()>70000 or points.size()!=ids.size() or edges.size()%2!=0:return false
+	var hydrated=AStar3D.new()
+	hydrated.reserve_space(ids.size())
+	var cells={}
+	for i in ids.size():
+		var point=points[i]
+		var id=ids[i]
+		if id<0 or not point.is_finite() or hydrated.has_point(id):return false
+		var cell=Vector2i(roundi(point.x*2.),roundi(point.z*2.))
+		if not region.has_point(cell):return false
+		hydrated.add_point(id,point)
+		if not cells.has(cell):cells[cell]=[]
+		cells[cell].append(id)
+	for i in range(0,edges.size(),2):
+		var a=edges[i]
+		var b=edges[i+1]
+		if a==b or not hydrated.has_point(a) or not hydrated.has_point(b):return false
+		hydrated.connect_points(a,b)
+	graph=hydrated
+	nodes=cells
+	baked_graph_loaded=true
+	return true
 
 func build_graph(region,spawn):
 	# Restrict box checks during graph construction to the current row plus link clearance.
@@ -431,6 +467,12 @@ func nearest(p):
 	return graph.get_closest_point(p)
 
 func path(start,target):
+	var sample_started=Recorder.clock()
+	var result=recorded_path(start, target)
+	Recorder.finish_part(10,sample_started)
+	return result
+
+func recorded_path(start,target):
 	var from=nearest(start)
 	var to=nearest(target)
 	if from<0 or to<0:return PackedVector3Array()

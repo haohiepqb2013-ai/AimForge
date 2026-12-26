@@ -265,7 +265,7 @@ func coop_checks(h,a,b,others):
 	connect_test(a)
 	connect_test(b,false,true)
 	pump()
-	h.g.press_lab("Vượt ải Co-op")
+	h.g.press_lab("Vượt ải")
 	h.select_trial(3)
 	pump()
 	assert(h.coop and a.coop and b.coop and a.title=="Nhà xe 07" and a.layout.terrain)
@@ -349,6 +349,7 @@ func coop_checks(h,a,b,others):
 	attacker.actor.position=Vector3(0,5.2,0)
 	attacker.floor_y=3.6
 	h.game.attack(-1,2,attacker.actor.position,Vector3.DOWN,false)
+	h.g.bullets.tick(h.g,.03)
 	assert(guest.body.hp==100)
 	attacker.actor.position=Vector3(0,1.6,4)
 	attacker.floor_y=0.
@@ -361,6 +362,9 @@ func coop_checks(h,a,b,others):
 	attacker.locked_at=1
 	attacker.solution=guest.eye()
 	attacker.discharge()
+	assert(guest.body.hp>0)
+	h.g.bullets.previous.clear()
+	h.g.bullets.tick(h.g,.03)
 	assert(guest.body.hp==0 and host.body.hp==100)
 	attacker.fight.bot_lockout=90.
 	for i in 55:
@@ -430,6 +434,9 @@ func coop_checks(h,a,b,others):
 	var friend_origin=guest.eye()+Vector3(0.,0.,1.1)
 	var friend_aim=guest.c.actor.to_global(Vector3(0.,-.43,0.))
 	h.game.attack(1,0,friend_origin,(friend_aim-friend_origin).normalized(),false)
+	assert(guest.body.hp==old_hp)
+	h.g.bullets.previous.clear()
+	h.g.bullets.tick(h.g,.02)
 	assert(guest.body.hp<old_hp and h.game.me.kills==0)
 	guest.base=shooting_guest+Vector3.RIGHT*2.
 	guest.pose(.01)
@@ -439,6 +446,8 @@ func coop_checks(h,a,b,others):
 		c.actor.position=Vector3(0,1.6,14)
 		c.set_phase(c.Phase.AIM)
 		h.game.attack(1,2,h.game.me.eye(),Vector3.FORWARD,false)
+		h.g.bullets.previous.clear()
+		h.g.bullets.tick(h.g,.05)
 	pump(56)
 	assert(h.result.won and a.result.won and b.result.won)
 	assert(a.result.scores[1][1]==3 and b.result.scores[a.uid][1]==1)

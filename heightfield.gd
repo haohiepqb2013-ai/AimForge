@@ -1,4 +1,5 @@
 extends RefCounted
+const Recorder=preload("res://frame_recorder.gd")
 # Địa hình lưới độ cao cho Map v2. Dùng chung cho mesh, di chuyển và đường đạn.
 # "terrain": {"cell":2, "base":0, "ops":[
 #   {"op":"plateau","rect":[x,z,rộng,sâu],"y":3.5,"blend":4},
@@ -166,7 +167,7 @@ func normal(x: float, z: float) -> Vector3:
 
 # Tỉ lệ 0..1 trên đoạn a->b nơi chạm đất, hoặc -1 nếu không chạm.
 # Giữa hai đường lưới hoặc đường chéo, mặt đất là phẳng nên chỉ cần xét các điểm cắt.
-func ray(a: Vector3, b: Vector3) -> float:
+func ray(a: Vector3, b: Vector3, ordered: bool = false) -> float:
 	# Clip to the actual map, including the partial last cell. Never extend
 	# an edge into a phantom wall behind a gate.
 	if minf(a.y, b.y) > peak:
@@ -189,10 +190,61 @@ func ray(a: Vector3, b: Vector3) -> float:
 			return -1.0
 	var from := a.lerp(b, first)
 	var to := a.lerp(b, last)
-	var t := _ray_inside(from, to)
+	var t := _ray_inside(from, to, ordered)
 	return lerpf(first, last, t) if t >= 0.0 else -1.0
 
-func _ray_inside(a: Vector3, b: Vector3) -> float:
+func _ray_inside(a: Vector3, b: Vector3, ordered: bool) -> float:
+	var sample_started=Recorder.clock()
+	var result=_ordered_ray_inside(a, b) if ordered else recorded__ray_inside(a, b)
+	Recorder.finish_part(8,sample_started)
+	return result
+
+# Merge the three ordered crossing sequences (columns, rows, diagonals).
+# Between crossings the ray and heightfield triangle are both linear in t.
+func _ordered_ray_inside(a: Vector3, b: Vector3) -> float:
+	var u0 := (a.x - origin.x) / cell
+	var v0 := (a.z - origin.y) / cell
+	var u1 := (b.x - origin.x) / cell
+	var v1 := (b.z - origin.y) / cell
+	var diagonal0 := u0 + v0
+	var diagonal1 := u1 + v1
+	var du := u1 - u0
+	var dv := v1 - v0
+	var dd := diagonal1 - diagonal0
+	var step_u := 1 if du > 0.0 else -1
+	var step_v := 1 if dv > 0.0 else -1
+	var step_d := 1 if dd > 0.0 else -1
+	var line_u := ceili(u0) if step_u > 0 else floori(u0)
+	var line_v := ceili(v0) if step_v > 0 else floori(v0)
+	var line_d := ceili(diagonal0) if step_d > 0 else floori(diagonal0)
+	var time_u := INF if is_equal_approx(u0, u1) else (line_u - u0) / du
+	var time_v := INF if is_equal_approx(v0, v1) else (line_v - v0) / dv
+	var time_d := INF if is_equal_approx(diagonal0, diagonal1) else (line_d - diagonal0) / dd
+	var prev_t := 0.0
+	var prev_d := a.y - ground_y(a.x, a.z)
+	if prev_d <= 0.0:
+		return 0.0
+	while prev_t < 1.0:
+		var t := minf(1.0, minf(time_u, minf(time_v, time_d)))
+		if t > prev_t:
+			var p := a.lerp(b, t)
+			var d := p.y - ground_y(p.x, p.z)
+			if d <= 0.0:
+				return lerpf(prev_t, t, prev_d / (prev_d - d))
+			prev_t = t
+			prev_d = d
+		if time_u == t:
+			line_u += step_u
+			time_u = (line_u - u0) / du
+		if time_v == t:
+			line_v += step_v
+			time_v = (line_v - v0) / dv
+		if time_d == t:
+			line_d += step_d
+			time_d = (line_d - diagonal0) / dd
+	return -1.0
+
+func recorded__ray_inside(a: Vector3, b: Vector3) -> float:
 	var u0 := (a.x - origin.x) / cell
 	var v0 := (a.z - origin.y) / cell
 	var u1 := (b.x - origin.x) / cell

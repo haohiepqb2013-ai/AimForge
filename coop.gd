@@ -13,6 +13,9 @@ var traces={}
 var last_hit={}
 var eliminated={}
 var forest
+var next_coordination=0.
+var next_forest_hud=0.
+var bot_schedule={}
 var practice
 var respawns={}
 var starting_spots={}
@@ -73,6 +76,7 @@ func choose_target(c):
 	var previous=c.opponent
 	var best=null
 	var distance=INF
+	var best_contact=null
 	var candidates=units.values()
 	if forest and forest.split:
 		for rival in forest.rivals:
@@ -86,6 +90,7 @@ func choose_target(c):
 		if d<distance:
 			distance=d
 			best=u
+			best_contact=contact
 	c.opponent=best
 	if previous!=best:
 		c.tracking=false
@@ -95,7 +100,7 @@ func choose_target(c):
 		c.next_sample=0
 	if best:
 		c.fight.player=best.body
-		c.can_see()
+		c.sight_point=best_contact
 
 func server(dt):
 	if not report.is_empty():
@@ -104,6 +109,30 @@ func server(dt):
 		return
 	super.server(dt)
 
+func forest_bot_step(bot,dt):
+	var recorder=preload("res://frame_recorder.gd")
+	if g.room.solo and recorder.active and recorder.comparison=="B":return
+	if not bot_schedule.has(bot.slot):
+		bot_schedule[bot.slot]={"next":elapsed+(bot.slot%5)*.009,"age":0.}
+	var schedule=bot_schedule[bot.slot]
+	schedule.age+=dt
+	if elapsed<schedule.next:return
+	target_step(bot)
+	var step=schedule.age
+	schedule.age=0.
+	schedule.next=maxf(schedule.next+1./24.,elapsed)
+	bot.tick_scheduled(step)
+	bot.animate(step)
+
+func target_step(bot):
+	if bot.phase in [bot.Phase.DOWN,bot.Phase.OPEN]:return
+	const INTERVAL := .125
+	if bot.next_target_scan<0.:
+		bot.next_target_scan=elapsed+(bot.slot%5)*INTERVAL/5.
+	if elapsed<bot.next_target_scan and (not bot.opponent or bot.opponent.body.hp>0):return
+	bot.next_target_scan=maxf(bot.next_target_scan+INTERVAL,elapsed+.001)
+	choose_target(bot)
+
 func resolve_combat(dt):
 	g.elapsed=elapsed
 	for u in units.values():
@@ -111,12 +140,17 @@ func resolve_combat(dt):
 	if forest:
 		forest.collect()
 		forest.politics()
-	g.squad.coordinate()
+	if not forest or elapsed>=next_coordination:
+		g.squad.coordinate()
+		next_coordination=elapsed+.1
 	g.squad.banter.tick(dt,true)
 	for c in g.squad.units:
-		if c.phase!=c.Phase.DOWN:choose_target(c)
-		c.tick(dt)
-		c.animate(dt)
+		if forest:
+			forest_bot_step(c,dt)
+		else:
+			target_step(c)
+			c.tick_scheduled(dt)
+			c.animate(dt)
 	if g.room.drill>=0:
 		for pawn in units.values():
 			if pawn.body.hp>0:
@@ -164,6 +198,9 @@ func tick(dt):
 		for i in poses.size():
 			if poses[i]!=null:replicate(g.squad.units[i],poses[i],dt)
 	if helmet:helmet.tick(self,dt)
+	if forest:
+		forest.trees.tick(dt,elapsed)
+		forest.grass.tick(self,dt,forest.trees.wind)
 	for pair in traces.values():
 		if pair[1]>0:
 			pair[1]-=dt
@@ -174,10 +211,16 @@ func tick(dt):
 		g.hud.text="%s   •   %02d s   •   %s"%[g.room.DRILLS[g.room.drill],ceili(g.clock),progress]
 		if me and me.body.hp<=0 and ended=="":g.cue.text="Đang chờ hồi sinh…"
 		return
+	if forest:
+		if elapsed>=next_forest_hud or (g.room.solo and g.hud.text.is_empty()):
+			next_forest_hud=elapsed+.1
+			update_badge()
+			var title=forest.status()+"  •  "+g.mission.stamp(maxi(0,int(elapsed*1000)))
+			if not g.room.solo or g.hud.text!=title:g.hud.text=title
+		return
 	update_badge()
 	g.hud.text="CO-OP   /   %02d     •     %s     •     %d còn sống     •     Esc"%[g.room.stage_index+1,g.mission.stamp(maxi(0,int(elapsed*1000))),living().size()]
 
-	if forest:g.hud.text=forest.status()+"  •  "+g.mission.stamp(maxi(0,int(elapsed*1000)))
 
 func send_snapshot():
 	super.send_snapshot()
@@ -302,9 +345,23 @@ func sync_floor(peer):
 	if forest:g.room.send(peer,["intel",g.room.epoch,forest.progress])
 	var floor_state=g.casings
 	g.room.send(peer,["floor",g.room.epoch,floor_state.now,floor_state.cells,floor_state.anchors])
+	if forest:
+		var broken=PackedInt32Array()
+		for i in forest.trees.branches.size():
+			if forest.trees.branches[i].broken:broken.append(i)
+		g.room.send(peer,["trees_broken",g.room.epoch,broken])
 
 func receive_state(p):
 	match p[0]:
+		"tree_fx":
+			if forest and not g.room.host and p.size()==5 and p[2] is int and p[3] is Vector3 and p[3].is_finite() and p[4] is bool:
+				forest.trees.effect(p[2],p[3],p[4])
+		"trees_broken":
+			if forest and not g.room.host and p.size()==3 and p[2] is PackedInt32Array:
+				for id in p[2]:
+					if id<0 or id>=forest.trees.branches.size():continue
+					forest.trees.branches[id].broken=true
+					forest.trees.branches[id].node.hide()
 		"intel":
 			if forest and not g.room.host and p.size()==3 and p[2] is int and p[2] in [0,1,2,3]:forest.apply(p[2])
 		"drill":
@@ -370,72 +427,38 @@ func attack(source,gun,origin,axis,melee):
 	var shooter=actor_for(source)
 	if not shooter or shooter.fight.enemy.hp<=0:return miss
 	var seed_id=randi_range(1,2147483646) if not melee and gun==5 else -1
-	var rays=g.gear.pattern(axis,seed_id) if seed_id>0 else [axis]
+	var spread=g.gear.Attachments.SPREAD[units[source].parts.y] if units.has(source) else 1.
+	var flight_id=6 if gun==0 and units.has(source) and units[source].wheel else gun
+	var rays=g.gear.pattern(axis,seed_id,spread) if seed_id>0 else [axis]
+	if not melee:
+		g.bullets.fire(g,source,gun,origin,axis,rays,flight_id)
+		var floor_pos=units[source].base if source>0 else Vector3(shooter.actor.position.x,shooter.floor_y,shooter.actor.position.z)
+		var lengths=PackedFloat32Array()
+		if seed_id>0:
+			for ray in rays:lengths.append(stop_distance(shooter,origin,ray,18.))
+		var msg=["blast",g.room.epoch,source,gun,floor_pos,origin,axis,seed_id,lengths,spread]
+		g.room.broadcast(msg)
+		show_blast(msg)
+		sound_contact(source,"shot")
+		return miss
 	var victims=living()
 	for c in g.squad.units:
 		if c.fight.enemy.hp>0:victims.append(-c.slot-1)
 	victims.erase(source)
-	var drill_hit=-1
-	var hits={}
-	var contacts={}
-	var ranges=PackedFloat32Array()
-	var nearest=INF
-	var first=-1
-	for ray in rays:
-		var dist=INF
-		var target=0
-		var zone=-1
-		for id in victims:
-			var c=actor_for(id)
-			var hit=c.fight.ray(c,false,origin,ray)
-			if hit[1]<dist:
-				dist=hit[1]
-				zone=hit[0]
-				target=id
-		if practice and source>0 and not melee:
-			var mark=practice.ray(shooter,origin,ray,dist)
-			if mark[0]>=0:
-				drill_hit=mark[0]
-				dist=mark[1]
-				target=0
-				nearest=minf(nearest,dist)
-		if seed_id>0:ranges.append(stop_distance(shooter,origin,ray,minf(18.,dist)))
-		if not target or (melee and dist>shooter.blade.REACH):continue
-		if dist<nearest:
-			nearest=dist
-			first=zone
-		var amount=g.gear.pellet(zone,dist) if seed_id>0 else 0
-		if melee:
-			var back=ray.dot(actor_for(target).actor.global_basis.z)>.45
-			amount=shooter.blade.power(zone,dist,back)
-		if not hits.has(target):
-			hits[target]={}
-			contacts[target]={}
-		contacts[target][zone]=[origin+ray*dist,ray]
-		hits[target][zone]=hits[target].get(zone,0)+amount
-	if not melee:
-		var floor_pos=units[source].base if source>0 else Vector3(shooter.actor.position.x,shooter.floor_y,shooter.actor.position.z)
-		var msg=["blast",g.room.epoch,source,gun,floor_pos,origin,axis,seed_id,ranges]
-		g.room.broadcast(msg)
-		show_blast(msg)
-		sound_contact(source,"shot")
-		if source>0:
-			g.squad.banter.shot(source,origin,not hits.is_empty())
-			var limit=stop_distance(shooter,origin,axis,minf(52.,nearest))
-			for bot in g.squad.units:
-				if bot.phase in [bot.Phase.OPEN,bot.Phase.DOWN]:continue
-				var chest=bot.actor.global_position-Vector3.UP*.3
-				var along=(chest-origin).dot(axis)
-				if along<=0. or along>=limit:continue
-				var point=origin+axis*along
-				if point.distance_squared_to(chest)<1.21 and not bot.blocked(point,chest):
-					bot.ear_shock=maxf(bot.ear_shock,.76)
-	if drill_hit>=0:practice.hit(source,drill_hit)
-	for target in hits:
-		for zone in [4,5,2,3,1,0]:
-			if not hits[target].has(zone):continue
-			if damage(source,target,zone,gun,hits[target][zone],contacts[target][zone],melee):break
-	return [first,nearest]
+	var nearest=shooter.blade.REACH
+	var target=0
+	var zone=-1
+	for id in victims:
+		var c=actor_for(id)
+		var hit=c.fight.ray(c,false,origin,axis)
+		if hit[1]<=nearest:
+			target=id
+			zone=hit[0]
+			nearest=hit[1]
+	if not target:return miss
+	var back=axis.dot(actor_for(target).actor.global_basis.z)>.45
+	damage(source,target,zone,gun,shooter.blade.power(zone,nearest,back),[origin+axis*nearest,axis],true)
+	return [zone,nearest]
 
 func damage(source,target,zone,gun,amount,contact=[],melee=false):
 	var c=actor_for(target)
@@ -478,7 +501,7 @@ func stop_distance(c,origin,dir,limit):
 		var hit=box.intersects_segment(origin,origin+dir*limit)
 		if hit!=null:limit=origin.distance_to(hit)
 	if g.terrain:
-		var slope=g.terrain.surface_hit(origin,origin+dir*limit)
+		var slope=g.terrain.surface_hit(origin,origin+dir*limit,true)
 		if not slope.is_empty():limit=origin.distance_to(slope[0])
 	if dir.y<0 and (not g.terrain or not g.terrain.heightfield):limit=minf(limit,-origin.y/dir.y)
 	return limit
@@ -498,7 +521,7 @@ func show_blast(p):
 		g.near_bullet(p[5],p[6],INF)
 	if p[3]!=5:return
 	latest_seed=p[7]
-	pellet_dirs=g.gear.pattern(p[6],latest_seed)
+	pellet_dirs=g.gear.pattern(p[6],latest_seed,p[9] if p.size()>9 else 1.)
 	if not g.opt("Flash"):return
 	if not traces.has(id):
 		var node=MultiMeshInstance3D.new()

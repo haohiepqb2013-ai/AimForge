@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Only the two authored co-op operations create this controller.
+# Shared presentation for the two forest missions.
 class Rival:
 	var ref
 	var id
@@ -27,6 +27,8 @@ var answer_at=0.
 var next_check=0.
 var split=false
 var thickets=[]
+var trees
+var grass
 var groups={}
 var detailed={}
 var quality=0
@@ -38,6 +40,7 @@ var game:
 func start(session):
 	owner=weakref(session)
 	g=session.g
+	trees=preload("res://forest_trees.gd").new(g,g.custom.get_meta("west_container",false))
 	quality=clampi(int(g.opt("Quality")),0,3)
 	var doc=g.custom.doc
 	var soil=ShaderMaterial.new()
@@ -74,6 +77,7 @@ func start(session):
 	for tile in g.arena.get_children():
 		if tile is MeshInstance3D and tile.material_override==g.floor_mat:tile.material_override=soil
 	for rock in doc.props:
+		if rock.kind!="rock":continue
 		var base=ground([rock.x,rock.z])
 		var stone=MeshInstance3D.new()
 		var surface=SurfaceTool.new()
@@ -109,61 +113,49 @@ func start(session):
 	env.fog_sky_affect=1.
 	var sun=g.ultra.sun
 	sun.shadow_enabled=int(g.opt("Quality"))>0
-	sun.directional_shadow_max_distance=[24.,32.,53.,80.][quality]
-	sun.directional_shadow_mode=[0,0,1,2][quality]
+	sun.directional_shadow_max_distance=[0.,20.,28.,38.][quality]
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_blur=[.6,.7,1.,1.35][quality]
 	sun.shadow_normal_bias=.7
 	for p in doc.meta.trees:
 		var pos=ground(p)
 		var size=1.+.16*sin(p[1])
-		if quality>=2:
-			var key="spruce2" if quality==2 else "spruce"+str(posmod(int(pos.z),3))
-			sprig(key,pos,size)
-		else:pine(pos,size)
+		var variant=posmod(int(pos.z),3)
+		sprig("spruce"+str(variant),pos,size)
+		trees.add_branch(pos,size)
 	for side in [-1,1]:
 		var border_count=[26,38,44,49][quality]
 		for i in border_count:
 			var z=lerpf(doc.bounds[1],doc.bounds[3],float(i)/(border_count-1))
 			var edge=ground([side*18.,z])+Vector3(side*(2.6+sin(i*4.)),0,0)
-			var height=1.2+.42*cos(i*2.)
-			if quality>=2:sprig("spruce2",edge,height)
-			else:pine(edge,height)
+			var scale=1.2+.42*cos(i*2.)
+			sprig("spruce"+str(i%3),edge,scale)
 		for i in 12:
-			var end=ground([-17+i*3,side*(doc.bounds[3]-1)])+Vector3(0,0,side*4.)
-			if quality>=2:sprig("spruce2",end,1.1+.24*sin(i*5.))
-			else:pine(end,1.25)
+			var edge=ground([-17+i*3,side*(doc.bounds[3]-1)])+Vector3(0,0,side*4.)
+			sprig("spruce"+str(i%3),edge,1.1+.24*sin(i*5.))
 	for p in doc.meta.bushes:
 		var base=ground(p)
 		thickets.append(base)
 		for j in 7:
 			var v=Vector3(.72*cos(j*2.4),.34,.67*sin(j*2.4))
 			batch(base+v,Vector3(.56,.68+.32*cos(j),.56),Color("345536") if j%2 else Color("223f2a"),.36)
-	var rng=RandomNumberGenerator.new()
-	rng.seed=9461
-	for i in [0,650,1800,3500][quality]:
-		var spot=ground([rng.randf_range(-18.,18.),rng.randf_range(doc.bounds[1]+4.,doc.bounds[3]-2.)])
-		if absf(spot.x-2.4*sin(spot.z*.17))<1.6:continue
-		if quality>=2 and i%5==0:
-			sprig("grass",spot,.68)
-			continue
-		for j in 3:
-			var h=rng.randf_range(.11,.33)
-			batch(spot+Vector3(.09*cos(j*2.),h*.4,.09*sin(j*2.)),Vector3(.045,h,.034),Color("667744"),.03)
+	build_grass(doc)
 	flush()
+	var camp_boxes: Dictionary={}
 	for p in doc.meta.tents:
 		var base=ground(p)
 		for side in [-1,1]:
-			var roof=g.mesh(g.arena,base+Vector3(side*1.32,2.52,0),Vector3(3.05,.10,4.7),Color("65704c"))
-			roof.rotation.z=-side*.39
+			var roof_pos=base+Vector3(side*1.32,2.52,0)
+			var roof_roll=-side*.39
+			camp_box(camp_boxes,roof_pos,Vector3(3.05,.10,4.7),Color("65704c"),roof_roll)
 			if quality>=2:
 				for seam in [-2.23,-1.12,0.,1.12,2.23]:
-					var strap=g.mesh(g.arena,roof.position+Vector3(0,.057,seam),Vector3(3.09,.04,.055),Color("373b2c"))
-					strap.rotation.z=roof.rotation.z
+					camp_box(camp_boxes,roof_pos+Vector3(0,.057,seam),Vector3(3.09,.04,.055),Color("373b2c"),roof_roll)
 			if quality==3:
 				for j in 6:
-					g.mesh(g.arena,base+Vector3(side*2.35,.28+j*.28,2.07),Vector3(.16,.045,.12),Color("ac996c"))
-			g.mesh(g.arena,base+Vector3(side*2.37,1.,1.99),Vector3(.10,2.05,.10),Color("38271e"))
-		g.mesh(g.arena,base+Vector3(0,2.5,-1.97),Vector3(.075,1.1,.08),Color("513f29"))
+					camp_box(camp_boxes,base+Vector3(side*2.35,.28+j*.28,2.07),Vector3(.16,.045,.12),Color("ac996c"))
+			camp_box(camp_boxes,base+Vector3(side*2.37,1.,1.99),Vector3(.10,2.05,.10),Color("38271e"))
+		camp_box(camp_boxes,base+Vector3(0,2.5,-1.97),Vector3(.075,1.1,.08),Color("513f29"))
 		light(base+Vector3(0,1.86,.8),Color("ffbf77"),8.)
 		var folder=g.mesh(g.arena,base+Vector3(0,.15,0),Vector3(.55,.085,.37),Color("ffc252"),false,true)
 		g.mesh(folder,Vector3(0,.54,0),Vector3(.72,.1,.77),Color("fff3ce"),false,true)
@@ -183,8 +175,61 @@ func start(session):
 		ember.rotation.z=.35*cos(i)
 	light(center+Vector3.UP*1.25,Color("ff963f"),13.)
 	for i in 6:
-		var log=g.mesh(g.arena,center+Vector3.UP*(.12+i*.06),Vector3(.18,.13,1.3),Color("563525"))
-		log.rotation.y=i*1.7
+		camp_box(camp_boxes,center+Vector3.UP*(.12+i*.06),Vector3(.18,.13,1.3),Color("563525"),i*1.7,Vector3.UP)
+	# Only immutable camp decoration is batched. Intel, lights and collision data
+	# keep their existing individual owners.
+	if not camp_boxes.is_empty():
+		var cube=BoxMesh.new()
+		for color in camp_boxes:
+			var material=StandardMaterial3D.new()
+			material.albedo_color=color
+			for placements in plant_cells(camp_boxes[color]).values():
+				draw_cell(cube,material,placements,0.,0.,GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+
+func camp_box(batches: Dictionary,at: Vector3,size: Vector3,color: Color,angle: float=0.,axis: Vector3=Vector3.BACK):
+	if not g.custom.get_meta("west_container",false):
+		var node=g.mesh(g.arena,at,size,color)
+		node.rotation=axis*angle
+		return
+	if not batches.has(color):batches[color]=[]
+	var rotation=Basis(axis,angle)
+	batches[color].append(Transform3D(rotation*Basis.from_scale(size),at))
+
+func build_grass(doc):
+	grass=preload("res://forest_grass.gd").new(g,g.custom.get_meta("west_container",false))
+	var random=RandomNumberGenerator.new()
+	random.seed=9461
+	var short_blades=[]
+	var tall_blades=[]
+	for i in [320,700,1500,2350][quality]:
+		var x=random.randf_range(-18.,18.)
+		var z=random.randf_range(doc.bounds[1]+4.,doc.bounds[3]-2.)
+		var scale=random.randf_range(.72,1.29)
+		if absf(x-2.4*sin(z*.17))<1.23:continue
+		if grass.revised_shape:
+			var patch=sin(x*.78+sin(z*.32))*cos(z*.58+x*.15)
+			if patch<-.36:continue
+			scale*=.76+.32*smoothstep(-.36,.65,patch)
+		short_blades.append(Transform3D(Basis(Vector3.UP,i*2.4).scaled(Vector3.ONE*scale),ground([x,z])))
+	# Tall patches have the same footprint and maximum height on all settings.
+	for i in doc.meta.bushes.size():
+		var shrub=doc.meta.bushes[i]
+		var side=1. if shrub[0]>0. else -1.
+		var center=Vector2(shrub[0]-side*1.05,shrub[1]+1.25*cos(i*2.4))
+		if absf(center.x-2.4*sin(center.y*.17))<2.45:continue
+		if not g.custom.bounds.grow(-1.6).has_point(center):continue
+		var point=ground([center.x,center.y])
+		grass.tall_cover.append(AABB(point-Vector3(.68,.05,.68),Vector3(1.36,.86,1.36)))
+		for j in 12:
+			var theta=j*2.39996+i
+			var spread=sqrt((j+.5)/12.)*.93
+			var spot=point+Vector3(cos(theta),0,sin(theta))*spread
+			spot=g.custom.ground_point(Vector2(spot.x,spot.z))
+			var scale=.83+.17*sin(j*2.7+i)
+			tall_blades.append(Transform3D(Basis(Vector3.UP,theta).scaled(Vector3.ONE*scale),spot))
+	plant_count+=short_blades.size()+tall_blades.size()
+	grass.build(short_blades,false,quality)
+	grass.build(tall_blades,true,quality)
 
 func ground(p):
 	return g.custom.ground_point(Vector2(p[0],p[1]))
@@ -196,20 +241,9 @@ func light(at,color,radius):
 	lamp.light_color=color
 	lamp.light_energy=4.
 	lamp.omni_range=radius
-	lamp.shadow_enabled=quality==3 or (quality==2 and radius>10.)
+	lamp.shadow_enabled=false
 	g.mesh(g.arena,at,Vector3.ONE*.17,color,true,true)
 	lamps.append(at)
-
-func pine(at,k):
-	batch(at+Vector3.UP*3.,Vector3(.29,6.5,.29),Color("453326"),.65)
-	for j in 4:
-		var width=(2.35-.36*j)*k
-		var tips=[0,3][quality]
-		for i in tips:
-			var a=i*TAU/tips+j*.62+at.z
-			var v=Vector3(cos(a),0,sin(a))
-			batch(at+Vector3.UP*(2.42+j*1.39)*k+v*width*.74,Vector3(width*.47,1.5*k,width*.47),Color("214331"),.04)
-		batch(at+Vector3.UP*(3.9+j*1.42)*k,Vector3(width,3.7*k,width),[Color("163827"),Color("1f4731"),Color("265139"),Color("325d43")][j],.025)
 
 func batch(pos,dimensions,color,ratio):
 	if not groups.has(color):groups[color]=[ratio,[]]
@@ -221,44 +255,122 @@ func sprig(key,at,k):
 	detailed[key].append(Transform3D(Basis(Vector3.UP,at.z*4.36)*k,at))
 	plant_count+=1
 
+const CELL_SIZE=12.
+
+func plant_cells(transforms):
+	var cells={}
+	for placement in transforms:
+		var origin=placement.origin
+		var cell=Vector2i(floori(origin.x/CELL_SIZE),floori(origin.z/CELL_SIZE))
+		if not cells.has(cell):cells[cell]=[]
+		cells[cell].append(placement)
+	return cells
+
+func draw_cell(mesh,material,placements,near,far,shadow,bounds_source=null):
+	var center=Vector3.ZERO
+	for placement in placements:center+=placement.origin
+	center/=placements.size()
+	var instances=MultiMesh.new()
+	instances.transform_format=MultiMesh.TRANSFORM_3D
+	instances.mesh=mesh
+	instances.instance_count=placements.size()
+	# Share the same conservative bounds across both LODs so switches line up.
+	var bounds=AABB()
+	var mesh_bounds=mesh.get_aabb() if bounds_source==null else bounds_source
+	for i in placements.size():
+		var local=placements[i]
+		local.origin-=center
+		instances.set_instance_transform(i,local)
+		var plant=local*mesh_bounds
+		bounds=plant if i==0 else bounds.merge(plant)
+	var field=MultiMeshInstance3D.new()
+	field.multimesh=instances
+	field.material_override=material
+	field.custom_aabb=bounds
+	field.position=center
+	field.visibility_range_begin=near
+	field.visibility_range_end=far
+	field.visibility_range_begin_margin=2. if near>0. else 0.
+	field.visibility_range_end_margin=2. if far>0. else 0.
+	field.cast_shadow=shadow
+	g.arena.add_child(field)
+
+func spruce_proxy(bounds:AABB):
+	var surface=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var height=bounds.size.y
+	var radius=maxf(bounds.size.x,bounds.size.z)*.5
+	var center=bounds.get_center()
+	# Opaque silhouette with overlapping crowns and a visible trunk.
+	for layer in 5:
+		var foot=bounds.position.y+height*(.21+layer*.112) if layer<4 else bounds.position.y
+		var width=radius*[1.,.84,.65,.43,.075][layer]
+		var peak=bounds.position.y+height*[.62,.75,.89,1.,.57][layer]
+		var cap=Vector3(center.x,peak,center.z)
+		var tint=[Color("#1e392b"),Color("#274435"),Color("#2d4a38"),Color("#334d3c"),Color("#4b3b2d")][layer]
+		for segment in 7:
+			var a=float(segment)*TAU/7.
+			var b=float(segment+1)*TAU/7.
+			var left=Vector3(center.x+cos(a)*width,foot,center.z+sin(a)*width)
+			var right=Vector3(center.x+cos(b)*width,foot,center.z+sin(b)*width)
+			for v in [left,right,cap,left,Vector3(center.x,foot,center.z),right]:
+				surface.set_color(tint)
+				surface.add_vertex(v)
+	surface.generate_normals()
+	return surface.commit()
+
 func flush():
+	var no_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for key in detailed:
-		var mesh_node=g.art(g.arena,key)
-		var field=MultiMeshInstance3D.new()
-		var data=MultiMesh.new()
-		data.transform_format=MultiMesh.TRANSFORM_3D
-		data.mesh=mesh_node.mesh
-		data.instance_count=detailed[key].size()
-		for i in data.instance_count:data.set_instance_transform(i,detailed[key][i])
-		mesh_node.free()
-		field.multimesh=data
-		var mat=StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo=true
-		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		mat.roughness=.97
-		field.material_override=mat
-		if key=="grass":field.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		g.arena.add_child(field)
+		var cells_for_mesh=plant_cells(detailed[key]).values()
+		var variant=int(key.trim_prefix("spruce"))
+		var mid=trees.mesh_for(variant,1)
+		var near=trees.mesh_for(variant,0) if quality>=2 else mid
+		var bounds=near.get_aabb().grow(.3)
+		var distant=trees.billboard(bounds.end.y,maxf(bounds.size.x,bounds.size.z))
+		var near_end=[0.,0.,25.,33.][quality]
+		if g.custom.get_meta("west_container",false) and quality==2:near_end=20.
+		var mid_end=[28.,36.,54.,65.][quality]
+		var proxy=spruce_proxy(bounds) if quality==3 else null
+		for placements in cells_for_mesh:
+			if near_end>0.:
+				draw_cell(near,trees.materials[0],placements,0.,near_end,no_shadow,bounds)
+			draw_cell(mid,trees.materials[0],placements,near_end,mid_end,no_shadow,bounds)
+			draw_cell(distant,trees.billboard_material,placements,mid_end,0.,no_shadow,bounds.grow(bounds.size.x*.35))
+			if proxy:
+				draw_cell(proxy,null,placements,0.,36.,GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,bounds)
 	detailed.clear()
+	var leafy_shrub=grass.shrub_mesh() if grass.revised_shape else null
 	for color in groups:
-		var shape=CylinderMesh.new()
-		shape.bottom_radius=1.
-		shape.top_radius=groups[color][0]
-		shape.height=1.
-		shape.radial_segments=4 if color==Color("667744") else [5,7,9,12][quality]
-		shape.rings=0
+		var shape: Mesh=leafy_shrub
+		if not shape:
+			var block=CylinderMesh.new()
+			block.bottom_radius=1.
+			block.top_radius=groups[color][0]
+			block.height=1.
+			block.radial_segments=[5,7,9,12][quality]
+			block.rings=0
+			shape=block
 		var mat=StandardMaterial3D.new()
 		mat.albedo_color=color
-		shape.material=mat
-		var batch_node=MultiMeshInstance3D.new()
-		var data=MultiMesh.new()
-		data.transform_format=MultiMesh.TRANSFORM_3D
-		data.mesh=shape
-		data.instance_count=groups[color][1].size()
-		for i in data.instance_count:data.set_instance_transform(i,groups[color][1][i])
-		batch_node.multimesh=data
-		g.arena.add_child(batch_node)
+		if leafy_shrub:
+			mat.vertex_color_use_as_albedo=true
+			mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		for placements in plant_cells(groups[color][1]).values():
+			draw_cell(shape,mat,placements,0.,0.,no_shadow)
 	groups.clear()
+
+func tree_impact(checker,a,b,group):
+	var touched=group.get("trees",[])
+	if touched.size()>=4:return
+	var contact=trees.trace(a,b,touched,true)
+	if contact.is_empty():return
+	var before=a.move_toward(contact[1],maxf(0.,a.distance_to(contact[1])-.035))
+	if checker.blocked(a,before):return
+	touched.append(contact[0])
+	group["trees"]=touched
+	trees.effect(contact[0],contact[1],contact[2])
+	g.room.broadcast(["tree_fx",g.room.epoch,contact[0],contact[1],contact[2]])
 
 func visible_contact(c,target):
 	var reach=13.+c.skill*2.4
@@ -270,7 +382,13 @@ func visible_contact(c,target):
 		if target.distance_to(shrub+Vector3.UP*.7)<1.25:
 			reach*=.5
 			break
-	return c.actor.position.distance_to(target)<=reach
+	var distance=c.actor.position.distance_to(target)
+	if distance>reach:return false
+	if distance>5. and grass.hides_low_target(c.aim_from(),target):reach*=.64
+	if distance>reach:return false
+	if distance>8. and not trees.trace(c.aim_from(),target,[]).is_empty():
+		return distance<=reach*.57
+	return true
 
 func apply(mask):
 	progress=mask

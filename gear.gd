@@ -33,7 +33,7 @@ func attachments_menu(id: int):
 	var barrel=selected.y
 	g.label("Thời gian vào ADS %d%%  •  Độ giật %d%%  •  Tán đạn SG8 %d%%"%[roundi(Attachments.ADS_TIME[barrel]*100),roundi(Attachments.RECOIL[barrel]*100),roundi(Attachments.SPREAD[barrel]*100)],91,508,17,g.INK)
 	g.label("Chớp đầu nòng %d%%  •  %s bật/tắt đèn trong trận"%[roundi(Attachments.FLASH[barrel]*100),g.key_label(g.key(g.LAMP_KEY))],91,540,17,g.DIM)
-	g.label("Phụ kiện áp dụng cho tập luyện và Vượt ải offline.",91,574,17,g.DIM)
+	g.label("Vượt ải co-op và Nhiệm vụ cho phép lắp phụ kiện ngay trong trận.",91,574,17,g.DIM)
 
 func attachment_picker(caption,y,choices,value,callback):
 	g.label(caption,90,y+15,18)
@@ -65,7 +65,7 @@ func fitted_optics(ads: float):
 		scope_glass.set_shader_parameter("eye_alignment",alignment if active else 0.)
 		if active:
 			scope_camera.global_transform=g.cam.global_transform
-			var power=2. if parts.x==2 else 4.
+			var power=Attachments.POWER[parts.x]
 			var ratio=tan(deg_to_rad(g.hip_fov())*.5)/1.257
 			scope_camera.fov=rad_to_deg(2.*atan(Attachments.EYEPIECE_DIAMETER*g.WEAPON_VIEW_SCALE*ratio/(2.*SCOPE_EYE_RELIEF*power)))
 		if active and is_instance_valid(g.cue) and not is_instance_valid(scoped_cue):
@@ -88,7 +88,7 @@ func restore_scope_cue():
 func mount_accessories(id):
 	if parts==Vector3i.ZERO:return
 	var holder=Attachments.build_visual(g,g.weapon,id,parts)
-	if parts.x>=2:
+	if parts.x in [2,3,4,5]:
 		var glass=holder.get_node("ScopeBody/Eyepiece")
 		scope_glass=glass.material_override
 		scope_feed=SubViewport.new()
@@ -108,7 +108,7 @@ func mount_accessories(id):
 		scope_feed.add_child(scope_camera)
 		scope_camera.current=true
 		scope_glass.set_shader_parameter("scope_view",scope_feed.get_texture())
-	if parts.z:
+	if parts.z&1:
 		lamp=SpotLight3D.new()
 		lamp.spot_range=19.
 		lamp.spot_angle=23.
@@ -163,6 +163,8 @@ var receiver_material: ShaderMaterial
 const ADS_STOCK_POSES={
 	1:Vector2(.30,.137),
 	2:Vector2(.31,.152),
+	3:Vector2(.33,.168),
+	4:Vector2(.35,.18),
 	5:Vector2(.34,.182),
 }
 var inspect_left=0.
@@ -192,7 +194,6 @@ func pose_receiver(ads: float,flash: float):
 	if not receiver_material:return
 	var blend=smoothstep(.49,.93,ads)
 	var stock_pose: Vector2=ADS_STOCK_POSES.get(g.active_weapon,Vector2.ZERO)
-	receiver_material.set_shader_parameter("rear_limit",lerpf(.42,-.043,blend) if stock_pose==Vector2.ZERO else 1.)
 	receiver_material.set_shader_parameter("ads_stock_offset",stock_pose*blend)
 	receiver_material.set_shader_parameter("flash_strength",flash)
 
@@ -333,7 +334,7 @@ func pose_anchor():
 	g.weapon.add_child(node)
 	return node
 
-func equip(id):
+func equip(id,override_parts=null):
 	inspect_left=0.
 	receiver_material=null
 	stop_scope()
@@ -345,7 +346,14 @@ func equip(id):
 	g.wipe(g.weapon)
 	g.active_weapon=id
 	g.last_scope=int(g.opt("Laser scope")) if pulse() and not training else 0
-	parts=Attachments.selected(g.cfg,id) if not g.online() and g.mode!=3 and not pulse() else Vector3i.ZERO
+	parts=Vector3i.ZERO
+	if g.mode!=3 and not pulse():
+		if not g.online():
+			parts=Attachments.selected(g.cfg,id)
+		elif g.room.coop:
+			# Local sight only. Keep server ballistics and muzzle unchanged.
+			parts.x=Attachments.selected(g.cfg,id).x
+	if override_parts is Vector3i:parts=override_parts
 	g.cam.set_meta("gun_id",id)
 	var n=str(2 if id==5 else id)
 	var premium=g.ultra.active
@@ -513,7 +521,7 @@ func reload_mag():
 	g.locked[10]=false
 func handle(e,code):
 	if code==g.key(g.LAMP_KEY):
-		if e.pressed and parts.z:lamp_on=not lamp_on
+		if e.pressed and (parts.z&1):lamp_on=not lamp_on
 		return true
 	if code==g.key(g.INSPECT_KEY):
 		if e.pressed and g.elapsed>=0.:inspect_weapon()

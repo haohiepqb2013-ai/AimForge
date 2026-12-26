@@ -395,11 +395,14 @@ func animate_treatment(kit,phase: float,field_dressing: bool):
 	bandage.rotation.z=.45*sin((phase-.52)*TAU*3.)
 	for piece in kit.get_children():
 		if piece!=tool and piece!=bandage:piece.visible=not field_dressing
-func mirror_weapon(c,_scope=-1):
+var model_variant=0
+func mirror_weapon(c,_scope=-1,attachments=Vector3i.ZERO,wheel=false,twin=false):
 	var requested=0 if enemy.backup or enemy.lost_gun(primary) else primary
 	var stage=g.mission.selected if g.mission.active else g.current_map
-	var fitted=g.gear.Attachments.bot_preset(g.opt("Bot attachments"),requested,c.slot,stage) if not g.online() else Vector3i.ZERO
-	if active_id==requested and active_scope==0 and fitted==bot_parts:return
+	var fitted=g.gear.Attachments.bot_preset(g.opt("Bot attachments"),requested,c.slot,stage) if not g.online() else attachments
+	var variant=int(wheel)+int(twin)*2
+	if model_variant==variant and active_id==requested and active_scope==0 and fitted==bot_parts:return
+	model_variant=variant
 	bot_parts=fitted
 	active_scope=0
 	active_id=requested
@@ -416,6 +419,14 @@ func mirror_weapon(c,_scope=-1):
 	for part in ["body","cycle","mag"]:
 		g.gear.weapon_piece(gun_holder,active_id,part,g.enemy_tier()==3)
 	if bot_parts!=Vector3i.ZERO:g.gear.Attachments.build_visual(g,gun_holder,active_id,bot_parts)
+	if wheel:
+		for piece in gun_holder.get_children():
+			if piece is MeshInstance3D:piece.visible=false
+		g.room.ARM.revolver(g,gun_holder)
+	if twin:
+		var companion=gun_holder.duplicate()
+		gun_holder.add_child(companion)
+		companion.transform=Transform3D(Basis.IDENTITY,Vector3(-.29,0,.02))
 	c.actor.set_meta("gun_id",active_id)
 	c.muzzle.position.z=(g.MUZZLES[active_id]+g.gear.Attachments.MUZZLE_EXTRA[bot_parts.y])*.9+.04
 	c.aim_dot.position.z=.12
@@ -610,19 +621,20 @@ func confirmed(c,zone,gun,amount,force,contact):
 	g.show_contact(c,zone,status[1],point,axis,normal,status[0])
 	return [zone,gun,status[1],point,axis,normal,status[0],enemy.pack_visual(c.rig_mantle)]
 
-func strike(c,human,zone,melee=0,pellets=false,contact=[]):
+func strike(c,human,zone,melee=0,pellets=false,contact=[],fired=-1):
+	var weapon_id=fired if fired>=0 else (active_id if human else g.active_weapon)
 	var victim=player if human else enemy
 	if victim.hp<=0:return ""
 	var dropped=victim.drop>0
 	if human and not g.opt("Damage"):
 		g.radio.play("hurt",.51)
 		return "Bạn quá chậm"
-	var amount=victim.hurt(zone,active_id if human else g.active_weapon,melee)
-	if not human:confirmed(c,zone,-1 if melee>0 and not pellets else g.active_weapon,amount,melee,contact)
+	var amount=victim.hurt(zone,weapon_id,melee)
+	if not human:confirmed(c,zone,-1 if melee>0 and not pellets else weapon_id,amount,melee,contact)
 	else:
 		if not contact.is_empty():victim.mark_impact(zone,contact[0],volumes(c,true),g.cam.global_basis.x)
 		if c.tracking:c.psyche.success(amount)
-		var status=victim.confirm(zone,-1 if melee>0 else active_id,amount,0)
+		var status=victim.confirm(zone,-1 if melee>0 and not pellets else weapon_id,amount,0)
 		if status[0]&2 and (g.visual("Parts")==2 or (victim.hp<=0 and g.visual("Parts")==1)):
 			var axis=(g.cam.global_position-c.actor.global_position).normalized()
 			g.ensure_effects().throw_local(zone,axis)
@@ -912,6 +924,28 @@ func volumes(c,human):
 		parts.append([4+j,hip,knee,.111])
 		parts.append([4+j,knee,ankle,.093])
 	return parts
+func bullet(c,human,o,dir,gun):
+	if c.phase==c.Phase.DOWN or (c.phase==c.Phase.OPEN and c.door_progress<=.62):return [-1,INF]
+	var closest=INF
+	var zone=-1
+	# Test the section spanning each capsule, then the entire arc against cover.
+	for part in volumes(c,human):
+		var a=(part[1]-o).dot(dir)
+		var b=(part[2]-o).dot(dir)
+		var lo=maxf(0.,minf(a,b)-part[3]-.02)
+		var hi=maxf(a,b)+part[3]+.02
+		if hi<=lo or lo>=closest:continue
+		var start=g.Flight.point(o,dir,gun,lo)
+		var segment=g.Flight.point(o,dir,gun,hi)-start
+		var t=capsule(start,segment.normalized(),part[1],part[2],part[3])
+		if t>segment.length():continue
+		var depth=lo+t*(hi-lo)/segment.length()
+		if depth<closest:
+			closest=depth
+			zone=part[0]
+	if zone<0 or not g.Flight.clear(c,o,dir,gun,closest):return [-1,INF]
+	return [zone,closest]
+
 func ray(c,human,o,dir):
 	if c.phase==c.Phase.DOWN or (c.phase==c.Phase.OPEN and c.door_progress<=.62):return [-1,INF]
 	var closest=INF
@@ -1078,7 +1112,18 @@ func pose_bot(c):
 		if enemy.wrapped>=2:
 			var i=(enemy.wrapped%2)*2+int(enemy.wrapped<4)
 			bandages[i].visible=true
-		elif enemy.wrapped==1:injured_marker.visible=true
+		elif enemy.wrapped==1:
+			injured_marker.visible=true
+			if g.shared_combat_path() and enemy.chest_contact.is_finite():
+				injured_marker.position=chest_treatment_site(c)
+			else:
+				injured_marker.position=Vector3(.065,-.54,.267)
+
+func chest_treatment_site(c) -> Vector3:
+	var point=c.actor.to_local(c.classic_body.to_global(enemy.chest_contact))
+	var outward=Vector3(point.x,0.,point.z).normalized()
+	return point+(outward if not outward.is_zero_approx() else Vector3.BACK)*.014
+
 func treat_palm(c,j,grip):
 	var phase=enemy.treatment_progress()
 	var zone=enemy.treatment_zone
@@ -1087,6 +1132,8 @@ func treat_palm(c,j,grip):
 	var worker=1-injured if injured>=0 else (0 if enemy.left else 1)
 	var side=-1. if worker==0 else 1.
 	var site=Vector3(.015,-.54,.20)
+	if zone==1 and g.shared_combat_path() and enemy.chest_contact.is_finite():
+		site=chest_treatment_site(c)
 	var steady=site+Vector3(-side*.11,-.023,.13)
 	if injured>=0:
 		var arm_side=-side
@@ -1161,13 +1208,13 @@ func volley(c,human,origin,axis):
 		var zone=-1
 		var dist=INF
 		if human:
-			var entry=ray(c,true,origin,dir)
+			var entry=bullet(c,true,origin,dir,5)
 			zone=entry[0]
 			dist=entry[1]
 			victim=c
 		for other in g.squad.units:
 			if human and other==c:continue
-			var contact=other.fight.ray(other,false,origin,dir)
+			var contact=other.fight.bullet(other,false,origin,dir,5)
 			if contact[1]<dist:
 				dist=contact[1]
 				zone=contact[0]
@@ -1178,7 +1225,7 @@ func volley(c,human,origin,axis):
 			first_unit=victim
 			nearest=dist
 		if not contacts.has(victim):contacts[victim]={}
-		contacts[victim][zone]=[origin+dir*dist,dir]
+		contacts[victim][zone]=g.Flight.hit(origin,dir,5,dist)
 		record_hit(groups,victim,zone,g.gear.pellet(zone,dist))
 	var message=""
 	for unit in groups:
