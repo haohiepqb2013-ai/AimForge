@@ -7,6 +7,8 @@ var noise_label
 var noise_level=0
 var noise_left=0.
 var link_id=""
+var yt=preload("res://yt_download.gd").new()
+var yt_file=""
 const LOUD=preload("res://tactics.gd").LOUD
 
 func noise_hud():
@@ -279,6 +281,7 @@ func release_voices(root):
 
 func shutdown():
 	set_process(false)
+	yt.cancel()
 	if is_instance_valid(taunt_voice):taunt_voice.stop()
 	combat_audio.clear()
 	request.cancel_request()
@@ -290,6 +293,7 @@ func shutdown():
 	effects.clear()
 
 func _exit_tree():
+	yt.cancel()
 	request.cancel_request()
 	if worker.is_started():worker.wait_to_finish()
 	clear_cache()
@@ -306,6 +310,7 @@ func recorded__process(dt):
 	noise_left=maxf(0.,noise_left-dt)
 	if noise_left<=0:set_noise(0)
 	if worker.is_started() and not worker.is_alive():complete_work()
+	step_youtube()
 	if not pending.is_empty():
 		var mb=request.get_downloaded_bytes()/1048576.
 		status="Đang tải   •   %.1f MB / 256 MB"%mb if mb>0. else "Đang kết nối máy chủ âm thanh…"
@@ -539,7 +544,7 @@ func add_data(data,name,prepared=null):
 	play_index(tracks.size(),stream)
 	return true
 func local_file(path,video=""):
-	if worker.is_started() or not pending.is_empty():return
+	if worker.is_started() or not pending.is_empty() or yt.busy():return
 	var f=FileAccess.open(path,FileAccess.READ)
 	if not f or f.get_length()>MAX_BYTES:
 		status="Không đọc được tệp hoặc tệp vượt 256 MB."
@@ -571,6 +576,9 @@ func read_track(path):
 func complete_work():
 	var result=worker.wait_to_finish()
 	if work_remove:clear_cache()
+	if yt_file!="" and work_name==yt_file:
+		yt_file=""
+		yt.clean()
 	if work_id!=revision:return
 	if result.is_empty():
 		status="Không đọc được âm thanh. Cần MP3, WAV hoặc Ogg Vorbis."
@@ -587,7 +595,26 @@ func pick(video=""):
 	dialog.file_selected.connect(func(_path):dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(850,520))
+func step_youtube():
+	if not yt.busy():return
+	status="Đang tải từ YouTube…   %d giây"%yt.seconds()
+	# Chờ bộ giải mã rảnh rồi mới nhận tệp.
+	if worker.is_started():return
+	var id=yt.video
+	var path=yt.poll()
+	if yt.busy():return
+	if path!="":
+		yt_file=path
+		link_id=id
+		load_async(path,path,-1,false)
+	else:status=yt.error
+	redraw()
 func fetch():
+	if yt.busy():
+		yt.cancel()
+		status="Đã hủy tải."
+		redraw()
+		return
 	var link=url.text.strip_edges()
 	if not pending.is_empty():
 		request.cancel_request()
@@ -610,8 +637,8 @@ func fetch():
 		var match_index=YouTube.lookup(video,tracks)
 		if match_index>0:play_index(match_index)
 		else:
-			status="Chọn bản nhạc bạn có quyền dùng để ghép với ID "+video
-			pick(video)
+			status="Đang tải từ YouTube…" if yt.start(video) else yt.error
+			redraw()
 		return
 	pending=link.split("?")[0].split("#")[0].get_file().uri_decode()
 	if pending.is_empty():pending="Bản nhạc trực tuyến"
@@ -719,8 +746,8 @@ func draw():
 			fetch())
 	url.text_submitted.connect(func(_v):fetch())
 	g.ui.add_child(url)
-	g.btn("Thêm URL" if pending.is_empty() else "Hủy tải",1058,507,118,fetch,false,37)
-	g.label("Tệp ≤ 256 MB   •   YouTube ghép với tệp của bạn",645,555,13,g.DIM)
+	g.btn("Thêm URL" if pending.is_empty() and not yt.busy() else "Hủy tải",1058,507,118,fetch,false,37)
+	g.label("Tệp ≤ 256 MB   •   YouTube cần yt-dlp, ffmpeg, Deno",645,555,13,g.DIM)
 	if page>0:g.btn("‹",1029,549,36,turn.bind(page-1),false,30)
 	g.label("%d / %d"%[page+1,ceili(count/5.)],1081,555,13,g.INK)
 	if (page+1)*5<count:g.btn("›",1138,549,36,turn.bind(page+1),false,30)

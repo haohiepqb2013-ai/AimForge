@@ -8,4 +8,10 @@ Giải nén toàn bộ ZIP vào thư mục có quyền ghi. Mở AimForge/AimFor
 
 ## Cập nhật
 
-Thoát game và sao lưu thư mục trước khi cập nhật. Với Gói 1, giải nén **chỉ patch mới nhất của Gói 1** vào cùng thư mục cha chứa AimForge và đồng ý ghi đè. Có thể áp dụng lên bản gốc hoặc patch trước. Không xóa local, maps hoặc music. Khi chuyển sang Gói 2, giải nén bản đầy đủ vào thư mục mới và dùng các patch riêng của Gói 2.
+1. Thoát game.
+2. Tải [trình cài Patch 1](https://github.com/haohiepqb2013-ai/AimForge/releases/download/pack1-patch1/AimForge-Pack1-Patch1-Setup.exe).
+3. Chạy trình cài và chọn tệp `AimForge.exe` trong thư mục Gói 1 đã giải nén. Khi cài xong, mở lại game.
+
+Chỉ cần cài patch mới nhất của Gói 1. Trình cài giữ hồ sơ, bản đồ riêng và kho nhạc. Cả hai người cần chạy cùng phiên bản để vào phòng.
+
+Mục URL YouTube dùng công cụ trên máy `yt-dlp`, `ffmpeg`/`ffprobe` và `Deno`. Đặt chúng trong `tools` ở cạnh `AimForge.exe` hoặc trong PATH. Dùng nội dung đại ka có quyền tải và chia sẻ.
