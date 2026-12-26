@@ -510,3 +510,8 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - Bot có thể cúi đầu khi nấp hoặc đang kê góc mà có đạn tới, và nhô đầu khi quan sát. Trúng đạn thông thường vẫn không tự chuyển bot sang nằm. Khi cầu thang hoặc vật cản hạn chế khoảng trống, độ dịch đầu đi qua kiểm tra va chạm hiện có.
 - Người chơi offline, người chơi trên host và bot dùng cùng bộ tính quãng trượt. Chỉ bắt đầu từ vận tốc ngang đo được, khóa hướng khi vào trượt, giảm tốc trong bước vật lý và dừng khi bị chặn. AI cấp cao chủ động chọn lúc trượt. Co-op hiển thị tư thế từ trạng thái của host.
 - Godot 4.8 qua smoke, chạy rồi bấm C kiểm quãng đi qua 18 bước liên tiếp, hồi quy Online/Co-op loopback, cúi/nhô và leo, bài bot bị bắn nhiều lần, giảm tốc và tường, kiểm túi chọn câu và lọc lời tục. Chưa đo frame time hoặc nghe thử mọi câu trong trận thật. Bản thử ở ổ E dùng giao thức 39. Giữ nguyên Patch 2 công khai.
+
+### Bot ló góc trái/phải
+
+- Khi đã vào vị trí nép tường, phát hiện mục tiêu không còn chuyển ngay sang đi ngang. Bot nghiêng ra ở mép có góc nhìn, kiểm tra tầm nhìn và đường súng theo hình học hiện có. Gặp đạn gần hoặc kết thúc loạt bắn thì thu người về, chờ một nhịp rồi có thể ló lại. Giới hạn số lần ló theo cấp AI và đổi vị trí nếu góc cũ mất tác dụng.
+- Đã kiểm hai phía của vật cản trong Godot 4.8: ló ra có hướng bắn, thu người thì bị tường che, ló lại được và dừng khi đã đủ số lần. Bản thử ở ổ E dùng giao thức 39. Giữ nguyên Patch 2 công khai để đại ka chơi thử thêm.

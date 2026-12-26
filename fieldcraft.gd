@@ -179,6 +179,10 @@ func handle(c,dt):
 			c.fight.backoff=1.5
 			escaping=false
 
+	if incoming and c.at_cover_edge() and c.phase in [c.Phase.AIM,c.Phase.HIDE,c.Phase.RETURN] and not c.fight.recovering:
+		incoming=false
+		escape_cd=.48
+		if c.phase==c.Phase.AIM:c.withdraw()
 	if incoming:
 		if c.tracking:
 			incoming=false
@@ -395,6 +399,7 @@ func repeek(c):
 	if end.distance_to(slot[0])>.8:return false
 	c.pick=cover_id
 	c.corner=true
+	c.corner_peeks=0
 	c.tuck=slot[0]
 	c.lean_out=slot[1]
 	c.route.append(c.tuck)

@@ -95,6 +95,7 @@ var holding=0.0
 var held_angle=false
 var direction=Vector2.ZERO
 var lean_out=Vector2.ZERO
+var corner_peeks=0
 var shift=Vector2.ZERO
 var corner=false
 var tuck=Vector2.ZERO
@@ -200,6 +201,7 @@ func reset_brain():
 	direction=Vector2.ZERO
 	corner=false
 	lean_out=Vector2.ZERO
+	corner_peeks=0
 	memory=0
 	holding=0
 	since_seen=10.
@@ -511,8 +513,8 @@ func lock_step(now):
 			else:flank()
 		return
 	if corner:
-		if shift.length()<LEAN-.018 or abs(actor.rotation.z)<.45:
-			if age>.64:withdraw()
+		if shift.dot(lean_out)<LEAN*.73:
+			if age>.78:withdraw()
 			return
 		if can_see() and not protects(solids[pick],anchor(),lean_out,sight_point):
 			withdraw()
@@ -1111,7 +1113,7 @@ func enter():
 		actor.hide()
 		marker.hide()
 
-const LEAN=.57
+const LEAN=.64
 # Project both front and back corners into the observer's view. Offset the feet
 # toward the shadow of the obstacle, not past its geometric end.
 func firing_slot(b,normal,side):
@@ -1132,7 +1134,7 @@ func firing_slot(b,normal,side):
 	var rim=center+normal*line+side*lateral
 	var out=(rim-watcher).normalized().orthogonal()
 	if out.dot(side)<0:out=-out
-	var feet=rim-out*.515
+	var feet=rim-out*.485
 	var head=feet+out*LEAN
 	if g.custom:
 		if not g.custom.bounds.grow(-.56).has_point(feet) or not g.custom.bounds.grow(-.2).has_point(head):return []
@@ -1147,10 +1149,24 @@ func protects(b,feet,out,observer):
 	for q in [feet+out*.29,feet-out*.18]:
 		if b.intersects_segment(observer,Vector3(q.x,floor_y+.69,q.y))==null:return false
 	return b.intersects_segment(observer,Vector3(feet.x+out.x*.23,floor_y+1.01,feet.y+out.y*.23))!=null
+func at_cover_edge() -> bool:
+	return corner and pick>=0 and pick<solids.size() and anchor().distance_squared_to(tuck)<.25
+
 func withdraw():
 	locked_at=-1
 	aim_set=false
-	set_phase(Phase.RETURN,.21)
+	fight.burst_count=0
+	corner_peeks+=1
+	set_phase(Phase.RETURN,[.26,.47,.40,.31,.25][skill])
+
+func retry_cover_peek() -> bool:
+	if not at_cover_edge() or memory<=0. or corner_peeks>=[1,1,2,3,4][skill]:return false
+	if shift.length_squared()>.015:return false
+	var feet=anchor()
+	var peek=eye(feet+lean_out*LEAN)-Vector3.UP*.19
+	if not protects(solids[pick],feet,lean_out,known) or blocked(peek,known):return false
+	aim()
+	return true
 func approach(short_move=false):
 	if skill==0:
 		if not short_move:close_in()
@@ -1201,6 +1217,7 @@ func approach(short_move=false):
 	if best!=-1:
 		pick=best
 		corner=true
+		corner_peeks=0
 		plan(best_cell)
 		if route.is_empty():
 			close_in()
@@ -1662,7 +1679,7 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 		aim_dot.scale=Vector3.ONE*(.058+.057*clampf((now-locked_at)/(reaction_ms()*1000.0),0,1))
 	if treating:
 		pass
-	elif psyche.guard>0. and phase not in [Phase.OPEN,Phase.DOWN] and not fight.recovering:
+	elif psyche.guard>0. and not at_cover_edge() and phase not in [Phase.OPEN,Phase.DOWN] and not fight.recovering:
 		if tracking:moving_fire(now)
 		else:locked_at=-1
 	elif prone_aim:
@@ -1690,7 +1707,7 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 		if pos2(doors[door].position).distance_to(anchor())>2.2:
 			doors[door].position.y=move_toward(doors[door].position.y,gate_y(),dt*4.0)
 			marker.visible=false
-		if skill>=2 and tracking and psyche.push<=0.:
+		if skill>=2 and tracking and psyche.push<=0. and not corner:
 			field.duel_step(self,dt)
 		match phase:
 			Phase.HOLD_SILENT:
@@ -1710,7 +1727,7 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 						route.append(tuck)
 						set_phase(Phase.SWING)
 			Phase.RETURN:
-				if age>=limit:
+				if age>=limit and shift.length_squared()<=.015 and not retry_cover_peek():
 					corner=false
 					flank()
 			Phase.SWING:
@@ -1732,7 +1749,7 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 					close_in()
 			Phase.AIM:
 				lock_step(now)
-	if psyche.guard<=0. and not prone_aim and not treating and skill>=2 and tracking and phase not in [Phase.OPEN,Phase.DOWN] and vault_left<=0 and not fight.enemy.busy():
+	if psyche.guard<=0. and not corner and not prone_aim and not treating and skill>=2 and tracking and phase not in [Phase.OPEN,Phase.DOWN] and vault_left<=0 and not fight.enemy.busy():
 		moving_fire(now)
 	elif not prone_aim and not treating and skill<2 and walking and vault_left<=0 and phase in [Phase.RUN,Phase.STRAFE,Phase.CLOSE,Phase.SWING] and not field.stalk:
 		moving_fire(now)
