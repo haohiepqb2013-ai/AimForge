@@ -38,9 +38,11 @@ var contacts={}
 var tall_cover=[]
 var materials=[]
 var time_until_sample=0.
+var revised_shape: bool
 
-func _init(owner):
+func _init(owner,redesign: bool=false):
 	game=owner
+	revised_shape=redesign
 
 func bucket(position:Vector3,size:float):
 	return Vector2i(floori(position.x/size),floori(position.z/size))
@@ -67,7 +69,52 @@ func mesh(tall:bool,quality:int):
 		var height=random.randf_range(.60,.95) if tall else random.randf_range(.17,.32)
 		var tint=Color("#718055").lerp(Color("#8c794f"),random.randf()*.65) if tall else Color("#455c38").lerp(Color("#829154"),random.randf()*.65)
 		var stem=radial*random.randf_range(.035,.19)
-		blade(surface,stem,Vector3(-radial.z,0,radial.x),radial*height*.38,height,.054 if tall else .035,tint)
+		if revised_shape:
+			stem=radial*random.randf_range(.014,.115 if tall else .087)
+			var lean=radial*height*random.randf_range(.22,.68)
+			var cross=Vector3(-radial.z,0.,radial.x)
+			var color=tint.darkened(random.randf_range(0.,.16))
+			curved_leaf(surface,stem,cross,lean,height,random.randf_range(.015,.030) if tall else random.randf_range(.010,.019),color)
+		else:
+			blade(surface,stem,Vector3(-radial.z,0,radial.x),radial*height*.38,height,.054 if tall else .035,tint)
+	surface.generate_normals()
+	return surface.commit()
+
+func curved_leaf(surface: SurfaceTool,stem: Vector3,side: Vector3,lean: Vector3,height: float,width: float,tint: Color):
+	var root=stem
+	var knee=stem+Vector3.UP*height*.38+lean*.09
+	var shoulder=stem+Vector3.UP*height*.75+lean*.47
+	var tip=stem+Vector3.UP*height+lean
+	var places=[root-side*width*.60,root+side*width*.60,
+		knee-side*width,knee+side*width,
+		shoulder-side*width*.56,shoulder+side*width*.56,tip]
+	var levels=[0.,0.,.38,.38,.75,.75,1.]
+	surface.set_color(tint)
+	for index in [0,1,2,1,3,2,2,3,4,3,5,4,4,5,6]:
+		surface.set_uv(Vector2(float(index%2),levels[index]))
+		surface.add_vertex(places[index])
+
+func shrub_mesh() -> ArrayMesh:
+	var surface=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 11:
+		var angle=i*2.39996
+		var axis=Vector3(cos(angle),0.,sin(angle))
+		var side=Vector3(-axis.z,0.,axis.x)
+		var root=axis*.12-Vector3.UP*.46
+		var tip=axis*(.36+.13*sin(i*2.23))+Vector3.UP*(.33+.09*cos(i*1.72))
+		for j in 4:
+			var u=(j+1.)/4.
+			var mid=root.lerp(tip,u)
+			var end=mid+axis*.18+Vector3.DOWN*(.05+j*.012)
+			var span=side*(.12-.013*j)
+			var crest=mid.lerp(end,.52)+Vector3.UP*.045
+			for sign_side in [-1.,1.]:
+				var shade=.65+.21*u+.08*sin(i*4.2+j)
+				surface.set_color(Color(shade,shade,shade))
+				for vertex in [mid,crest,mid.lerp(end,.32)+span*sign_side,
+					crest,end,mid.lerp(end,.32)+span*sign_side]:
+					surface.add_vertex(vertex)
 	surface.generate_normals()
 	return surface.commit()
 

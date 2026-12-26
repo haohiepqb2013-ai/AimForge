@@ -40,7 +40,7 @@ var game:
 func start(session):
 	owner=weakref(session)
 	g=session.g
-	trees=preload("res://forest_trees.gd").new(g)
+	trees=preload("res://forest_trees.gd").new(g,g.room.solo and g.custom.get_meta("west_container",false))
 	quality=clampi(int(g.opt("Quality")),0,3)
 	var doc=g.custom.doc
 	var soil=ShaderMaterial.new()
@@ -196,7 +196,7 @@ func camp_box(batches: Dictionary,at: Vector3,size: Vector3,color: Color,angle: 
 	batches[color].append(Transform3D(rotation*Basis.from_scale(size),at))
 
 func build_grass(doc):
-	grass=preload("res://forest_grass.gd").new(g)
+	grass=preload("res://forest_grass.gd").new(g,g.room.solo and g.custom.get_meta("west_container",false))
 	var random=RandomNumberGenerator.new()
 	random.seed=9461
 	var short_blades=[]
@@ -206,6 +206,10 @@ func build_grass(doc):
 		var z=random.randf_range(doc.bounds[1]+4.,doc.bounds[3]-2.)
 		var scale=random.randf_range(.72,1.29)
 		if absf(x-2.4*sin(z*.17))<1.23:continue
+		if grass.revised_shape:
+			var patch=sin(x*.78+sin(z*.32))*cos(z*.58+x*.15)
+			if patch<-.36:continue
+			scale*=.76+.32*smoothstep(-.36,.65,patch)
 		short_blades.append(Transform3D(Basis(Vector3.UP,i*2.4).scaled(Vector3.ONE*scale),ground([x,z])))
 	# Tall patches have the same footprint and maximum height on all settings.
 	for i in doc.meta.bushes.size():
@@ -336,15 +340,22 @@ func flush():
 			if proxy:
 				draw_cell(proxy,null,placements,0.,36.,GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,bounds)
 	detailed.clear()
+	var leafy_shrub=grass.shrub_mesh() if grass.revised_shape else null
 	for color in groups:
-		var shape=CylinderMesh.new()
-		shape.bottom_radius=1.
-		shape.top_radius=groups[color][0]
-		shape.height=1.
-		shape.radial_segments=[5,7,9,12][quality]
-		shape.rings=0
+		var shape: Mesh=leafy_shrub
+		if not shape:
+			var block=CylinderMesh.new()
+			block.bottom_radius=1.
+			block.top_radius=groups[color][0]
+			block.height=1.
+			block.radial_segments=[5,7,9,12][quality]
+			block.rings=0
+			shape=block
 		var mat=StandardMaterial3D.new()
 		mat.albedo_color=color
+		if leafy_shrub:
+			mat.vertex_color_use_as_albedo=true
+			mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		for placements in plant_cells(groups[color][1]).values():
 			draw_cell(shape,mat,placements,0.,0.,no_shadow)
 	groups.clear()

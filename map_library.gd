@@ -45,7 +45,11 @@ func parse(source):
 # Built-in missions use a fixed asset list, never a path supplied by JSON.
 const MISSION_MAPS={"forest_night":"res://examples/forest_night.json","pine_pass":"res://examples/pine_pass.json","garage":"res://examples/garage.json"}
 const OFFLINE_FOREST := "forest_night_offline"
-const WEST_CONTAINER := {"kind":"container20","x":-14.0,"z":-34.0,"yaw":90.0}
+const OFFLINE_CAMP_PROPS := [
+	{"kind":"container20","x":-14.0,"z":-34.0,"yaw":90.0},
+	{"kind":"sandbag_line","x":10.0,"z":-27.5},
+	{"kind":"watchtower","x":14.0,"z":-45.0},
+]
 
 static func mission_source(key: String) -> String:
 	var source_key="forest_night" if key==OFFLINE_FOREST else key
@@ -55,7 +59,7 @@ static func mission_source(key: String) -> String:
 	if key!=OFFLINE_FOREST:return source
 	var doc=JSON.parse_string(source)
 	if not doc is Dictionary or not doc.get("props") is Array:return ""
-	doc.props.append(WEST_CONTAINER.duplicate())
+	doc.props.append_array(OFFLINE_CAMP_PROPS.duplicate(true))
 	return JSON.stringify(doc)
 
 func mission_map(key):

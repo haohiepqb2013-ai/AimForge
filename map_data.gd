@@ -210,11 +210,19 @@ func build(g):
 	g.cam.far=maxf(200.,bounds.size.length()*1.5)
 	if terrain:terrain.build(g)
 	var batches={}
+	var forest_trunks={}
+	if get_meta("west_container",false):
+		for point in doc.meta.get("trees",[]):
+			forest_trunks[Vector2(point[0],point[1])]=true
 	for i in solids.size():
 		var box=solids[i]
 		var c=colors[i]
 		if cargo_indices.has(i):continue
-		append_box(batches,box.get_center(),box.size,c)
+		var center=box.get_center()
+		# Offline trees supply their own trunk meshes. These authored boxes
+		# remain in solids and the navigation graph.
+		if is_equal_approx(box.size.x,.47) and is_equal_approx(box.size.z,.47) and forest_trunks.has(Vector2(center.x,center.z)):continue
+		append_box(batches,center,box.size,c)
 		if (not terrain or box.position.y<.01) and box.size.y>1.5 and minf(box.size.x,box.size.z)>.45:
 			for x in [-1,1]:
 				for z in [-1,1]:

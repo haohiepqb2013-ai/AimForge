@@ -15,12 +15,14 @@ var twig_mesh
 var needle_mesh
 var bark_material
 var leaf_material
+var revised_shape: bool
 
 const WIND_SHADER="""
 shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 wind;
 uniform bool billboard = false;
+uniform bool needle_detail = false;
 uniform sampler2D silhouette : source_color, filter_linear_mipmap, repeat_disable;
 void vertex(){
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -41,16 +43,26 @@ void fragment(){
 		if (texel.a < .5) discard;
 		ALBEDO = texel.rgb;
 	}
+	if (needle_detail && !billboard && UV.x > .001){
+		float along=UV.x;
+		float offset=UV.y-0.5;
+		float segment=fract(along*13.0-abs(offset)*4.3);
+		float finest=abs(offset)*2.0;
+		if (finest > .23 && segment > mix(.93,.37,finest)) discard;
+		ALBEDO*=mix(.82,1.13,1.0-smoothstep(.12,.69,segment));
+	}
 	ROUGHNESS = .95;
 }
 """
 
-func _init(game):
+func _init(game,redesign: bool=false):
 	g=game
+	revised_shape=redesign
 	var shader=Shader.new()
 	shader.code=WIND_SHADER
 	var solid=ShaderMaterial.new()
 	solid.shader=shader
+	solid.set_shader_parameter("needle_detail",redesign)
 	materials.append(solid)
 	billboard_material=solid.duplicate()
 	billboard_material.set_shader_parameter("billboard",true)
@@ -74,9 +86,12 @@ func make_silhouette():
 			var tip=foot+.31
 			if h>=foot and h<=tip:
 				var edge=(1.-(h-foot)/.31)*(.47-tier*.052)
-				width=maxf(width,edge*(.86+.14*sin(y*1.9+tier)))
+				var serration=.86+.14*sin(y*1.9+tier)
+				if revised_shape:serration=.87+.07*sin(y*.48+tier)+.061*cos(y*1.87)
+				width=maxf(width,edge*serration)
 		for x in 64:
-			var side=absf((x+.5)/64.-.5)
+			var lean=.027*sin(h*9.) if revised_shape else 0.
+			var side=absf((x+.5)/64.-.5-lean)
 			if side<width:
 				img.set_pixel(x,y,Color("#355840").darkened(.31*side+.09*sin(x*1.9+y*2.4)))
 			elif side<.028 and h<.73:img.set_pixel(x,y,STEM)
@@ -97,6 +112,7 @@ func cone(surface,a:Vector3,b:Vector3,shape:Vector2,sides:int,color:Color,flex:f
 			surface.add_vertex(point)
 
 func mesh_for(variant:int,lod:int):
+	if revised_shape:return spruce_mesh(variant,lod)
 	var surface=SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng=RandomNumberGenerator.new()
@@ -130,6 +146,89 @@ func mesh_for(variant:int,lod:int):
 				cone(surface,base,crest,Vector2(reach*(.35-.12*fraction),.012),segments,tint,.45+.46*fraction)
 	surface.generate_normals()
 	return surface.commit()
+
+# Each bough uses staggered needle sprays around a curved branch.
+# Keeping the sails low and interrupted exposes branches in the lower crown.
+func spruce_mesh(variant: int,lod: int) -> ArrayMesh:
+	var surface=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng=RandomNumberGenerator.new()
+	rng.seed=19418+variant*787
+	var height=[7.7,8.7,7.1][variant]
+	var spread=[1.88,1.55,2.08][variant]
+	surface.set_uv(Vector2.ZERO)
+	var sides=9 if lod==0 else 6
+	var rings=[0.,.045,.14,.32,.54,.75,.92,1.]
+	for ring in rings.size()-1:
+		for i in sides:
+			var shade=.10+.13*sin(i*3.1+variant)
+			surface.set_color(STEM.darkened(shade))
+			var a=trunk_vertex(i,sides,rings[ring],height,variant)
+			var b=trunk_vertex(i+1,sides,rings[ring],height,variant)
+			var c=trunk_vertex(i,sides,rings[ring+1],height,variant)
+			var d=trunk_vertex(i+1,sides,rings[ring+1],height,variant)
+			for point in [a,c,b,b,c,d]:surface.add_vertex(point)
+	var tiers=10 if lod==0 else 7
+	var rays=7 if lod==0 else 5
+	var shoots=5 if lod==0 else 3
+	for tier in tiers:
+		var t=float(tier)/float(tiers-1)
+		for segment in rays:
+			var angle=TAU*segment/rays+tier*2.39996+rng.randf_range(-.27,.27)
+			var dir=Vector3(cos(angle),0.,sin(angle))
+			var side=Vector3(-dir.z,0.,dir.x)
+			var start=Vector3.ZERO.lerp(trunk_axis(1.,height,variant),t)
+			start.y=height*lerpf(.27,.975,t)+rng.randf_range(-.16,.16)*(1.-t)
+			var reach=spread*lerpf(1.13,.09,t)*rng.randf_range(.76,1.24)
+			var elbow=start+dir*reach*.52+Vector3.DOWN*reach*.14
+			var tip=start+dir*reach+Vector3.UP*rng.randf_range(-.19,.14)*reach
+			if lod==0:
+				cone(surface,start,elbow,Vector2(.046*(1.-t)+.013,.024*(1.-t)+.005),4,STEM,.08)
+				cone(surface,elbow,tip,Vector2(.025*(1.-t)+.005,.002),3,STEM,.24)
+			for j in shoots:
+				var u=float(j)/float(shoots-1)
+				var sign_side=1. if j%2==0 else -1.
+				var base=(start.lerp(elbow,u*2.) if u<.5 else elbow.lerp(tip,u*2.-1.))
+				var leaf_length=reach*lerpf(.52,.26,u)*rng.randf_range(.80,1.19)
+				var aim=(dir+side*sign_side*lerpf(.95,.15,u)).normalized()
+				var tint=Color("#285039").lerp(Color("#58734a"),rng.randf()*.73)
+				needle_spray(surface,base,aim,leaf_length,tint,.23+.6*u,lod)
+	needle_spray(surface,trunk_axis(.94,height,variant),Vector3.UP,height*.061,Color("#466848"),.44,lod)
+	surface.generate_normals()
+	return surface.commit()
+
+func trunk_axis(t: float,height: float,variant: int) -> Vector3:
+	return Vector3([-.12,.22,.10][variant]*t*t+.055*sin(t*8.),height*t,.10*sin(t*4.+variant)*t)
+
+func trunk_vertex(index: int,sides: int,t: float,height: float,variant: int) -> Vector3:
+	var i=index%sides
+	var angle=TAU*i/sides
+	var profile=lerpf(.259,.010,smoothstep(.20,1.,t))*(.92+.08*cos(i*2.7+variant))
+	var flare=pow(maxf(0.,1.-t/.14),1.85)*(.015+.060*absf(sin(i*1.62)))
+	var perimeter=profile+flare
+	return trunk_axis(t,height,variant)+Vector3(cos(angle)*perimeter,0.,sin(angle)*perimeter)
+
+func needle_spray(surface: SurfaceTool,start: Vector3,dir: Vector3,length: float,tint: Color,flex: float,lod: int):
+	var side=Vector3(-dir.z,0.,dir.x).normalized() if absf(dir.y)<.95 else Vector3.RIGHT
+	var mid=start+dir*length*.48+Vector3.UP*length*.11
+	var tip=start+dir*length+Vector3.DOWN*length*.075
+	for sign_side in [-1.,1.]:
+		var edge=mid+side*sign_side*length*.27+Vector3.DOWN*length*.10
+		var lobe=start+dir*length*.76+side*sign_side*length*.29+Vector3.DOWN*length*.19
+		surface.set_color(Color(tint.r,tint.g,tint.b,flex))
+		spray_vertices(surface,[start,mid,edge,mid,lobe,edge,mid,tip,lobe],start,dir,side,length)
+		if lod==0:
+			var filament=lobe+side*sign_side*length*.12+Vector3.DOWN*length*.08
+			var pale=tint.lightened(.09)
+			surface.set_color(Color(pale.r,pale.g,pale.b,flex))
+			spray_vertices(surface,[edge,lobe,filament,lobe,tip,filament],start,dir,side,length)
+	surface.set_uv(Vector2.ZERO)
+
+func spray_vertices(surface: SurfaceTool,points: Array,start: Vector3,dir: Vector3,side: Vector3,length: float):
+	for point: Vector3 in points:
+		var relative=point-start
+		surface.set_uv(Vector2(.005+relative.dot(dir)/length,.5+relative.dot(side)/length))
+		surface.add_vertex(point)
 
 func billboard(height:float,width:float):
 	var quad=QuadMesh.new()
