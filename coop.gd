@@ -241,7 +241,7 @@ func bot_frame():
 			c.fight.active_scope,b.hp,b.buckle,b.drop,b.heal,b.flinch,b.clutch,c.fight.bot_reload,c.crouched,
 			c.visual_jump,c.glide.remaining,c.blade.time,flags,c.load_pose,c.gait,c.moving_weight,
 			c.last_step.x,c.last_step.y,c.shift.x,c.shift.y,c.rifle.rotation.x,c.rifle.rotation.y,
-			c.actor_flash,c.doors[c.door].position.y,b.wrapped | b.treatment_zone<<3,c.door_progress,b.pack_visual(c.rig_mantle)]))
+			c.actor_flash,c.doors[c.door].position.y,b.wrapped | b.treatment_zone<<3,c.door_progress,b.pack_visual(c.rig_mantle)])+c.climb_pose)
 	return ["bots",g.room.epoch,host_tick,g.squad.progress,rows]
 
 func replicate(c,s,dt):
@@ -258,6 +258,7 @@ func replicate(c,s,dt):
 	b.unpack_visual(int(s[36]))
 	c.fight.apply_bot_uniform(c)
 	c.rig_mantle=bool(int(s[36])&(1<<17))
+	c.climb_pose=s.slice(BOT_FIELDS)
 	if phase==c.Phase.DOWN:
 		if c.phase!=phase:
 			if alpha==1.:
@@ -391,7 +392,7 @@ func receive_state(p):
 		"bots":
 			if p[2]<=last_bots or p[4].size()!=poses.size():return
 			for row in p[4]:
-				if not row is PackedFloat32Array or row.size()!=BOT_FIELDS:return
+				if not row is PackedFloat32Array or row.size() not in [BOT_FIELDS,BOT_FIELDS+5]:return
 			last_bots=p[2]
 			g.squad.progress=p[3]
 			poses=p[4]

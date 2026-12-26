@@ -3,7 +3,7 @@ extends RefCounted
 const Vault=preload("res://vault.gd")
 const OUT=.69
 const ON_DECK=.92
-const MAX_REACH=1.35
+const MAX_REACH=1.82
 
 var frame: Transform3D
 var height: float
@@ -53,12 +53,18 @@ static func add_to(world,map,at,row) -> String:
 	world.ladders.append(ladder)
 	return ""
 
+func access_point(side: int) -> Vector3:
+	return frame*Vector3(0.,0.,OUT) if side>0 else frame*Vector3(0.,height,-ON_DECK)
+
 func approach(feet: Vector3,look: Vector3) -> int:
 	var p=frame.affine_inverse()*feet
-	var direction=Vector3(look.x,0.,look.z).normalized().dot(frame.basis.z)
-	if absf(p.x)>.57:return 0
-	if absf(p.y)<.07 and p.z>=OUT-.18 and p.z<=MAX_REACH and direction<-.48:return 1
-	if absf(p.y-height)<.07 and p.z<=-.34 and p.z>=-MAX_REACH and direction>.48:return -1
+	var flat=Vector3(look.x,0.,look.z).normalized()
+	if absf(p.x)>.99:return 0
+	# Prefer the actual rung center when the player approaches from an angle.
+	var to_rungs=Vector3(frame.origin.x-feet.x,0.,frame.origin.z-feet.z).normalized()
+	var alignment=maxf(flat.dot(to_rungs),flat.dot(-frame.basis.z))
+	if absf(p.y)<.11 and p.z>=-.14 and p.z<=MAX_REACH and alignment>.38:return 1
+	if absf(p.y-height)<.11 and p.z<=-.32 and p.z>=-MAX_REACH and flat.dot(frame.basis.z)>.30:return -1
 	return 0
 
 func start(world,bounds: Rect2,feet: Vector3,side: int):
@@ -73,6 +79,8 @@ func start(world,bounds: Rect2,feet: Vector3,side: int):
 	arc.high=frame*Vector3(0.,height+.045,OUT)
 	arc.grip=frame*Vector3(0.,height,0.)
 	arc.mantle=true
+	arc.style=Vault.LADDER
+	arc.facing=-frame.basis.z
 	arc.duration=.67+height/1.36
 	if not Vault.clear_arc(world,bounds.grow(-.47),arc):return null
 	return arc

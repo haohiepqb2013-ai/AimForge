@@ -41,6 +41,8 @@ const Prone=preload("res://prone.gd")
 var prone=Prone.new()
 var climb
 var climb_weight=0.
+var climb_arms
+var climb_run_up=Vault.RunUp.new()
 var climb_pitch=0.
 
 func stop_climb():
@@ -54,6 +56,8 @@ func stop_climb():
 var fall=preload("res://fall.gd").new()
 
 func reset_motion():
+	climb_run_up.remaining=0.
+	if is_instance_valid(climb_arms):climb_arms.hide()
 	prone.reset()
 	nearby_shot=0.
 	fall=preload("res://fall.gd").new()
@@ -1782,6 +1786,7 @@ var info
 # Warm the actual first-person render path (not only an isolated viewport)
 # once per map/quality combination. No frame is presented until loading ends.
 func warm_round_view():
+	if terrain:prepare_climb_arms()
 	if testing or DisplayServer.get_name()=="headless" or not visual("Weapons") or not opt("Gun") or gear.pulse():return
 	var key=str([current_map,opt("Quality"),visual("Models"),visual("Weapons"),ultra.active,mode])
 	if view_warm_keys.has(key):return
@@ -2122,6 +2127,10 @@ func pose_weapon(dt):
 		hands.position.z-=.075*climb_weight
 	gear.update_arms()
 	gear.fitted_optics(0. if blade.active() or climb_weight>0. else ads)
+	if not online():
+		var active=show_climb_arms(climb.pose_data() if climb else PackedFloat32Array(),base_pos+Vector3.UP*jump_y,true)
+		if active:reticle.hide()
+		elif is_instance_valid(reticle) and not reticle.visible:reticle.show()
 func pose_bot(dt):
 	if mode==4:
 		if not squad:return
@@ -2290,10 +2299,30 @@ func touchdown(low):
 				unit.fight.say("Rơi -%d HP"%loss+("" if opt("Damage") else " (miễn)"))
 		if course.fight.player.hp<=0:course.fight.fall_death(course,true,fall.distance)
 
+func prepare_climb_arms():
+	if not is_instance_valid(climb_arms):
+		climb_arms=preload("res://climb_arms.gd").new()
+		climb_arms.setup(self)
+
+func show_climb_arms(data,feet: Vector3,active: bool) -> bool:
+	if data.is_empty() or not active:
+		if is_instance_valid(climb_arms):climb_arms.hide()
+		return false
+	prepare_climb_arms()
+	weapon.hide()
+	if is_instance_valid(blade.model):blade.model.hide()
+	climb_arms.pose(data,feet)
+	return true
+
 func start_climb():
 	if not terrain or not custom or online() or gear.busy() or blade.time>0 or vy!=0.:return false
-	climb=terrain.try_climb(custom.bounds,base_pos,-cam.global_basis.z)
+	var look=-cam.global_basis.z
+	climb=terrain.try_climb(custom.bounds,base_pos,look,climb_run_up.speed(look) if held(14) else 0.)
+	if climb and climb.style and combat():
+		var fighter=course.fight.player
+		if fighter.arm_disabled(2) or fighter.arm_disabled(3):climb=null
 	if not climb:return false
+	climb_run_up.remaining=0.
 	fall=preload("res://fall.gd").new()
 	lower_scope()
 	lean=Vector2.ZERO
@@ -2433,6 +2462,7 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	if casings and casings.crossed(0,before,base_pos,jump_y<=0 and (sliding or (run and not low))):
 		radio.foley(cam,"casing",1.)
 	velocity=(base_pos-before)/maxf(.0001,dt)
+	climb_run_up.tick(velocity,sprinting,dt)
 	if terrain:velocity.y=0.
 	cam.rotation.z=-lean.x*.19-.12*travel.remaining/Travel.SLIDE-.16*fold+fall.shake()
 	update_impact_view(dt,body)

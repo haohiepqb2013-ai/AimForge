@@ -38,11 +38,24 @@ func run():
 	var high=ladder.frame*Vector3(0.,2.59,-.92)
 	assert(terrain.ladder_at(low,Vector3.BACK).is_empty())
 	assert(terrain.try_climb(h.layout.bounds,low,Vector3.FORWARD)!=null)
+	var angled=low+Vector3(.78,0.,.83)
+	assert(terrain.try_climb(h.layout.bounds,angled,Vector3.FORWARD)!=null)
+	assert(terrain.try_climb(h.layout.bounds,low-Vector3.BACK*.47,Vector3.FORWARD)!=null)
+	var high_crate=Vector3(12.8,0.,14.63)
+	var dock=Vector3(13.1,0.,4.32)
+	var vault=preload("res://vault.gd")
+	var low_arc=vault.try_vault(terrain,h.layout.bounds,dock,Vector3.FORWARD)
+	assert(low_arc and low_arc.style==vault.PULL and absf(low_arc.finish.y-1.02)<.02)
+	assert(not vault.try_vault(terrain,h.layout.bounds,high_crate,Vector3.FORWARD))
+	var high_arc=vault.try_vault(terrain,h.layout.bounds,high_crate,Vector3.FORWARD,4.)
+	assert(high_arc and high_arc.style==vault.WALL_STEP and absf(high_arc.finish.y-1.97)<.02)
+	assert(not vault.try_vault(terrain,h.layout.bounds,Vector3(-.65,0.,-.52),Vector3.FORWARD,6.))
+	print("LADDER_OFFSET_AND_STANDING_RUNNING_CLIMB_LIMITS_OK")
 	h.launch()
 	pump(208)
 	for bot in h.g.squad.units:bot.fight.bot_lockout=120.
 	var pawn=h.game.me
-	pawn.base=low
+	pawn.base=angled
 	h.g.cam.rotation=Vector3.ZERO
 	h.game.action("jump")
 	assert(pawn.climb)
@@ -56,6 +69,44 @@ func run():
 	pump(150)
 	assert(not pawn.climb and pawn.base.distance_to(low)<.12)
 	print("DEPOT_SOLO_LADDER_UP_DOWN_OK")
+	var climber=h.g.squad.units[0]
+	pawn.base=Vector3(0.,0.,14.)
+	climber.actor.position=low+Vector3.UP*climber.LOCK_HEIGHT
+	climber.floor_y=low.y
+	climber.phase=climber.Phase.RUN
+	climber.shift=Vector2.ZERO
+	climber.visual_jump=0.
+	climber.field.jump_speed=0.
+	climber.glide.remaining=0.
+	climber.vault_check=0.
+	climber.fight.bot_reload=0.
+	climber.plan(Vector2(high.x,high.z),high.y)
+	assert(climber.route_ladder==ladder)
+	climber.follow(.02)
+	assert(climber.climb and climber.climb.style==vault.LADDER)
+	for i in 160:
+		if not climber.climb:break
+		climber.vault_step(.02)
+	assert(not climber.climb and absf(climber.floor_y-high.y)<.03)
+	climber.route_ladder=null
+	climber.vault_check=0.
+	climber.actor.position=high_crate+Vector3.UP*climber.LOCK_HEIGHT
+	climber.floor_y=0.
+	climber.phase=climber.Phase.RUN
+	climber.shift=Vector2.ZERO
+	climber.visual_jump=0.
+	climber.last_step=Vector2.UP
+	climber.sprinting=true
+	climber.momentum=4.
+	climber.climb_run_up.tick(Vector3.FORWARD*4.,true,.02)
+	climber.fight.bot_reload=0.
+	assert(climber.try_climb(Vector2(12.8,12.6)))
+	assert(climber.climb.style==vault.WALL_STEP)
+	for i in 80:
+		if not climber.climb:break
+		climber.vault_step(.02)
+	assert(not climber.climb and absf(climber.floor_y-1.97)<.03)
+	print("BOT_LADDER_AND_RUNNING_MANTLE_OK")
 	h.close()
 	port=31721
 	var a=add()
@@ -82,4 +133,38 @@ func run():
 	assert(not guest.climb and guest.base.distance_to(high)<.08)
 	assert(a.game.me.base.distance_to(high)<.15)
 	print("DEPOT_COOP_LADDER_OK")
+	guest.base=Vector3(12.8,0.,16.3)
+	a.g.cam.rotation=Vector3.ZERO
+	a.g.actions[0]=true
+	a.g.actions[14]=true
+	for i in 26:
+		pump(1)
+		if guest.base.z<14.88:break
+	assert(guest.run_up.speed(Vector3.FORWARD)>=vault.RUN_SPEED)
+	a.game.action("jump")
+	a.g.actions.clear()
+	pump(20)
+	assert(guest.climb and guest.climb.style==vault.WALL_STEP)
+	assert(not a.game.me.climb_pose.is_empty())
+	assert(int(a.game.me.climb_pose[0])==vault.WALL_STEP)
+	pump(65)
+	assert(not guest.climb and absf(guest.base.y-1.97)<.03)
+	assert(absf(a.game.me.base.y-1.97)<.05)
+	print("COOP_SPRINT_SPACE_MANTLE_POSE_OK")
+	var online_bot=h.g.squad.units[0]
+	online_bot.actor.position=dock+Vector3.UP*online_bot.LOCK_HEIGHT
+	online_bot.floor_y=dock.y
+	online_bot.phase=online_bot.Phase.RUN
+	online_bot.shift=Vector2.ZERO
+	online_bot.visual_jump=0.
+	online_bot.field.jump_speed=0.
+	online_bot.glide.remaining=0.
+	online_bot.vault_check=0.
+	online_bot.fight.bot_reload=0.
+	assert(online_bot.try_climb(Vector2(dock.x,1.4)))
+	pump(15)
+	assert(online_bot.climb and online_bot.climb.style==vault.PULL)
+	assert(not a.g.squad.units[0].climb_pose.is_empty())
+	assert(int(a.g.squad.units[0].climb_pose[0])==vault.PULL)
+	print("COOP_BOT_CLIMB_POSE_OK")
 	quit()

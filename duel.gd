@@ -612,6 +612,12 @@ var pursuing=false
 const Vault=preload("res://vault.gd")
 var climb
 var climb_weight=0.
+var climb_pose=PackedFloat32Array()
+var climb_run_up=Vault.RunUp.new()
+var route_ladder
+var route_ladder_side=0
+var route_ladder_goal=Vector3.ZERO
+var vault_goal_deck=null
 var vault_left=0.
 var vault_from=Vector2.ZERO
 var vault_to=Vector2.ZERO
@@ -624,23 +630,39 @@ func try_climb(dest):
 	if phase not in [Phase.CLOSE,Phase.RUN,Phase.STRAFE,Phase.SWING] or shift.length()>.02:return false
 	if fight.enemy.limp() or fight.enemy.busy() or fight.bot_reload>0 or blade.time>0:return false
 	var start=anchor()
+	var feet=Vector3(start.x,floor_y,start.y)
+	if route_ladder:
+		var entry=route_ladder.access_point(route_ladder_side)
+		if feet.distance_to(entry)<.44:
+			var arc=route_ladder.start(g.terrain,g.custom.bounds,feet,route_ladder_side)
+			if arc:return begin_traverse(arc,pos2(route_ladder_goal),route_ladder_goal.y)
+		return false
 	if start.distance_to(dest)<.9:return false
 	vault_check=.15
-	var feet=Vector3(start.x,floor_y,start.y)
 	var delta=(dest-start).normalized()
 	var dir=Vector3(delta.x,0,delta.y)
-	var arc=Vault.try_vault(g.terrain,g.custom.bounds,feet,dir)
+	var approach=climb_run_up.speed(dir) if sprinting else 0.
+	var arc=Vault.try_vault(g.terrain,g.custom.bounds,feet,dir,approach)
 	if not arc and floor_y>g.terrain.soil(feet)+.44 and not g.terrain.slope_at(feet):
 		arc=Vault.drop_from(g.terrain,g.custom.bounds,feet,dir)
 	if not arc or pos2(arc.finish).distance_to(dest)>=start.distance_to(dest):return false
+	return begin_traverse(arc,dest)
+
+func begin_traverse(arc,dest,deck=null):
+	if arc.style and (fight.enemy.arm_disabled(2) or fight.enemy.arm_disabled(3)):return false
 	rig_mantle=arc.mantle
+	climb_run_up.remaining=0.
 	climb=arc
+	climb_pose=arc.pose_data()
+	vault_goal_deck=deck
+	route_ladder=null
 	gravity=preload("res://fall.gd").new()
 	drift=Vector3.ZERO
 	vault_goal=dest
 	vault_left=arc.duration
 	shift=Vector2.ZERO
-	last_step=delta
+	var heading=arc.facing if arc.style else arc.finish-arc.start
+	last_step=Vector2(heading.x,heading.z).normalized()
 	field.jump_speed=0.
 	field.jump_cd=1.
 	dodge=0.
@@ -703,6 +725,7 @@ func vault_step(dt):
 			return
 		vault_left=maxf(0.,climb.duration-climb.elapsed)
 		climb_weight=climb.weight()
+		climb_pose=climb.pose_data()
 		floor_y=g.terrain.ground_y(feet)
 		visual_jump=maxf(0.,feet.y-floor_y)
 		actor.position=feet+Vector3.UP*(LOCK_HEIGHT-.54*climb_weight)
@@ -715,7 +738,8 @@ func vault_step(dt):
 			vault_check=0.
 			bot_sound("land",.84)
 			g.squad.banter.enqueue(self,"vault",.30)
-			plan(vault_goal)
+			climb_pose=PackedFloat32Array()
+			plan(vault_goal,vault_goal_deck)
 		return
 	var remaining=maxf(0.,vault_left-dt)
 	var t=1.-remaining/.84
@@ -942,7 +966,38 @@ func set_phase(next,t=0.0):
 	limit=t
 	locked_at=-1
 	aim_set=false
+func route_length(path: PackedVector3Array) -> float:
+	var total=0.
+	for i in range(1,path.size()):total+=path[i-1].distance_to(path[i])
+	return total
+
+func ladder_route(from: Vector3,goal: Vector3,path: PackedVector3Array) -> PackedVector3Array:
+	if absf(goal.y-from.y)<1.2 or g.terrain.ladders.is_empty() or fight.enemy.limp():return path
+	if fight.enemy.arm_disabled(2) or fight.enemy.arm_disabled(3):return path
+	var best=INF if path.is_empty() else route_length(path)
+	var result=path
+	var side=1 if goal.y>from.y else -1
+	for ladder in g.terrain.ladders:
+		var entry=ladder.access_point(side)
+		var exit=ladder.access_point(-side)
+		if absf(from.y-entry.y)>.22 or absf(goal.y-exit.y)>.22:continue
+		var climb_cost=ladder.height*2.2+1.9
+		if from.distance_to(entry)+goal.distance_to(exit)+climb_cost>=best:continue
+		var before=g.terrain.path(from,entry)
+		var after=g.terrain.path(exit,goal)
+		if before.is_empty() or after.is_empty() or before[-1].distance_to(entry)>.74 or after[0].distance_to(exit)>.74:continue
+		var cost=route_length(before)+route_length(after)+climb_cost
+		if cost>=best:continue
+		best=cost
+		result=before
+		result.append(entry)
+		route_ladder=ladder
+		route_ladder_side=side
+		route_ladder_goal=goal
+	return result
+
 func plan(dest,deck=null):
+	route_ladder=null
 	posting=deck!=null
 	var p=anchor()
 	if g.terrain:
@@ -954,6 +1009,7 @@ func plan(dest,deck=null):
 		elif absf(target_floor-floor_y)>.45 and (memory>0 or tracking or dest.distance_to(pos2(known))<1.):
 			goal=Vector3(known.x,target_floor,known.z)
 		var path=g.terrain.path(start3,goal)
+		path=ladder_route(start3,goal,path)
 		# A mantle can end on an isolated top that the walking graph pruned.
 		if (path.is_empty() or absf(path[0].y-floor_y)>.44) and floor_y>g.terrain.soil(start3)+.44:
 			route=PackedVector2Array([dest])
@@ -985,6 +1041,7 @@ func enter():
 	posting=false
 	floor_y=0.
 	vault_left=0.
+	climb_pose=PackedFloat32Array()
 	climb=null
 	climb_weight=0.
 	rig_mantle=false
@@ -1309,7 +1366,7 @@ func detour_actor(start,feet,height):
 
 func follow(dt):
 	yield_delay=maxf(0.,yield_delay-dt)
-	if prone_pose.weight<=.02 and not route.is_empty() and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1]):
+	if prone_pose.weight<=.02 and (route_ladder or not route.is_empty()) and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1] if not route.is_empty() else anchor()):
 		vault_step(dt)
 		return
 	var p=anchor()
@@ -1367,6 +1424,9 @@ func follow(dt):
 		floor_y=g.terrain.landing_y(next,feet)
 		visual_jump=maxf(0.,next.y-floor_y)
 		if visual_jump<.0001:visual_jump=0.
+	if g.terrain:
+		var travel_velocity=Vector3(p.x-initial.x,0.,p.y-initial.y)/maxf(dt,.0001)
+		climb_run_up.tick(travel_velocity,fast and not low,dt)
 	if g.casings and g.casings.crossed(-slot-1 if g.online() else slot+1,Vector3(initial.x,floor_y,initial.y),Vector3(p.x,floor_y,p.y),visual_jump<=0 and (was_sliding or glide.remaining>0 or (fast and not low))):
 		actor.position.x=p.x
 		actor.position.z=p.y
@@ -1671,6 +1731,11 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	target+=Vector3(last_step.x,0,last_step.y)*reach*stride_len
 	target+=climb_weight*(Vector3.UP*(.27+.07*sign_x)+forward*.16*sign_x)
 	target.y+=moving_weight*lift*(.115 if limp else .187)
+	if not climb_pose.is_empty() and int(climb_pose[0])==Vault.WALL_STEP and j==0:
+		var t=Vault.phase(climb_pose)
+		var plant=smoothstep(.27,.43,t)*(1.-smoothstep(.62,.77,t))
+		var mark=Vector3(climb_pose[1],climb_pose[2]-.97,climb_pose[3])-Vault.wall_forward(climb_pose)*.075
+		target=target.lerp(mark,plant)
 	if fall>0:
 		target=target.lerp(root.to_global(Vector3(sign_x*.235,-1.52,.036)),fall)
 		target.y=maxf(floor_y+.062,target.y)
@@ -1706,6 +1771,7 @@ func begin_fall():
 	fight.treatment_ribbon.hide()
 	prone_pose.reset()
 	vault_left=0.
+	climb_pose=PackedFloat32Array()
 	climb=null
 	climb_weight=0.
 	glide=preload("res://stealth.gd").new()
@@ -1857,9 +1923,10 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 		var delta=root.to_local(solution)-rifle.position
 		rifle.rotation.y=atan2(delta.x,delta.z)
 		rifle.rotation.x=-atan2(delta.y,Vector2(delta.x,delta.z).length())-fire_kick*.11
-	var holstered=fight.enemy.heal>0. or medical_roll>.10
+	var holstered=fight.enemy.heal>0. or medical_roll>.10 or not climb_pose.is_empty()
 	if fight.gun_holder:
 		fight.gun_holder.visible=not blade.active() and not holstered and not fight.enemy.unarmed() and not fight.enemy.lost_gun(fight.active_id) and fight.enemy.drop<=0.
+	if is_instance_valid(fight.twin_holder):fight.twin_holder.visible=fight.gun_holder.visible
 	if blade.active():
 		blade.show_on(rifle,false)
 		rifle.position=Vector3(-.26+.51*blade.arc(),-.31,.33+.22*blade.arc())
@@ -1877,7 +1944,13 @@ func articulate(root,feet,lean_axis,brace,fall,shoulder_side,toward):
 		var palm=rifle.transform*Vector3(0,-.06,reach if support else 0.)
 		if blade.active() and support:palm=shoulder+Vector3(0,-.34,.21)
 		elif fight:palm=fight.palm_pos(self,j,palm,shoulder)
-		if climb_weight>0. and support:
+		if not climb_pose.is_empty():
+			var t=Vault.phase(climb_pose)
+			var both=smoothstep(0.,.24,t)*(1.-smoothstep(.82,1.,t))
+			var feet_world=Vector3(feet.x,floor_y+visual_jump,feet.y)
+			var grip=root.to_local(Vault.hand_target(climb_pose,feet_world,sign_x))
+			palm=palm.lerp(shoulder+(grip-shoulder).limit_length(.65),both)
+		elif climb_weight>0. and support:
 			var grip=Vector3(sign_x*.31,-.71,.45)
 			if climb:grip=root.to_local(climb.grip)+Vector3(sign_x*.28,.03,0)
 			palm=palm.lerp(shoulder+(grip-shoulder).limit_length(.65),climb_weight)

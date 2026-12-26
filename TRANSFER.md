@@ -440,3 +440,12 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - Godot 4.8 qua kiểm tra khoảng hở hộp, đi cả hai cầu thang và tìm đường từ đủ 5 cổng lên sàn, leo xuống/lên trực tiếp và đồng bộ leo co-op trên một máy. Rừng Đêm vẫn qua TWO_PLAYERS_INTEL_WIN_OK. Ca cũ check_ceiling của vault_test vẫn trượt ở dòng 78, tái hiện trên ổ E trước khi chép map mới. Các ca trèo khác chạy tiếp và qua.
 - Đã triển khai vào bản chơi ổ E. Vào Chơi → Nhiệm vụ → Bãi Tiếp Vận Đông. Với co-op, chủ phòng chọn Nhiệm vụ rồi chọn cùng map. Chưa phát hành bản tải mới và chưa thử qua hai máy vật lý.
 - Bản sau dời hộp render ở 1440×900 mức Cao, RTX 4050 Laptop, Godot 4.8 Compatibility. Mẫu 150 khung sau làm nóng đạt trung bình 13,81 ms, trung vị 12,75 ms, P99 19,52 ms, max 109,25 ms. Có một khung trên 100 ms, lượt đo chạy cùng bài kiểm tra headless. Chưa kết luận 60 FPS ổn định.
+
+
+## Thang đứng và leo mép cao ở Bãi Tiếp Vận Đông
+- Thang bắt được người đứng lệch tối đa gần 1 m, từ sát chân lên tới khoảng 1,82 m. Nhìn về thang rồi nhấn Nhảy. Trên sàn, nhìn ra miệng thang và nhấn Nhảy để xuống. Vẫn kiểm tra từ vị trí thật đến cả hai mặt sàn. Đã thử tiếp cận lệch và đứng sát.
+- Leo bệ từ khoảng 0,90 m bằng hai tay. Mép trên 1,78 m tới 2,08 m cần chạy tới trước khi nhấn Nhảy. Lấy đà đo vận tốc dịch chuyển thực, tối thiểu 2,8 m/s về phía mép. Dạng cao có pha bật lên, bám mép, chân đạp thân vật cản, kéo và chống người qua mép. Chỉ nhận bệ đứng được, có chỗ cho hai tay và khoảng không cho cơ thể. Khoá bắn trong lúc trèo.
+- Người chơi và bot dùng chung dò mép và kiểm tra va chạm. Bot có thể chọn thang khi đổi tầng, chạy lấy đà lên bệ cao và hiện hai tay bám. Co-op truyền tư thế leo của người và bot khi đang leo. Giao thức 32, chưa phát hành bản tải mới.
+- Giữ mục tiêu của Bãi Tiếp Vận Đông. Thêm hộp cao 1,97 m tại X/Z (12,8; 12,6) để thử, bệ 1,02 m đã có để thử đứng kéo. Nướng lại depot_east.afnav với 7.667 điểm và 21.366 cạnh.
+- Godot 4.8 xác nhận leo thang lên/xuống offline và co-op, leo dưới mức đầu và chạy leo hộp cao, chọn đường thang và leo hộp của bot, đồng bộ tư thế người chơi khi chạy leo. Đã dựng ảnh hai tay bám và bot đạp vách. Bài Rừng Đêm và trang bị co-op qua. Test trèo cũ vẫn còn lỗi check_ceiling dòng 78 như bản trước, các ca trèo hộp qua với thời lượng mới. Chưa kiểm co-op qua hai máy thực.
+- Chạy lại từ thư mục ổ E. Qua DEPOT_SOLO_LADDER_UP_DOWN_OK, BOT_LADDER_AND_RUNNING_MANTLE_OK, DEPOT_COOP_LADDER_OK, COOP_SPRINT_SPACE_MANTLE_POSE_OK và COOP_BOT_CLIMB_POSE_OK. Hồ sơ cá nhân giữ nguyên SHA-256 sau khi chép.

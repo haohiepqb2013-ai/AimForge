@@ -189,12 +189,12 @@ func ladder_at(feet: Vector3,look: Vector3):
 		if side:return [ladder,side]
 	return []
 
-func try_climb(bounds: Rect2,feet: Vector3,look: Vector3):
+func try_climb(bounds: Rect2,feet: Vector3,look: Vector3,run_speed=0.):
 	var access=ladder_at(feet,look)
 	if not access.is_empty():
 		var arc=access[0].start(self,bounds,feet,access[1])
 		if arc:return arc
-	return Ladder.Vault.try_vault(self,bounds,feet,look)
+	return Ladder.Vault.try_vault(self,bounds,feet,look,run_speed)
 
 func soil(p):
 	return heightfield.ground_y(p.x,p.z) if heightfield else 0.

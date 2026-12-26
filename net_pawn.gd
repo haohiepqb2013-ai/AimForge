@@ -16,6 +16,8 @@ var prone=preload("res://prone.gd").new()
 var jump=0.
 var climb
 var climb_weight=0.
+var climb_pose=PackedFloat32Array()
+var run_up=preload("res://vault.gd").RunUp.new()
 var vy=0.
 var fall=preload("res://fall.gd").new()
 const Travel=preload("res://stealth.gd")
@@ -153,8 +155,12 @@ func command(cmd,arg):
 	if cmd=="fire_right" and twin:trigger_right=true
 	if cmd=="jump" and prone.weight<=.02 and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
 		if g.terrain and g.custom and not busy() and c.blade.time<=0.:
-			climb=g.terrain.try_climb(g.custom.bounds,base,Vector3.FORWARD.rotated(Vector3.UP,yaw))
+			var direction=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+			climb=g.terrain.try_climb(g.custom.bounds,base,direction,run_up.speed(direction) if down(14) else 0.)
+			if climb and climb.style and (body.arm_disabled(2) or body.arm_disabled(3)):climb=null
 			if climb:
+				climb_pose=climb.pose_data()
+				run_up.remaining=0.
 				lean=Vector2.ZERO
 				fast=false
 				ads=false
@@ -225,6 +231,7 @@ func simulate(dt):
 	fall.tick(dt)
 	if body.hp<=0:
 		climb=null
+		climb_pose=PackedFloat32Array()
 		climb_weight=0.
 		return
 	noise_time=maxf(0.,noise_time-dt)
@@ -294,6 +301,7 @@ func simulate(dt):
 		base=climb.support(g.terrain,feet)
 		jump=maxf(0.,feet.y-base.y)
 		climb_weight=climb.weight()
+		climb_pose=climb.pose_data()
 		crouch=.44*climb_weight
 		velocity=Vector3.ZERO
 		if climb.progress()>=1.:
@@ -301,6 +309,7 @@ func simulate(dt):
 			jump=0.
 			crouch=0.
 			climb=null
+			climb_pose=PackedFloat32Array()
 			climb_weight=0.
 			if not down(5):g.room.game.emit_sound(id,"land")
 		return
@@ -376,6 +385,7 @@ func simulate(dt):
 		if g.actor_motion(feet,safe+Vector3.UP*jump,height,c).is_equal_approx(safe+Vector3.UP*jump):base=safe
 	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")
 	velocity=(base-before)/maxf(.0001,dt)
+	run_up.tick(velocity,fast,dt)
 	velocity.y=0.
 	stride=fmod(stride+before.distance_to(base)*2.48,TAU)
 	if g.room.coop and jump<=0 and not sliding:
@@ -549,6 +559,8 @@ func pose(dt):
 	c.crouched=crouch/.62
 	c.floor_y=base.y
 	c.visual_jump=jump
+	c.climb_pose=climb_pose
+	if not climb_pose.is_empty():c.actor.rotation.y=climb_pose[4]+PI
 	c.climb_weight=climb_weight
 	c.glide.remaining=travel.remaining
 	if climb:c.rig_mantle=climb.mantle
@@ -567,9 +579,10 @@ func snapshot():
 	flags|=int(body.field_dressing)<<23
 	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,g.room.ARM.encode(parts)+(int(twin)<<8)+(slot<<9)+(off_clip<<11)+(pistol_reload_mask<<15) if not kit.is_empty() else scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
-		body.flinch,body.wrapped | body.treatment_zone<<3,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])
+		body.flinch,body.wrapped | body.treatment_zone<<3,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])+climb_pose
 
 func apply(s):
+	climb_pose=s.slice(44)
 	dest=Vector3(s[1],s[2],s[3])
 	var respawned=g.room.drill>=0 and body.hp<=0 and s[18]>0
 	if respawned:

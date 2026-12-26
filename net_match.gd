@@ -364,7 +364,7 @@ func receive_state(p):
 		elapsed=p[3]
 		ended=p[4]
 		for row in p[5]:
-			if not row is PackedFloat32Array or row.size()!=44 or not units.has(int(row[0])):continue
+			if not row is PackedFloat32Array or row.size() not in [44,49] or not units.has(int(row[0])):continue
 			var u=units[int(row[0])]
 			u.apply(row)
 			if not received and u==me:g.cam.rotation=me.view()
@@ -469,6 +469,7 @@ func fly_axis(positive,negative):
 	return int(keys.get(positive,false))-int(keys.get(negative,false))
 
 func spectator(dt):
+	if is_instance_valid(g.climb_arms):g.climb_arms.hide()
 	g.stop_dressing_view()
 	if is_instance_valid(g.radio.noise_label):g.radio.noise_label.visible=false
 	if g.blade.active() or g.travel.remaining>0:g.reset_motion()
@@ -501,6 +502,8 @@ func spectator(dt):
 		status.text="%d HP    •    %s    •    %d viên    •    %d hạ gục"%[u.body.hp,g.GUNS[u.gun],u.clip[u.gun],u.kills]
 
 func first_person(dt):
+	if not me.climb_pose.is_empty() and int(me.climb_pose[0])==g.Vault.LADDER:
+		g.cam.rotation.y=lerp_angle(g.cam.rotation.y,me.climb_pose[4],1.-exp(-dt*9.))
 	g.cam.position=me.eye()
 	g.cam.rotation.z=me.view().z+me.fall.shake()
 	if me.fall.remaining>0.:g.cam.position.y=maxf(me.base.y+1.03,g.cam.position.y-me.fall.dip())
@@ -532,7 +535,7 @@ func first_person(dt):
 	me.c.fight.pose_player(me.body,dt)
 	if not me.kit.is_empty():workshop.pose(g,me,dt)
 	g.update_impact_view(dt,me.body)
-	g.reticle.visible=true
+	g.reticle.visible=not g.show_climb_arms(me.climb_pose,me.base+Vector3.UP*me.jump,me.body.hp>0)
 	var offset=me.c.fight.run_sway(me.stride) if me.fast else Vector2.ZERO
 	g.reticle.position=Vector2(640,360)+offset*(640./tan(deg_to_rad(g.cam.fov)*.5))
 	var b=me.body

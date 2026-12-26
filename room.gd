@@ -2,7 +2,7 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=31
+const VERSION=32
 var solo=false
 var selecting=false
 const DEFAULT_KIT=[0,2,5]
