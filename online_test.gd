@@ -98,6 +98,10 @@ func run():
 	assert(not a.g.blade.active() and u.clip[2]==30)
 	print("ONLINE_SLIDE_KNIFE_OK")
 	a.g.actions.clear()
+	a.g.actions[14]=true
+	pump(34)
+	a.g.actions.clear()
+	assert(u.crouch<.1 and not u.prone.hold_latched)
 	a.game.action("gun",1)
 	pump(29)
 	assert(u.gun==1 and a.g.active_weapon==1)
