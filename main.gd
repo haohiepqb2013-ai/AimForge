@@ -1,4 +1,5 @@
 extends Node3D
+const Recorder=preload("res://frame_recorder.gd")
 const BG=Color("0b1017")
 const PANEL=Color("172331")
 const INK=Color("eaf3fb")
@@ -10,8 +11,11 @@ const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
 const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7","Shotgun • SG8"]
 const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
-const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Chữa trị","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội","Soi súng","Đèn gắn súng","Nhặt súng","Kênh đội"]
-const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T,KEY_I,KEY_L,KEY_E,KEY_F9]
+const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Chữa trị","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội","Soi súng","Đèn gắn súng","Nhặt súng","Kênh đội","Lắp phụ kiện"]
+const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T,KEY_I,KEY_L,KEY_E,KEY_F9,KEY_Z]
+const MOD_KEY=22
+var bullets=preload("res://projectiles.gd").new()
+const Flight=preload("res://flight.gd")
 const HELMET_KEY=17
 const INSPECT_KEY=18
 const LAMP_KEY=19
@@ -314,9 +318,11 @@ func update_impact_view(dt: float,body):
 
 func ensure_effects():
 	if not is_instance_valid(effects_pool):
+		var started=Recorder.clock()
 		effects_pool=preload("res://gore_fx.gd").new()
 		arena.add_child(effects_pool)
 		effects_pool.setup(self)
+		Recorder.finish_part(5,started)
 	return effects_pool
 func visual(key):
 	return VisualOptions.read(self,key)
@@ -327,8 +333,14 @@ func show_visuals():
 func show_contact(c,zone,force,point,axis,normal,flags):
 	var contact={}
 	if zone==1:
-		contact=ensure_effects().chest_hit(c,point,axis,normal)
-		c.fight.enemy.chest_contact=contact.get("position",Vector3.INF)
+		var pool=ensure_effects()
+		var started=Recorder.clock()
+		contact=pool.chest_hit(c,point,axis,normal)
+		Recorder.finish_part(5,started)
+		var body_local=Vector3.INF
+		if offline_treatment() and is_instance_valid(c.classic_body):
+			body_local=c.classic_body.to_local(point)
+		c.fight.enemy.chest_contact=contact.get("position",body_local)
 	if not visual("Blood") and not visual("Decals") and not (flags&1 and visual("Helmets")) and not (flags&2 and visual("Parts")):
 		if c.visual_rig:c.visual_rig.react(axis)
 		return
@@ -336,6 +348,11 @@ func show_contact(c,zone,force,point,axis,normal,flags):
 
 var body_status
 func update_body_status(body):
+	var sample_started=Recorder.clock()
+	recorded_update_body_status(body)
+	Recorder.finish_part(7,sample_started)
+
+func recorded_update_body_status(body):
 	if not is_instance_valid(body_status) or body_status.get_parent()!=ui:
 		body_status=preload("res://body_status.gd").new()
 		body_status.position=Vector2(1196,518)
@@ -350,15 +367,54 @@ var arena=Node3D.new()
 var bot
 var weapon=Node3D.new()
 var dressing_view
+var offline_dressing_view
+
+func offline_treatment():
+	return not online() or room.solo
+
+func prepare_offline_treatment():
+	if not is_instance_valid(offline_dressing_view):
+		offline_dressing_view=preload("res://dressing_view.gd").new()
+		offline_dressing_view.setup(self)
+	offline_dressing_view.prepare_offline()
+
+func warm_offline_treatment(session):
+	var presentation=offline_dressing_view
+	if not is_instance_valid(presentation):return
+	var was_visible=weapon.visible
+	weapon.hide()
+	for zone in range(1,6):
+		for phase in [.37,.82]:
+			presentation.pose(zone,phase,false,int(visual("Skin")))
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			if room.game!=session:
+				presentation.finish(0.)
+				return
+			presentation.finish(0.)
+	weapon.visible=was_visible
 
 func stop_dressing_view(dt: float=0.):
-	if is_instance_valid(dressing_view) and dressing_view.finish(dt) and is_instance_valid(reticle):
+	var presentation=offline_dressing_view if offline_treatment() else dressing_view
+	if is_instance_valid(presentation) and presentation.finish(dt) and is_instance_valid(reticle):
 		reticle.modulate.a=1.
 
 func show_dressing_view(who):
-	if not is_instance_valid(dressing_view):
-		dressing_view=preload("res://dressing_view.gd").new()
-		dressing_view.setup(self)
+	if Recorder.active and not (is_instance_valid(offline_dressing_view) and offline_dressing_view.framing):Recorder.event(4)
+	var sample_started=Recorder.clock()
+	recorded_show_dressing_view(who)
+	Recorder.finish_part(13,sample_started)
+
+func recorded_show_dressing_view(who):
+	var presentation
+	if offline_treatment():
+		if not is_instance_valid(offline_dressing_view):prepare_offline_treatment()
+		presentation=offline_dressing_view
+	else:
+		if not is_instance_valid(dressing_view):
+			dressing_view=preload("res://dressing_view.gd").new()
+			dressing_view.setup(self)
+		presentation=dressing_view
 	var phase=who.treatment_progress()
 	var stow=smoothstep(0.,.028,phase)
 	if stow>=1. or who.unarmed():weapon.hide()
@@ -367,13 +423,14 @@ func show_dressing_view(who):
 		weapon.rotation.x-=.52*stow
 	if is_instance_valid(blade.model):blade.model.hide()
 	reticle.modulate.a=0.
-	dressing_view.pose(who.treatment_zone,phase,Prone.from_depth(crouch)>.75,who.skin if online() else int(visual("Skin")),who.severed,who.chest_contact)
+	presentation.pose(who.treatment_zone,phase,Prone.from_depth(crouch)>.75,who.skin if online() and not room.solo else int(visual("Skin")),who.severed,who.chest_contact)
 var hud
 var reticle
 var cue
 var accent=Color("47efd0")
 var interface_style
 var interface_theme: Theme
+var performance_hud=preload("res://performance_hud.gd").new(self)
 var interface_sound
 var last_menu_page=-1
 var last_menu_style=-1
@@ -499,7 +556,7 @@ func _ready():
 			cfg.set_value("optics",str(int(opt("Weapon"))),int(cfg.get_value("options","Scope")))
 			cfg.erase_section_key("options","Scope")
 		# Preserve older custom layouts that already use R or the backtick.
-		for i in [11,12,13,14,15,16,HELMET_KEY,INSPECT_KEY,LAMP_KEY,PICKUP_KEY,TEAM_RADIO_KEY]:
+		for i in [11,12,13,14,15,16,HELMET_KEY,INSPECT_KEY,LAMP_KEY,PICKUP_KEY,TEAM_RADIO_KEY,MOD_KEY]:
 			if cfg.has_section_key("keys",str(i)):continue
 			var occupied=[]
 			for j in KEYS.size():
@@ -775,7 +832,7 @@ func home():
 	if mode==4:
 		label(("Bot %d ms   •   100 HP   •   3 ống hồi"%effective_ms()) if opt("Damage") else "Bot %d ms   •   Bạn miễn sát thương"%effective_ms(),910,402,15,accent)
 	tip(btn("BẮT ĐẦU     →",907,432,307,start.bind(mode),true,60),tips[steps.find(mode)])
-	label("BỐI CẢNH",44,551,14,DIM)
+	btn("Nhiệm vụ",44,539,219,room.solo_menu,false,38)
 	tip(btn("Chơi Online   /   Phòng",762,539,228,room.open,true,38),"Duel hoặc Vượt ải Co-op qua LAN hoặc mạng ảo. Tối đa 5 người chơi và 5 khán giả.")
 	tip(btn("Tạo & quản lý map    ↗",1005,539,228,maps.open,custom!=null,38),"Tạo, nhập, lưu và chọn bản đồ JSON cho Duel 360°.")
 	for i in 5:
@@ -805,8 +862,8 @@ func mouse_ads_rate() -> float:
 	var game_id=int(opt("Game"))
 	var base=rate(game_id,sens)
 	var blend=ads*ads*(3.-2.*ads)
-	if gear.parts.x>=2:
-		var power=2 if gear.parts.x==2 else 4
+	if gear.parts.x in [2,3,4,5]:
+		var power=int(gear.Attachments.POWER[gear.parts.x])
 		return lerpf(base,rate(game_id,scoped_sensitivity(power,sens)),blend)
 	return base/lerpf(1.0,magnification(),blend)
 
@@ -985,7 +1042,9 @@ func settings():
 		label("Ví dụ   2 bot → hạ 2 → 3 bot → hạ 3 → 4 bot",711,422,16,DIM)
 		label("Tối đa 5 bot. Đặt lại khi bắt đầu lượt mới.",711,456,16,DIM)
 		label("Bot cơ bản %d ms   •   Gốc %d ms ở Bài tập."%[effective_ms(),opt("Bot ms")],711,494,15,accent)
-	if active_tab==2:btn("Nhân vật & chiến đấu",450,610,330,show_visuals,true)
+	if active_tab==2:
+		btn("Nhân vật & chiến đấu",450,610,330,show_visuals,true)
+		btn("Bảng hiệu năng",685,468,513,performance_settings)
 	if active_tab==2:
 		var impact_toggle=CheckButton.new()
 		impact_toggle.theme=interface_theme
@@ -999,7 +1058,7 @@ func settings():
 		var toggle=CheckButton.new()
 		toggle.theme=interface_theme
 		toggle.text="Ctrl + S khi ngồi   •   Bật/tắt nằm"
-		toggle.position=Vector2(80,558)
+		toggle.position=Vector2(80,565)
 		toggle.button_pressed=opt("Prone toggle")
 		toggle.toggled.connect(func(value):put("Prone toggle",value))
 		ui.add_child(toggle)
@@ -1012,6 +1071,17 @@ func settings():
 	hint_line.text=hint_default
 	tip(btn("Đặt lại mục này",80,610,204,restore_tab.bind(group)),"Chỉ khôi phục nhóm cài đặt đang mở.")
 	tip(btn("Xong   →",1000,610,198,home,true),"Về màn Chơi. Các thay đổi được lưu ngay.")
+func performance_settings():
+	shell(5,"")
+	label("Bảng hiệu năng",80,104,32)
+	label("Chọn chỉ số hiện trong trận và trong menu Esc.",80,164,18,DIM)
+	label("1% low lấy tối đa 1.440 khung gần nhất. VRAM là số Godot báo.",80,202,16,DIM)
+	performance_hud.show_options(close_performance_settings)
+
+func close_performance_settings():
+	performance_hud.close_options()
+	settings()
+
 func restore_tab(group):
 	commit_numbers()
 	if active_tab==1:
@@ -1038,7 +1108,7 @@ func key_label(code):
 func binding_menu():
 	for i in range(PICKUP_KEY+1):
 		var x=80+mini(1,int(i/10.0))*603
-		var y=214+(i if i<10 else i-10)*34
+		var y=210+(i if i<10 else i-10)*32
 		label(BINDS[i],x,y+9,17)
 		tip(btn(key_label(key(i)),x+165,y,174,listen.bind(i),false,32),"Nhấn rồi gõ phím hoặc bấm nút chuột mới. Nếu trùng, hai phím sẽ đổi chỗ.")
 		if i in [5,6,7,8,10]:
@@ -1050,6 +1120,8 @@ func binding_menu():
 			b.toggled.connect(set_latch.bind(i))
 			ui.add_child(b)
 			tip(b,"Tích để nhấn một lần giữ trạng thái, nhấn lần nữa để nhả. Bỏ tích để phải giữ phím.")
+	label(BINDS[MOD_KEY],80,539,17)
+	btn(key_label(key(MOD_KEY)),245,530,174,listen.bind(MOD_KEY),false,32)
 	label("Bấm %s để tiêm nhanh. Giữ để xử lý vết thương."%key_label(key(13)),683,587,14,DIM)
 func radio_key_hint(i):
 	return ("Bấm " if latch(i) else "Giữ ")+key_label(key(i))
@@ -1267,7 +1339,6 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 uniform int quality;
 uniform float flash_strength=0.0;
-uniform float rear_limit=1.0;
 uniform vec2 ads_stock_offset=vec2(0.0);
 uniform sampler2D texture_field : filter_linear_mipmap,repeat_enable;
 uniform vec3 bounce;
@@ -1278,7 +1349,6 @@ void vertex(){
 	VERTEX.yz-=ads_stock_offset*stock;
 }
 void fragment(){
-	if(local.z>rear_limit)discard;
 	vec3 c=COLOR.rgb;
 	if(quality>0){
 		vec3 n=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
@@ -1655,6 +1725,7 @@ func build():
 	cam.fov=hip_fov()
 	spawn_player()
 	cam.near=0.013
+	cam.cull_mask &= ~(1<<16)
 	weapon.visible=opt("Gun")
 	weapon_mat=ultra.gun_material() if ultra.active else material_for(view_shader)
 	if not ultra.active:weapon_mat.set_shader_parameter("quality",opt("Quality"))
@@ -1701,7 +1772,88 @@ func warm_round_view():
 	pose_weapon(0.)
 	view_warm_keys[key]=true
 
-func start(m):
+func warm_forest_render(session):
+	var camera_transform=cam.global_transform
+	var selected=active_weapon
+	var original_parts=gear.parts
+	var old_zoom=zoomed
+	var old_fx=fx_age
+	var stamp=Time.get_ticks_usec()
+	for i in range(4):
+		if room.game!=session:return
+		cam.rotation.y=camera_transform.basis.get_euler().y+i*PI*.5
+		pose_weapon(0.)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+	if room.game!=session:return
+	cam.global_transform=camera_transform
+	for id in gear.CAP.size():
+		gear.equip(id,gear.Attachments.selected(cfg,id))
+		fx_age=.01
+		pose_weapon(0.)
+		burst.show()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		if room.game!=session:return
+	for optic in range(1,gear.Attachments.OPTICS.size()):
+		gear.equip(selected,Vector3i(optic,3,1))
+		zoomed=true
+		pose_weapon(.5)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		if room.game!=session:return
+	gear.equip(selected,original_parts)
+	zoomed=old_zoom
+	fx_age=old_fx
+	pose_weapon(0.)
+	if room.solo:
+		await warm_offline_hit_effects(session)
+		if room.game==session:print("FOREST_WARM_RENDER_MS ",(Time.get_ticks_usec()-stamp)/1000.)
+		return
+	var samples=Node3D.new()
+	arena.add_child(samples)
+	var pool=ensure_effects()
+	var point=cam.global_position-cam.global_basis.z*1.1
+	for material in [pool.ink,pool.brass,pool.wound_material]:
+		var sample=MeshInstance3D.new()
+		sample.mesh=BoxMesh.new()
+		sample.mesh.size=Vector3.ONE*.07
+		sample.material_override=material
+		sample.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		samples.add_child(sample)
+		sample.position=point+cam.global_basis.x*.12*samples.get_child_count()
+	pool.spray(point,cam.global_basis.x,25.)
+	pool.spray(point,-cam.global_basis.x,25.,true)
+	if session.forest and not session.forest.trees.branches.is_empty():
+		session.forest.trees.effect(0,point,false)
+	for i in range(3):
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		if room.game!=session:return
+	samples.queue_free()
+	for particle in pool.particles.duplicate():
+		if is_instance_valid(particle):particle.queue_free()
+	pool.particles.clear()
+	if session.forest:session.forest.trees.tick(2.,session.elapsed)
+	print("FOREST_WARM_RENDER_MS ",(Time.get_ticks_usec()-stamp)/1000.)
+
+func warm_offline_hit_effects(session=null):
+	if not offline_treatment() or DisplayServer.get_name()=="headless":return
+	var pool=ensure_effects()
+	var point=cam.global_position-cam.global_basis.z*1.1
+	pool.warm_offline(point,cam.global_basis,squad.units if squad else [])
+	if session and session.forest and not session.forest.trees.branches.is_empty():
+		session.forest.trees.effect(0,point,false)
+	# Keep the loading screen over the main viewport while actual instances draw.
+	for i in 3:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		if not is_instance_valid(pool) or pool!=effects_pool or (session and room.game!=session):return
+	pool.finish_offline_warm()
+	if session and session.forest:session.forest.trees.tick(2.,session.elapsed)
+
+func start(m,staged=false):
+	bullets=preload("res://projectiles.gd").new()
 	if review:review.active=false
 	if m==4 and not online() and not mission.active and maps.current and maps.current.opposing_gates().is_empty():
 		show_hint("Duel cần cửa ở biên đối diện, cách ít nhất 6–12 m về phía trước. Kiểm tra player và gates.")
@@ -1725,7 +1877,13 @@ func start(m):
 	wipe(ui)
 	setup_interface_style()
 	last_menu_page=-1
+	var loading_game=room.game if staged else null
 	build()
+	if staged:
+		room.loading_text.text="Đang chuẩn bị nhân vật và hiệu ứng…"
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		if room.game!=loading_game:return
 	warm_round_view()
 	sens=opt("Sensitivity")
 	clock=opt("Seconds")
@@ -1797,13 +1955,20 @@ func start(m):
 	reticle.draw.connect(draw_cross)
 	if online():
 		room.game.mount()
+		if room.solo:prepare_offline_treatment()
 		return
+	if m==4:prepare_offline_treatment()
 	spawn()
 	previous_bot=bot.position
 	pose_bot(0.0)
 	if m!=3:
 		enter_round()
 	if m==4 and review and squad and not mission.active:review.begin()
+	if m==4 and not testing and DisplayServer.get_name()!="headless":
+		room.show_loading("Đang chuẩn bị hiệu ứng trúng đạn…")
+		await warm_offline_hit_effects()
+		room.hide_loading()
+
 func draw_cross():
 	if hit_mark>0:
 		for i in 4:
@@ -1813,7 +1978,7 @@ func draw_cross():
 	if gear.pulse() and gear.lock:
 		reticle.draw_arc(Vector2.ZERO,13.,0.,TAU,32,Color("53ffd1"),2,true)
 	if ads>=0.9 and opt("Gun") and not gear.pulse() and mode!=3:
-		if gear.parts.x==1:reticle.draw_circle(Vector2.ZERO,1.4,Color(1.,.23,.18,.75))
+		if gear.parts.x in [1,6]:reticle.draw_circle(Vector2.ZERO,1.4,Color(1.,.23,.18,.75))
 		return
 	if ads>=0.9 and (gear.pulse() or mode==3):
 		if gear.embedded_sights() and opt("Gun"):return
@@ -1898,13 +2063,13 @@ func pose_weapon(dt):
 		pose=Vector3(0.174+travel,-0.17+breathing,back)
 	var iron_pitch=0.
 	var ads_pose=Vector3(0,-AIM_HEIGHT[last_scope],-0.39)
-	var scoped=gear.parts.x>=2
+	var scoped=gear.parts.x in [2,3,4,5]
 	if not gear.pulse() and mode!=3:
 		if scoped:
 			var rear=gear.Attachments.scope_rear_z(active_weapon,gear.parts.x)+gear.Attachments.SCOPE_GLASS_OFFSET
 			ads_pose=Vector3(0,-gear.Attachments.SCOPE_HEIGHT,-gear.SCOPE_EYE_RELIEF/macro-rear)
-		elif gear.parts.x==1:
-			ads_pose=Vector3(0,-gear.Attachments.RED_DOT_HEIGHT,gear.REFLEX_ADS_DEPTH[active_weapon])
+		elif gear.parts.x in [1,6]:
+			ads_pose=Vector3(0,-(.024+.63*gear.Attachments.RED_DOT_HEIGHT if gear.parts.x==6 else gear.Attachments.RED_DOT_HEIGHT),gear.REFLEX_ADS_DEPTH[active_weapon])
 		else:
 			ads_pose=Vector3(0,-.092,gear.IRON_ADS_DEPTH[active_weapon])
 			var lift=.024 if active_weapon==0 else .043
@@ -2343,6 +2508,16 @@ func fire():
 	if opt("Recoil") and mode!=3:
 		cam.rotation.x=min(1.4,cam.rotation.x+[0.018,0.008,0.012,0.023,0.042,.074][active_weapon]*gear.Attachments.RECOIL[gear.parts.y])
 func _input(e):
+	if e is InputEventKey and e.keycode==KEY_F9 and e.pressed and not e.echo and playing and capture<0 and offline_treatment():
+		if Recorder.active:
+			var file=Recorder.stop()
+			if file!="":show_hint("Đã lưu phép đo F9. Xem log để lấy đường dẫn.")
+			print("AIMFORGE_TRACE ",file)
+		elif Recorder.begin(self):
+			show_hint("Đang ghi hiệu năng • F9 để lưu")
+		get_viewport().set_input_as_handled()
+		return
+	if room and room.loading():return
 	if e is InputEventKey and e.echo:
 		return
 	var code=0
@@ -2446,14 +2621,26 @@ func _notification(what):
 func accuracy():
 	return 100.0*tracked/max(0.001,elapsed) if mode==1 else 100.0*hits/max(1,shots)
 func _exit_tree():
+	if Recorder.active:Recorder.stop()
 	if room:room.close()
 
 func _process(dt):
+	var sample_started=Recorder.clock()
+	recorded__process(dt)
+	Recorder.finish_part(0,sample_started)
+
+func recorded__process(dt):
+	if Recorder.active and online() and not room.solo:Recorder.stop()
+	performance_hud.tick()
 	if room and room.active():
+		var forest_game=room.game if room.game and room.coop and room.drill<0 and room.layout and room.layout.doc.get("meta",{}).has("trees") else null
+		var cpu_start=Time.get_ticks_usec() if forest_game else 0
 		room.tick(dt)
+		if forest_game and dt>.1:
+			print("FOREST_SLOW_FRAME ",{"frame_ms":dt*1000.,"process_ms":(Time.get_ticks_usec()-cpu_start)/1000.,"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.,"stage":"loading" if room.loading() else ("countdown" if forest_game.elapsed<0 else "combat"),"rounds":bullets.rounds.size(),"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)})
 		return
 
-	if not playing or (mode==4 and not squad):
+	if not playing or room.loading() or (mode==4 and not squad):
 		return
 	if mission.active and mission.check_end():return
 	if review and review.active:review.fade_card(dt)
@@ -2473,8 +2660,8 @@ func _process(dt):
 	var prefix=MODES[mode]
 	next_hud-=dt
 	if next_hud<=0.0 and mode!=3:
-		hud.text="%s      %02d s      %d hits      %.1f%%      %d FPS"%[prefix,ceil(clock),hits,accuracy(),Engine.get_frames_per_second()]
-		if mode==1:hud.text="Tracking      %02d s      %.1f s bám      %.1f%%      %d FPS"%[ceil(clock),tracked,accuracy(),Engine.get_frames_per_second()]
+		hud.text="%s      %02d s      %d hits      %.1f%%"%[prefix,ceil(clock),hits,accuracy()]
+		if mode==1:hud.text="Tracking      %02d s      %.1f s bám      %.1f%%"%[ceil(clock),tracked,accuracy()]
 		if mission.active:hud.text=mission.hud_text()
 		elif training and training.drill!="":hud.text=training.hud_text()
 		next_hud=0.08
@@ -2523,6 +2710,7 @@ func _process(dt):
 	elif mode==4:
 		if review and review.active:review.tick(dt)
 		squad.tick(dt)
+		bullets.tick(self,dt)
 		if mission.active and mission.check_end():return
 	elif mode==2 and bot.visible and not hidden_by_box(bot.position):
 		visible_age+=dt
@@ -2763,6 +2951,7 @@ func smoke():
 	course.next_sample=2000000
 	course.locked_at=1000000
 	course.tick(.002,1601000)
+	bullets.tick(self,.12)
 	assert(late==1 and course.enemy_shots==2 and playing and bot.visible)
 	assert(course.fight.player.hp==100)
 	course.fight.strike(course,false,1)
@@ -2777,6 +2966,7 @@ func smoke():
 	cooldown=0
 	cam.look_at(bot.position)
 	fire()
+	bullets.tick(self,.12)
 	assert(hits==1 and course.phase==DuelCourse.Phase.DOWN)
 	assert(course.attempts==1 and reaction>=sample_time/1000000.)
 	course.tick(1.8)
@@ -3177,11 +3367,13 @@ func verify_duel_health():
 	c.solids.pop_back()
 	cam.look_at(bot.to_global(Vector3(0,-.54,.0)))
 	fire()
+	bullets.tick(self,.12)
 	assert(hits==1 and other.hp==66 and gear.ammo[2]==29 and c.phase!=DuelCourse.Phase.DOWN)
 	assert(c.clear_fire())
 	c.solution=c.torso()
 	c.locked_at=1
 	c.discharge()
+	bullets.tick(self,.12)
 	assert(me.hp==66 and rules.bot_ammo[2]==29 and late==1)
 	assert(rules.start_heal(me))
 	var saved=gear.ammo[2]
@@ -3317,6 +3509,7 @@ func verify_preview():
 	var edge=second.actor.position+Vector3(.19,.045,0)
 	assert(f.ray(second,false,cam.position,(edge-cam.position).normalized())[0]!=0)
 	fire()
+	bullets.tick(self,.08)
 	assert(second.fight.enemy.hp==0 and first.fight.enemy.hp==100 and squad.quota==2)
 	first.fight.strike(first,true,2)
 	first.fight.strike(first,true,2)
@@ -3518,7 +3711,7 @@ func verify_ten():
 		_process(.025)
 	for unit in squad.units:
 		assert(unit.actor.position.is_finite() and unit.phase!=unit.Phase.OPEN)
-		assert(custom.bounds.has_point(unit.anchor()))
+		assert(custom.bounds.has_point(unit.anchor()),str([unit.slot,unit.anchor(),unit.phase,unit.shift,custom.bounds]))
 	var rotated=data.doc.duplicate(true)
 	rotated.gates=[[26.,-27.,-90.]]
 	rotated.player=[-9.,4.,-90.]

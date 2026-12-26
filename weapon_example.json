@@ -1,6 +1,6 @@
 {
   "mode": "weapon",
-  "reference": "art/weapons/0.glb",
+  "reference": "E:/đại ka test/AimForge/art/weapons/0.glb",
   "replacement": "input/p9_new.glb",
   "output": "staging/weapons/0.glb",
   "overwrite": false,

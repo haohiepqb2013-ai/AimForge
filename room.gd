@@ -2,7 +2,127 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=27
+const VERSION=29
+var solo=false
+var selecting=false
+const DEFAULT_KIT=[0,2,5]
+const KIT_FILE="user://mission_loadout.cfg"
+const MapLibrary=preload("res://map_library.gd")
+var kit=DEFAULT_KIT.duplicate()
+var prepare_id=-1
+var prepare_result={}
+var pending_trial=-1
+var loading_layer:CanvasLayer
+var loading_text:Label
+var loading_started=0
+var frame_loading=false
+
+func load_kit():
+	var file=ConfigFile.new()
+	if file.load(KIT_FILE)==OK:
+		var saved=file.get_value("loadout","slots",null)
+		if ARM.valid(saved):return saved.duplicate()
+	return DEFAULT_KIT.duplicate()
+
+func save_kit():
+	var file=ConfigFile.new()
+	file.set_value("loadout","slots",kit)
+	var temporary=KIT_FILE+".tmp"
+	if file.save(temporary)!=OK:return ERR_CANT_CREATE
+	return DirAccess.rename_absolute(temporary,KIT_FILE)
+
+func loading():
+	return is_instance_valid(loading_layer)
+
+func show_loading(message):
+	if not loading():
+		loading_layer=CanvasLayer.new()
+		loading_layer.layer=64
+		g.add_child(loading_layer)
+		var shade=ColorRect.new()
+		shade.color=Color("#101923")
+		loading_layer.add_child(shade)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		loading_text=Label.new()
+		shade.add_child(loading_text)
+		loading_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		loading_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		loading_text.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		loading_text.add_theme_font_size_override("font_size",28)
+		loading_started=Time.get_ticks_msec()
+	loading_text.text=message
+
+func hide_loading():
+	if loading():
+		loading_layer.hide()
+		loading_layer.queue_free()
+	loading_layer=null
+
+func request_trial(index):
+	var stage=g.mission.trials[index]
+	if (g.testing and not frame_loading) or not stage.map is String or g.mission.maps.has(stage.map):
+		return false
+	pending_trial=index
+	show_loading("Đang chuẩn bị %s…"%stage.name)
+	return true
+
+func poll_loading():
+	if pending_trial<0:return
+	var stage=g.mission.trials[pending_trial]
+	if prepare_id<0:
+		# Present the loading screen before starting CPU-heavy graph construction.
+		if Time.get_ticks_msec()-loading_started<40:return
+		prepare_result={}
+		prepare_id=WorkerThreadPool.add_task(MapLibrary.prepare_mission_map_into.bind(stage.map,prepare_result))
+		return
+	if not WorkerThreadPool.is_task_completed(prepare_id):return
+	WorkerThreadPool.wait_for_task_completion(prepare_id)
+	prepare_id=-1
+	var index=pending_trial
+	pending_trial=-1
+	hide_loading()
+	if prepare_result.layout:
+		g.mission.maps[stage.map]=prepare_result.layout
+		configure_trial(index,level)
+		reset_ready()
+	elif solo:
+		open(prepare_result.error)
+	else:
+		lobby(prepare_result.error)
+
+const ARM=preload("res://armory.gd")
+
+func solo_menu():
+	var saved=kit.duplicate()
+	close()
+	kit=saved
+	solo=true
+	host=true
+	uid=1
+	members[1]={"name":"Bạn","skin":g.visual("Skin"),"watch":false,"ready":true,"kit":kit.duplicate()}
+	var index=g.mission.stages.size()
+	level=g.mission.level
+	if request_trial(index):return
+	configure_trial(index,level)
+	lobby()
+
+func edit_kit():
+	selecting=true
+	ARM.choose(self,kit.duplicate())
+
+func accept_kit(row):
+	if not ARM.valid(row):return
+	selecting=false
+	kit=row.duplicate()
+	var saved=OK if g.testing else save_kit()
+	if host:
+		members[uid].kit=kit
+		update_room()
+	else:
+		send(upstream,["kit",kit])
+		lobby()
+	if saved!=OK:g.show_hint("Không lưu được trang bị.")
+
 const DRILLS=["Flick / Chuyển tâm","Tracking / Bám mục tiêu","Peek / Giữ góc","Duel / Đấu phản xạ"]
 var drill=-1
 var drill_players=0
@@ -47,14 +167,22 @@ var voice
 
 func _init(owner):
 	g=owner
+	if not g.testing:kit=load_kit()
 	music=preload("res://room_music.gd").new(self)
 	voice=preload("res://room_voice.gd").new()
 	voice.setup(self)
 
 func active():
-	return wire!=null
+	return solo or wire!=null
 
 func close():
+	if prepare_id>=0:
+		WorkerThreadPool.wait_for_task_completion(prepare_id)
+		prepare_id=-1
+	pending_trial=-1
+	hide_loading()
+	solo=false
+	selecting=false
 	voice.reset()
 	music.reset()
 	if wire:
@@ -156,7 +284,7 @@ func connect_room(as_host):
 			return
 		uid=1
 		serial=1
-		members[1]={"name":nickname,"skin":g.visual("Skin"),"watch":false,"ready":true}
+		members[1]={"kit":kit.duplicate(),"name":nickname,"skin":g.visual("Skin"),"watch":false,"ready":true}
 		duration=int(g.opt("Seconds"))
 		select_map(int(g.opt("Scene")))
 	else:
@@ -205,7 +333,7 @@ func count_role(watch):
 	return n
 
 func can_start():
-	if not host or game or count_role(false)<2 or count_role(false)>LIMIT:return false
+	if loading() or not host or game or count_role(false)<(1 if solo else 2) or count_role(false)>LIMIT:return false
 	for m in members.values():
 		if not m.watch and not m.ready:return false
 	return true
@@ -221,6 +349,21 @@ func update_room():
 		if replay_requested and can_start():launch()
 
 func lobby(note=""):
+	if selecting:return
+	if solo:
+		g.shell(7,"")
+		g.label("NHIỆM VỤ    /    Một người",80,99,29,g.accent)
+		g.panel(68,179,623,340)
+		g.label(g.mission.trials[stage_index].name,97,214,32)
+		g.label("Tiếp cận trại trong đêm. Thu hồ sơ ở cả hai lều.\nHạ hết quân địch và sống sót.",97,283,18,g.DIM)
+		g.label(ARM.summary(kit),97,372,17,g.accent)
+		g.btn("Trang bị",94,427,271,edit_kit)
+		g.btn("Về menu",383,427,272,g.home)
+		trial_picker()
+		g.btn("Bắt đầu",747,463,440,launch,true)
+		g.hint_line.text="Chơi cùng bạn bè qua Chơi Online → Nhiệm vụ."
+		return
+
 	g.shell(7,"")
 	g.label("Phòng  /  "+tag,60,101,27)
 	g.label("UDP  %d     •     "%port+("Tập chung Co-op" if drill>=0 else ("Vượt ải Co-op" if coop else "%d giây     •     Duel Online"%duration)),841,111,17,g.accent)
@@ -232,13 +375,19 @@ func lobby(note=""):
 		var m=members[id]
 		g.label("#%d   %s%s"%[id,m.name,"  (bạn)" if uid==id else ""],88,y,17)
 		g.label("Chủ phòng" if id==1 else ("Khán giả" if m.watch else ("Sẵn sàng" if m.ready else "Đang chờ")),523,y,16,g.accent if m.ready else g.DIM)
-		y+=40
+		y+=35
 	if host:
-		g.btn("Duel Online",747,185,136,select_map.bind(selection),not coop,39)
-		g.btn("Tập chung",892,185,143,select_map.bind(selection,maxi(0,drill)),drill>=0,39)
-		g.btn("Vượt ải Co-op",1044,185,143,select_trial.bind(stage_index),coop and drill<0,39)
+		g.btn("Duel",747,185,86,select_map.bind(selection),not coop,39)
+		g.btn("Tập chung",839,185,118,select_map.bind(selection,maxi(0,drill)),drill>=0,39)
+		var large=stage_index>=g.mission.stages.size()
+		g.btn("Vượt ải",963,185,95,select_trial.bind(0 if large else stage_index),coop and drill<0 and not large,39)
+		g.btn("Nhiệm vụ",1064,185,123,select_trial.bind(g.mission.stages.size() if not large else stage_index),coop and drill<0 and large,39)
 	else:g.label("BÀI TẬP" if drill>=0 else ("NHIỆM VỤ" if coop else "BẢN ĐỒ"),747,193,16,g.accent)
-	if coop and drill<0:trial_picker()
+	if coop and drill<0:
+		trial_picker()
+		if not members[uid].watch:
+			g.btn("Trang bị   •   "+ARM.summary(members[uid].get("kit",[0,2,5])),88,601,558,edit_kit,false,39)
+			
 	elif host:
 		var picker=OptionButton.new()
 		for n in g.MAPS:picker.add_item(n)
@@ -291,7 +440,7 @@ func launch():
 	drill_players=count_role(false)
 	epoch+=1
 	broadcast(load_msg())
-	wire.flush()
+	if wire:wire.flush()
 	begin()
 
 func begin():
@@ -300,8 +449,29 @@ func begin():
 		g.mission.selected=stage_index
 		g.mission.prepare()
 		g.mission.options["Bot level"]=level-1
+	var forest_staged=coop and drill<0 and layout and layout.doc.get("meta",{}).has("trees")
+	var staged=(forest_staged or solo) and (not g.testing or frame_loading)
+	if staged:
+		show_loading("Đang dựng cảnh và chuẩn bị trang bị…")
+		await g.get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		if not active() or not loading():return
 	game=Coop.new(g) if coop else MatchScript.new(g)
-	g.start(4)
+	var loading_game=game
+	await g.start(4,staged)
+	if game!=loading_game:return
+	if staged:
+		loading_text.text="Đang làm nóng vật liệu và ống ngắm…"
+		if forest_staged:
+			await g.warm_forest_render(loading_game)
+		elif solo:
+			await g.warm_offline_hit_effects(loading_game)
+		if game!=loading_game:return
+		if solo:
+			loading_text.text="Đang chuẩn bị sơ cứu…"
+			await g.warm_offline_treatment(loading_game)
+			if game!=loading_game:return
+		hide_loading()
 	if not host:send(upstream,["loaded",epoch])
 
 func finish(note):
@@ -377,6 +547,10 @@ func receive(peer,p):
 		elif not members[id].watch:
 			if game:
 				if p.size()>=2 and p[1]==epoch:game.receive_input(id,p)
+			elif p.size()==2 and p[0]=="kit" and ARM.valid(p[1]):
+				members[id].kit=p[1]
+				members[id].ready=false
+				update_room()
 			elif p.size()==3 and p[0]=="ready" and p[1] is bool and p[2]==revision:
 				members[id].ready=p[1]
 				update_room()
@@ -428,10 +602,14 @@ func receive(peer,p):
 			if not game and p[1]==epoch:
 				result.clear()
 				lobby()
-		"state","fx","visual_hit","bots","blast","impact","floor","cue","loose","taunt","drill","intel":
+		"state","fx","visual_hit","bots","blast","impact","floor","cue","loose","taunt","drill","intel","tree_fx","trees_broken":
 			if game and p[1]==epoch:game.receive_state(p)
 
 func tick(dt):
+	poll_loading()
+	if solo:
+		if game and not loading():game.tick(dt)
+		return
 	if not wire:return
 	age+=dt
 	if not host and not uid and age>12.:
@@ -458,7 +636,7 @@ func tick(dt):
 		if not active():return
 	for peer in pending.keys():
 		if pending[peer][1]<age:refuse(peer,"Hết hạn đăng nhập.")
-	if game:game.tick(dt)
+	if game and not loading():game.tick(dt)
 	if active():
 		music.tick(dt)
 		voice.tick()
@@ -491,6 +669,7 @@ func configure_trial(index,lv):
 
 func select_trial(index):
 	if not host or game or index<0 or index>=g.mission.trials.size():return
+	if request_trial(index):return
 	configure_trial(index,level)
 	reset_ready()
 
@@ -535,7 +714,7 @@ func apply_settings(spec):
 	return false
 
 func best_key():
-	return "best_%s_lv%d_ms"%[g.mission.trials[stage_index].id,level]
+	return ("solo_" if solo else "")+"best_%s_lv%d_ms"%[g.mission.trials[stage_index].id,level]
 
 func best():
 	var n=g.cfg.get_value("coop",best_key(),0)
@@ -562,12 +741,14 @@ func trial_picker():
 	var stage=g.mission.trials[stage_index]
 	if host:
 		var picker=OptionButton.new()
-		for i in g.mission.trials.size():
-			picker.add_item("%02d    /    %s"%[i+1,g.mission.trials[i].name])
-		picker.select(stage_index)
+		var split=g.mission.stages.size()
+		var start=split if stage_index>=split else 0
+		for i in range(start,g.mission.trials.size() if start else split):
+			picker.add_item("%02d    /    %s"%[i-start+1,g.mission.trials[i].name])
+		picker.select(stage_index-start)
 		picker.position=Vector2(747,236)
 		picker.size=Vector2(440,42)
-		picker.item_selected.connect(select_trial)
+		picker.item_selected.connect(func(i):select_trial(i+start))
 		g.ui.add_child(picker)
 	else:g.label(stage.name,747,237,21)
 	g.label("%s    /    %d địch    /    AI Lv %d"%[title,stage.enemies.count,level],747,289,17,g.accent)
@@ -597,6 +778,9 @@ func replay():
 	else:ready_up()
 
 func return_lobby():
+	if solo:
+		solo_menu()
+		return
 	result.clear()
 	if host:
 		broadcast(["lobby",epoch])
@@ -608,7 +792,7 @@ func return_lobby():
 func summary():
 	g.shell(7,"")
 	var stage=g.mission.trials[stage_index]
-	g.label("VƯỢT ẢI CO-OP     /     %s     /     AI Lv %d"%[stage.name,level],150,108,19,g.accent)
+	g.label("%s     /     %s     /     AI Lv %d"%["NHIỆM VỤ" if stage_index>=g.mission.stages.size() else "VƯỢT ẢI CO-OP",stage.name,level],150,108,19,g.accent)
 	g.label("Qua ải" if result.won else "Thất bại",148,154,42,g.accent if result.won else Color("ffbc78"))
 	g.label("%s    •    %s    •    Hạ %d / %d địch"%[title,g.mission.stamp(result.ms),result.cleared,stage.enemies.count],151,222,19)
 	g.panel(150,280,980,251,g.PANEL)
@@ -622,8 +806,8 @@ func summary():
 		y+=37
 	if host:
 		g.btn("Chờ đồng đội" if replay_requested else "Chơi lại",150,570,232,replay,true)
-		g.btn("Host đổi ải",400,570,233,return_lobby)
+		g.btn("Đổi nhiệm vụ" if solo else "Host đổi ải",400,570,233,return_lobby)
 	elif not members[uid].watch:
 		g.btn("Hủy sẵn sàng" if members[uid].ready else "Chơi lại",150,570,232,replay,true)
-	g.btn("Về phòng",900,570,230,return_lobby)
+	g.btn("Về menu" if solo else "Về phòng",900,570,230,g.home if solo else return_lobby)
 	g.hint_line.text="Chơi lại khi chủ phòng và tất cả thành viên cùng xác nhận. Khán giả không cần xác nhận."

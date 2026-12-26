@@ -91,6 +91,9 @@ func run():
 	assert(first.sight_contact()!=null)
 	var previous=second.fight.enemy.hp
 	m.attack(-1,2,first.actor.position,Vector3.BACK,false)
+	assert(second.fight.enemy.hp==previous)
+	h.g.bullets.previous.clear()
+	h.g.bullets.tick(h.g,.04)
 	assert(second.fight.enemy.hp<previous)
 	print("RIVAL_LOS_DAMAGE_OK")
 	pump(10)

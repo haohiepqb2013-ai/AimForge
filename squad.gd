@@ -209,10 +209,10 @@ func pick(firing=false):
 		if c.phase==c.Phase.DOWN:continue
 		var d=c.actor.position-origin
 		var surface=INF
-		if dir.dot(d)>-1. and d.cross(dir).length_squared()<4.:
-			surface=c.fight.ray(c,false,origin,dir)[1]
+		if dir.dot(d)>-1. and (firing or d.cross(dir).length_squared()<4.):
+			surface=c.fight.bullet(c,false,origin,dir,g.active_weapon)[1] if firing else c.fight.ray(c,false,origin,dir)[1]
 		# A direct hit always wins, then prioritize visible close threats near the crosshair.
-		var score=surface if surface<INF else 100.+d.length()+(1.-dir.dot(d.normalized()))*24.+(0. if c.visible_to_player() else 60.)
+		var score=surface if surface<INF else 10000.+d.length()+(1.-dir.dot(d.normalized()))*24.+(0. if c.visible_to_player() else 60.)
 		if not firing and surface==INF and c==selected and linger>0.:score-=140.
 		if score<best:
 			best=score
@@ -227,15 +227,14 @@ func trigger():
 	if not c:return
 	focus(c)
 	var before=g.shots
-	var prior_hits=g.hits
 	c.trigger()
 	if g.shots==before:return
 	if c.fight.player.hp<=0:return
 	noise("shot",g.cam.position)
-	banter.shot(0,g.cam.position,prior_hits!=g.hits)
+	
 	selected=c
 	linger=.55
-	check_pass(g.cam.position,g.fire_dir,c.shot_stop,c.hit_surface)
+	
 
 # Local fly-by, bounded by the first victim and by cover. Expose only a bearing.
 func check_pass(origin,dir,stop,hit_surface=false):
@@ -246,13 +245,13 @@ func check_pass(origin,dir,stop,hit_surface=false):
 		if t<=0:continue
 		if hit_surface:
 			# Sample just before impact. Never propagate a cue through the struck wall.
-			var impact=origin+dir*(stop-.015)
+			var impact=g.Flight.point(origin,dir,g.active_weapon,stop-.015)
 			if impact.distance_squared_to(unit.actor.position-Vector3.UP*.7)<1.96 and not unit.blocked(impact,chest):
 				unit.ear_shock=maxf(unit.ear_shock,.56)
 				unit.field.threat(unit,impact-chest)
 				continue
 		if t>=stop:continue
-		var closest=origin+dir*t
+		var closest=g.Flight.point(origin,dir,g.active_weapon,t)
 		if closest.distance_squared_to(chest)>1.21:continue
 		if unit.blocked(origin,closest) or unit.blocked(closest,chest):continue
 		unit.ear_shock=maxf(unit.ear_shock,.76)
@@ -281,7 +280,8 @@ func tick(dt):
 	if target:focus(target)
 	var living=0
 	for c in units:
-		c.tick(dt)
+		if g.offline_treatment():c.tick_offline(dt)
+		else:c.tick(dt)
 		if loss_timer>0:
 			c.fight.render(c)
 			break

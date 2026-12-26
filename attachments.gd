@@ -1,6 +1,7 @@
 extends RefCounted
 
-const OPTICS=["Thước ngắm chữ U", "Red dot 1×", "Ống ngắm 2×", "Ống ngắm 4×"]
+const OPTICS=["Thước ngắm chữ U", "Red dot 1×", "Ống ngắm 2×", "Ống ngắm 4×","Ống ngắm 8×","Nhiệt 4×","Red dot mini"]
+const POWER=[1.,1.,2.,4.,8.,4.,1.]
 const BARRELS=["Tiêu chuẩn", "Nòng ngắn", "Nòng dài", "Bù giật", "Giảm chớp"]
 const ADS_TIME=[1.,.87,1.18,1.10,1.12]
 const RECOIL=[1.,1.18,.92,.72,.96]
@@ -29,11 +30,17 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 uniform sampler2D scope_view : repeat_disable, filter_linear;
 uniform float eye_alignment=0.0;
 uniform float power=2.0;
+uniform bool thermal=false;
 void fragment(){
 	vec2 p=UV-.5;
 	float r=length(p);
 	if(r>.497)discard;
 	vec3 image=texture(scope_view,UV).rgb;
+	if(thermal){
+		float energy=dot(image,vec3(.299,.587,.114));
+		float hot=smoothstep(.42,.83,image.r-max(image.g,image.b));
+		image=mix(vec3(.055,.09,.15)+energy*vec3(.28,.33,.36),vec3(1.,.89,.51),hot);
+	}
 	float aa=max(fwidth(p.x),fwidth(p.y));
 	float thin=1.0-smoothstep(.0012,.0012+aa,min(abs(p.x),abs(p.y)));
 	float thick=thin*smoothstep(.19,.31,r);
@@ -70,10 +77,17 @@ static func build_visual(g,parent: Node3D,gun: int,parts: Vector3i) -> Node3D:
 	var dark=Color("26313a")
 	var trim=Color("687681")
 	if parts.x>0:
-		if parts.x==1:
+		if parts.x in [1,6]:
 			mount_reflex(g,holder,gun,parent==g.weapon)
+			if parts.x==6:
+				var mini=holder.get_node("ReflexSight")
+				mini.scale=Vector3.ONE*.63
+				mini.position.y=.024
 		else:mount_scope(g,holder,gun,parts.x)
-	if parts.z:
+	if parts.z&2:
+		tube(holder,Vector3(-.074,.008,-g.MUZZLES[gun]*.61),.039,.14,dark)
+		tube(holder,Vector3(-.074,.008,-g.MUZZLES[gun]*.61-.072),.028,.009,Color("ff3131"))
+	if parts.z&1:
 		tube(holder,Vector3(.092,.006,-g.MUZZLES[gun]*.63),.063,.151,dark)
 		tube(holder,Vector3(.092,.006,-g.MUZZLES[gun]*.63-.077),.054,.008,Color("c5d1bd"))
 	if parts.y>0:
@@ -130,7 +144,11 @@ static func mount_scope(g,holder: Node3D,gun: int,optic: int):
 	eye.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mount.add_child(eye)
 	var material=g.material_for(g.make_shader(LENS))
-	material.set_shader_parameter("power",2. if optic==2 else 4.)
+	material.set_shader_parameter("power",POWER[optic])
+	material.set_shader_parameter("thermal",optic==5)
+	if optic>=4:
+		tube(mount,Vector3(0,SCOPE_HEIGHT,z-.112),.174,.026,Color("ce7336" if optic==5 else "48596d"),32)
+		if optic==5:g.mesh(mount,Vector3(-.072,.16,z),Vector3(.061,.065,.103),steel)
 	eye.material_override=material
 
 static func mount_reflex(g,holder: Node3D,gun: int,viewmodel: bool):

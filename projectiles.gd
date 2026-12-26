@@ -1,0 +1,157 @@
+extends RefCounted
+const Recorder=preload("res://frame_recorder.gd")
+const F=preload("res://flight.gd")
+var rounds=[]
+var previous={}
+var indicator
+
+# Deterministic gusts use the match clock on both peers. Wind is sampled at launch.
+static func wind(t:float)->Vector3:
+	return Vector3(4.8*cos(t*.094)+1.2*sin(t*.61),0,3.4*sin(.13*t+.52))
+
+func hud(g):
+	if not is_instance_valid(indicator):
+		indicator=g.label("",485,494,15,g.accent)
+		indicator.size.x=310
+		indicator.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		indicator.add_theme_constant_override("outline_size",4)
+	indicator.visible=g.ads>.87 and g.active_weapon in [3,4] and g.weapon.visible
+	if indicator.visible:
+		var across=wind(g.elapsed).dot(g.cam.global_basis.x)
+		indicator.text="Gió ngang  %s  %.1f m/s    •    Tâm %d m"%["→" if across>=0 else "←",absf(across),F.ZERO[g.active_weapon]]
+
+func fire(g,source,gun,o,axis,rays,variant=-1):
+	Recorder.event(0)
+	var group={"count":rays.size(),"hit":false,"axis":axis}
+	var limit=g.custom.bounds.size.length()+8. if g.custom else 100.
+	for ray in rays:
+		rounds.append({"source":source,"gun":gun,"id":gun if variant<0 else variant,"o":o,"axis":ray,"wind":wind(g.elapsed),"age":0.,"d":0.,"limit":limit,"group":group})
+
+static func segment(parts,old,a,b,t0,t1):
+	var best=INF
+	var zone=-1
+	for i in parts.size():
+		var p=parts[i]
+		var delta=Vector3.ZERO
+		if i<old.size() and old[i][0]==p[0]:
+			delta=(p[1]+p[2]-old[i][1]-old[i][2])*.5
+			if delta.length_squared()>4.:delta=Vector3.ZERO
+		var start=a+delta*(1.-t0)
+		var path=b+delta*(1.-t1)-start
+		var length=path.length()
+		if length<.000001:continue
+		var dist=preload("res://combat.gd").capsule(start,path/length,p[1],p[2],p[3])
+		if dist<=length and dist/length<best:
+			best=dist/length
+			zone=p[0]
+	return [zone,best]
+
+func tick(g,dt):
+	var sample_started=Recorder.clock()
+	recorded_tick(g, dt)
+	Recorder.finish_part(4,sample_started)
+
+func recorded_tick(g,dt):
+	hud(g)
+	if dt<=0 or (g.online() and not g.room.host):return
+	if rounds.is_empty():
+		previous.clear()
+		return
+	var actors={}
+	var match_game=g.room.game if g.online() else null
+	if match_game:
+		for u in match_game.units.values():
+			if u.body.hp>0:actors[u.id]=u.c
+	if not match_game or g.room.coop:
+		for c in g.squad.units:
+			if c.phase==c.Phase.DOWN or (c.phase==c.Phase.OPEN and c.door_progress<=.62):continue
+			actors[-c.slot-1]=c
+	if not match_game:actors[0]=g.course
+	var current={}
+	for id in actors:
+		var c=actors[id]
+		current[id]=c.fight.volumes(c,id==0)
+	var pending=rounds
+	rounds=[]
+	for r in pending:
+		if match_game and r.source>0 and not match_game.units.has(r.source):continue
+		if advance(g,match_game,actors,current,r,dt):
+			r.group.count-=1
+			if r.group.count==0 and r.source>=0 and (not match_game or g.room.coop):
+				g.squad.banter.shot(r.source,r.o,r.group.hit)
+				if not match_game and not r.group.hit:
+					r.group.owner.feedback="Trượt"
+					r.group.owner.alert=.24
+					if g.review and g.review.active:g.review.shot(r.group.owner,-1,r.d)
+		else:rounds.append(r)
+	previous=current
+
+func advance(g,m,actors,current,r,dt):
+	var age=r.age
+	r.age+=dt
+	var end=minf(r.limit,F.distance_at(r.id,r.age))
+	var a=F.point(r.o,r.axis,r.id,r.d,r.wind)
+	var t0=0.
+	var checker=actors.get(r.source,g.course)
+	while r.d<end:
+		var d=minf(end,r.d+F.STEP)
+		var b=F.point(r.o,r.axis,r.id,d,r.wind)
+		var t1=clampf((F.seconds(r.id,d)-age)/dt,t0,1.)
+		var first=1.
+		var victim=null
+		var zone=-1
+		for key in current:
+			if key==r.source or (not m and r.source<0 and key<0):continue
+			var c=actors[key]
+			if key!=0 and c.fight.enemy.hp<=0:continue
+			var hit=segment(current[key],previous.get(key,[]),a,b,t0,t1)
+			if hit[0]>=0 and hit[1]<=first:
+				first=hit[1]
+				victim=key
+				zone=hit[0]
+		var p=a.lerp(b,first)
+		if m and g.room.coop and m.forest:
+			m.forest.tree_impact(checker,a,p,r.group)
+		if m and g.room.coop and m.practice and r.source>0:
+			var mark=m.practice.ray(checker,a,(b-a).normalized(),a.distance_to(p))
+			if mark[0]>=0:
+				if not r.group.hit:m.practice.hit(r.source,mark[0])
+				r.group.hit=true
+				return true
+		if checker.blocked(a,p):
+			if not m and r.source==0:checker.impact(r.o,r.axis,r.gun,r.wind,r.d,d)
+			return true
+		if r.source>=0 and (not m or g.room.coop):
+			for key in actors:
+				if key>=0 or key==victim or r.group.has(key):continue
+				var bot=actors[key]
+				var chest=bot.actor.position-Vector3.UP*.3
+				var near=Geometry3D.get_closest_point_to_segment(chest,a,p)
+				if near.distance_squared_to(chest)<1.21 and not bot.blocked(near,chest):
+					r.group[key]=true
+					bot.ear_shock=maxf(bot.ear_shock,.76)
+					if not m:bot.field.threat(bot,-r.axis)
+		if victim!=null:
+			Recorder.event(1)
+			var depth=lerpf(r.d,d,first)
+			var contact=[p,(b-a).normalized()]
+			var amount=g.gear.pellet(zone,depth) if r.gun==5 else 0
+			r.group.hit=true
+			if m:
+				if g.room.coop:m.damage(r.source,victim,zone,r.gun,amount,contact)
+				else:
+					var u=m.units[victim]
+					var dealt=u.body.hurt(zone,r.gun,amount)
+					m.confirm_visual(victim,u.c,zone,r.gun,dealt,amount,contact)
+					if u.body.hp<=0:m.units[r.source].kills+=1
+					var msg=["confirmed",g.room.epoch,r.source]
+					g.room.broadcast(msg)
+					m.receive_state(msg)
+			else:
+				var c=actors[victim] if victim!=0 else g.squad.units[-r.source-1]
+				c.projectile_hit(victim==0,zone,depth,amount,contact,r)
+			return true
+		a=b
+		t0=t1
+		r.d=d
+	return r.d>=r.limit

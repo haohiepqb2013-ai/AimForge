@@ -1,4 +1,5 @@
 extends Node
+const Recorder=preload("res://frame_recorder.gd")
 # Two independent mixes. The music deck survives page changes and slot changes.
 const MAX_BYTES=268435456
 const YouTube=preload("res://youtube.gd")
@@ -67,6 +68,12 @@ const Murmur=preload("res://bot_murmur.gd")
 var taunt_voice: AudioStreamPlayer3D
 
 func play_taunt(origin: Vector3,kind: String,voice: int,text: String,quiet: bool=false) -> float:
+	var sample_started=Recorder.clock()
+	var result=recorded_play_taunt(origin, kind, voice, text, quiet)
+	Recorder.finish_part(6,sample_started)
+	return result
+
+func recorded_play_taunt(origin: Vector3,kind: String,voice: int,text: String,quiet: bool=false) -> float:
 	if g.opt("Volume")<=0.:return 0.
 	if not is_instance_valid(taunt_voice):
 		taunt_voice=AudioStreamPlayer3D.new()
@@ -166,6 +173,12 @@ func save():
 	g.cfg.set_value("music","level",music_level)
 	g.save()
 func play(n,gain=.78,location=null):
+	var sample_started=Recorder.clock()
+	var result=recorded_play(n, gain, location)
+	Recorder.finish_part(6,sample_started)
+	return result
+
+func recorded_play(n,gain=.78,location=null):
 	var v=g.opt("Volume")
 	if v<=0. or not effects.has(n):return
 	if n.begins_with("shot") or n in ["hit","head","hurt","rack","out","confirm"]:
@@ -187,6 +200,11 @@ func play(n,gain=.78,location=null):
 	snd.play()
 # Short cues travel with their source, with separate channels for overlapping stages.
 func foley(owner,n,gain):
+	var sample_started=Recorder.clock()
+	recorded_foley(owner, n, gain)
+	Recorder.finish_part(6,sample_started)
+
+func recorded_foley(owner,n,gain):
 	if not g.online() and g.combat() and g.squad:
 		if owner==g.cam:g.squad.noise(n,g.cam.position)
 		elif n=="casing":g.squad.noise(n,owner.global_position,owner)
@@ -224,6 +242,11 @@ func foley(owner,n,gain):
 	snd.play()
 
 func shot(id,pos=null):
+	var sample_started=Recorder.clock()
+	recorded_shot(id, pos)
+	Recorder.finish_part(6,sample_started)
+
+func recorded_shot(id,pos=null):
 	if pos!=null:g.shake_nearby_shot(pos)
 	play("shot"+str(id),.92 if pos==null else 1.,pos)
 func fixture():
@@ -275,6 +298,11 @@ func clear_cache():
 	if cache!="" and FileAccess.file_exists(cache):DirAccess.remove_absolute(ProjectSettings.globalize_path(cache))
 
 func _process(dt):
+	var sample_started=Recorder.clock()
+	recorded__process(dt)
+	Recorder.finish_part(6,sample_started)
+
+func recorded__process(dt):
 	noise_left=maxf(0.,noise_left-dt)
 	if noise_left<=0:set_noise(0)
 	if worker.is_started() and not worker.is_alive():complete_work()

@@ -1,0 +1,118 @@
+extends RefCounted
+const Recorder=preload("res://frame_recorder.gd")
+
+const METRICS=["FPS","1% low","Thời gian khung hình","Draw calls","Primitive","VRAM"]
+const DEFAULT_MASK=1
+const SECTION="performance_hud"
+
+var g
+var card:PanelContainer
+var readout:Label
+var options:PanelContainer
+var window_samples=PackedFloat32Array()
+var frame_at=0
+var next_read=0
+
+func _init(game):
+	g=game
+
+func mask():
+	var value=g.cfg.get_value(SECTION,"metrics",DEFAULT_MASK)
+	return (value & 63) if value is int else DEFAULT_MASK
+
+func set_metric(on:bool,index:int):
+	var bit=1<<index
+	g.cfg.set_value(SECTION,"metrics",(mask()|bit) if on else (mask() & ~bit))
+	g.save()
+	next_read=0
+
+func reset():
+	window_samples.clear()
+	frame_at=0
+	next_read=0
+
+func panel(position:Vector2,parent:Node,z:int):
+	var box=PanelContainer.new()
+	box.position=position
+	box.z_index=z
+	var style=StyleBoxFlat.new()
+	style.bg_color=Color("#101923ed")
+	style.border_color=g.accent
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(7)
+	style.content_margin_left=12
+	style.content_margin_right=12
+	style.content_margin_top=8
+	style.content_margin_bottom=8
+	box.add_theme_stylebox_override("panel",style)
+	box.theme=g.interface_theme
+	parent.add_child(box)
+	return box
+
+func show_options(close_action:Callable):
+	if is_instance_valid(options) and options.is_inside_tree():return
+	options=panel(Vector2(912,224),g.ui,33)
+	var list=VBoxContainer.new()
+	options.add_child(list)
+	var heading=Label.new()
+	heading.text="Bảng hiệu năng"
+	list.add_child(heading)
+	for i in METRICS.size():
+		var toggle=CheckButton.new()
+		toggle.text=METRICS[i]
+		toggle.button_pressed=bool(mask() & (1<<i))
+		toggle.toggled.connect(set_metric.bind(i))
+		list.add_child(toggle)
+	var close_button=Button.new()
+	close_button.text="Xong"
+	close_button.pressed.connect(close_action)
+	list.add_child(close_button)
+
+func close_options():
+	if is_instance_valid(options):
+		options.hide()
+		options.queue_free()
+	options=null
+
+func tick():
+	var sample_started=Recorder.clock()
+	recorded_tick()
+	Recorder.finish_part(7,sample_started)
+
+func recorded_tick():
+	var flags=mask()
+	if not g.playing or flags==0:
+		if is_instance_valid(card):card.hide()
+		reset()
+		return
+	var now=Time.get_ticks_usec()
+	if frame_at>0:
+		window_samples.append((now-frame_at)/1000.)
+		if window_samples.size()>1440:window_samples.remove_at(0)
+	frame_at=now
+	if now<next_read and is_instance_valid(card) and card.is_inside_tree():return
+	next_read=now+500000
+	if not is_instance_valid(card) or not card.is_inside_tree():
+		card=panel(Vector2(14,147),g.ui,22)
+		card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		readout=Label.new()
+		readout.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		readout.add_theme_font_size_override("font_size",13)
+		card.add_child(readout)
+	var lines=PackedStringArray()
+	if flags&1:lines.append("%d FPS"%Engine.get_frames_per_second())
+	if flags&2 and window_samples.size()>=30:
+		var sorted=window_samples.duplicate()
+		sorted.sort()
+		var count=ceili(sorted.size()*.01)
+		var total=0.
+		for i in count:total+=sorted[sorted.size()-1-i]
+		lines.append("1%% low   %.1f FPS"%(1000.*count/maxf(total,.001)))
+	if flags&4 and not window_samples.is_empty():
+		lines.append("Khung hình   %.1f ms"%window_samples[-1])
+	if flags&8:lines.append("Draw calls   %d"%Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	if flags&16:lines.append("Primitive   %d"%Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	if flags&32:lines.append("VRAM Godot   %.1f MiB"%(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)/1048576.))
+	readout.text="\n".join(lines)
+	card.size=Vector2.ZERO
+	card.show()

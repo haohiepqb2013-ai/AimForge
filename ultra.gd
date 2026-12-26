@@ -415,7 +415,6 @@ render_mode unshaded,cull_disabled,shadows_disabled;
 uniform sampler2D texture_field:repeat_enable,filter_linear_mipmap;
 uniform sampler2D knurl:repeat_enable,filter_linear_mipmap;
 uniform float flash_strength;
-uniform float rear_limit=1.0;
 uniform vec2 ads_stock_offset=vec2(0.0);
 uniform vec3 source_dir;
 uniform vec3 bounce;
@@ -428,7 +427,6 @@ void vertex(){
 	VERTEX.yz-=ads_stock_offset*stock;
 }
 void fragment(){
-	if(coord.z>rear_limit)discard;
 	vec3 n=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
 	vec3 v=normalize(-VERTEX);
 	n*=sign(dot(v,n));

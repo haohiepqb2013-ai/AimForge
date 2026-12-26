@@ -104,6 +104,7 @@ func check_noise_and_down():
 	b.set_phase(b.Phase.OPEN,10.)
 	g.cam.look_at(a.actor.position)
 	g.fire()
+	g.bullets.tick(g,.1)
 	assert(a.fight.enemy.hp==0 and g.squad.progress==1 and m.loud==8)
 	for i in 110:g._process(.02)
 	assert(a.phase==a.Phase.DOWN and a.wave==1 and g.playing)
@@ -117,7 +118,7 @@ func check_noise_and_down():
 
 func clear_stage(seconds):
 	ready_round()
-	g.elapsed=seconds
+	g.elapsed=seconds-.02 # Final shot resolves on the next simulation frame.
 	var last=g.squad.units.back()
 	for c in g.squad.units:
 		if c!=last:c.fight.strike(c,false,0)

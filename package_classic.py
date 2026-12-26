@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent
 files = [ROOT / name for name in ("AimForge.exe", "engine/Godot.exe", "GODOT-LICENSES.txt",
     "PLAY.md", "VERSION.txt", "main.tscn", "project.godot", "missions.json", "art/routes.json", "FOREST.md",
     "MAP_PROMPT.md", "dem_to_map.py")]
-for pattern in ("*.gd", "art/*.afm", "art/shade*.bin", "examples/*.json",
+for pattern in ("*.gd", "art/*.afm", "art/shade*.bin", "examples/*.json", "examples/*.afnav",
                 "sound/*.wav", "sound/interface/*.wav", "sound/combat_voice/*.wav", "sound/afterlight.ogg"):
     files.extend(sorted(ROOT.glob(pattern)))
 output = Path(sys.argv[1])

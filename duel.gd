@@ -1,4 +1,6 @@
 extends RefCounted
+const Recorder=preload("res://frame_recorder.gd")
+const SolidRayGrid=preload("res://solid_ray_grid.gd")
 # Door, cover and pursuit controller. World XZ maps to a half-metre navigation grid.
 enum Phase { OPEN, RUN, HIDE, SWING, AIM, CLOSE, DOWN, STRAFE, RETURN, HOLD_SILENT, SOUND_FAKE }
 const NAMES=["Mở cửa","Di chuyển","Ẩn nấp","Ló góc","Đang ngắm","Áp sát","Trúng","Đảo vị trí","Thu người","Nín lặng","Nghi binh"]
@@ -7,6 +9,8 @@ const LOCK_HEIGHT=1.60
 var g
 var opponent # Host-selected NetPawn. No client camera drives AI.
 var solids=[]
+var solid_grid: RefCounted
+var ordered_rays: bool
 var doors=[]
 var door=-1
 var nav=AStarGrid2D.new()
@@ -97,6 +101,10 @@ var trace
 var trace_left=0.
 var sight_point=Vector3.ZERO
 var solution=Vector3.ZERO
+var observed_at=-1
+var observed_point=Vector3.ZERO
+var observed_target
+var observed_speed=Vector3.ZERO
 var next_sample=0
 var error=Vector3.ZERO
 var tracking=false
@@ -148,8 +156,26 @@ var aim_high=false
 const SAMPLE_US=[245000,157000,85000,50000,30000]
 const TURN_GAIN=[15.,15.,18.,23.,29.]
 const PRECISION=[1.,1.,.95,.84,.68]
+const TACTICS_INTERVAL := .10
+const IDLE_SIGHT_INTERVAL := 1.0/12.0
+const TRACK_SIGHT_INTERVAL := 1.0/20.0
+var brain_time := 0.0
+var next_tactics := -1.0
+var next_vision := -1.0
+var vision_age := 0.0
+var cached_contact: Variant
+var cached_opponent: Variant
+var scheduled_brain := false
+var next_target_scan := -1.0
 
 func reset_brain():
+	brain_time=0.
+	next_tactics=-1.
+	next_vision=-1.
+	vision_age=0.
+	next_target_scan=-1.
+	cached_contact=null
+	cached_opponent=null
 	ear_shock=0.
 	taunt_peek=0.
 	taunt_pose=0.
@@ -204,7 +230,16 @@ func zoom_power():
 	if sprinting or fight.active_id<0:return 1.
 	return g.ZOOMS[g.optic(fight.active_id)]
 
-func sight_contact():
+func sight_contact(fresh: bool=false):
+	if scheduled_brain and not fresh:
+		if phase in [Phase.DOWN,Phase.OPEN]:return null
+		return cached_contact
+	var sample_started=Recorder.clock()
+	var result=recorded_sight_contact()
+	Recorder.finish_part(2,sample_started)
+	return result
+
+func recorded_sight_contact():
 	if phase in [Phase.DOWN,Phase.OPEN]:return null
 	if g.online() and g.room.coop and (not opponent or opponent.body.hp<=0):return null
 	var chest=torso()
@@ -222,13 +257,13 @@ func sight_contact():
 		if not blocked(actor.position,candidate):return candidate
 	return null
 
-func can_see():
-	var contact=sight_contact()
+func can_see(fresh: bool=false):
+	var contact=sight_contact(fresh)
 	if contact==null:return false
 	sight_point=contact
 	return true
-func clear_fire():
-	return can_see() and not blocked(aim_from(),sight_point) and not blocked(actor.position,aim_from())
+func clear_fire(fresh: bool=false):
+	return can_see(fresh) and not blocked(aim_from(),sight_point) and not blocked(actor.position,aim_from())
 func remember_voice_contact():
 	var id=opponent.id if opponent else 0
 	var body=opponent.body if opponent else fight.player
@@ -300,6 +335,22 @@ func sample_aim(now):
 			point=leg
 			field.aim_leg=true
 	solution=point+error
+	if tracking and fight and fight.active_id>=0:
+		var age=(now-observed_at)*.000001
+		if observed_target==opponent and observed_at>=0 and age>.001 and age<.42:
+			var motion=(point-observed_point)/age
+			motion.y=0.
+			observed_speed=observed_speed.lerp(motion.limit_length(7.),.65)
+		else:observed_speed=Vector3.ZERO
+		observed_at=now
+		observed_point=point
+		observed_target=opponent
+		var muzzle=aim_from()
+		var distance=muzzle.distance_to(point)
+		var lead=[.12,.32,.57,.81,.96][skill]
+		var axis=(point-muzzle).normalized()
+		var drift=g.Flight.point(muzzle,axis,fight.active_id,distance,g.bullets.wind(g.elapsed))-point
+		solution+=(observed_speed*g.Flight.seconds(fight.active_id,distance)-drift)*lead
 	if fight and fight.burst_count>0 and (skill<2 or field.follow_up):
 		solution+=Vector3(randfn(0.,.048),randfn(.013,.055),randfn(0.,.048))*PRECISION[skill]
 	aim_set=true
@@ -323,7 +374,7 @@ func engage(now):
 func discharge():
 	if psyche.frozen>0.:return
 	if vault_left>0:return
-	if locked_at<0 or not clear_fire():
+	if locked_at<0 or not clear_fire(true):
 		locked_at=-1
 		return
 	if fight and not fight.ready_to_fire():return
@@ -335,11 +386,11 @@ func discharge():
 	if sprinting:
 		var offset=fight.run_error(stride_phase)*g.gear.Attachments.RECOIL[fight.bot_parts.y]
 		dir=(dir+actor.global_basis.x*offset.x-Vector3.UP*offset.y).normalized()
-	var entry=fight.ray(self,true,origin,dir)
+	var entry=fight.bullet(self,true,origin,dir,fight.active_id)
 	var struck=entry[1]
 	for ally in g.squad.units:
 		if ally==self or ally.psyche.team!=psyche.team:continue
-		var ahead=ally.fight.ray(ally,false,origin,dir)[1]
+		var ahead=ally.fight.bullet(ally,false,origin,dir,fight.active_id)[1]
 		if ahead<minf(struck,origin.distance_to(solution)):
 			# Hold fire when a teammate crosses the shot.
 			locked_at=-1
@@ -379,23 +430,10 @@ func discharge():
 		fight.burst_count-=1
 		field.follow_up=true
 	enemy_shots+=1
-	if not opponent and fight.active_id==5:
-		entry=fight.volley(self,true,origin,dir)
-		struck=entry[1]
-	last_hit=struck!=INF
-	if last_hit:
-		g.late+=1
-		if not opponent:feedback=entry[2] if fight.active_id==5 else fight.strike(self,true,entry[0],0,false,[origin+dir*struck,dir])
-		if skill==4 and g.fair() and entry[0]>=4 and phase!=Phase.DOWN:
-			field.finish=2.4
-			field.next_plan=0.
-			field.urgent=2.4
-			field.quiet=0.
-			fight.burst_count=0
-			locked_at=-1
-	else:
-		feedback="Bot bắn trượt"
-	alert=.69 if last_hit else .42
+	if not opponent:
+		var rays=g.gear.pattern(dir,-1,g.gear.Attachments.SPREAD[fight.bot_parts.y]) if fight.active_id==5 else [dir]
+		g.bullets.fire(g,-slot-1,fight.active_id,origin,dir,rays)
+	last_hit=false
 	actor_flash=.067
 	muzzle.visible=g.opt("Flash")
 	var length=minf(g.custom.bounds.size.length()+5. if g.custom else 48.,struck)
@@ -403,7 +441,7 @@ func discharge():
 		var h=b.intersects_segment(origin,origin+dir*length)
 		if h!=null:length=origin.distance_to(h)
 	if g.terrain:
-		var slope=g.terrain.surface_hit(origin,origin+dir*length)
+		var slope=g.terrain.surface_hit(origin,origin+dir*length,ordered_rays)
 		if not slope.is_empty():length=origin.distance_to(slope[0])
 	if not g.free_zone():
 		var h=g.range_wall.intersects_segment(origin,origin+dir*length)
@@ -743,6 +781,9 @@ func _init(game,lead=null,model=[]):
 			var lo=Vector2i(ceil((box.position.x-.54)*2),ceil((box.position.z-.54)*2))
 			var hi=Vector2i(floor((box.end.x+.54)*2),floor((box.end.z+.54)*2))
 			nav.fill_solid_region(Rect2i(lo,hi-lo+Vector2i.ONE),true)
+	ordered_rays=g.offline_treatment()
+	if ordered_rays and solids.size()>=SolidRayGrid.MIN_SOLIDS:
+		solid_grid=lead.solid_grid if lead else SolidRayGrid.new(solids)
 	# Door light is a visual cue only. All player and AI rays use the same blockers.
 	marker=g.mesh(g.arena,Vector3.ZERO,Vector3(2.3,0.11,0.15),Color("ff6637"),false,true)
 	marker.visible=false
@@ -775,40 +816,43 @@ func _init(game,lead=null,model=[]):
 
 var shot_stop=INF
 var hit_surface=false
-func impact():
-	var origin=g.cam.position
-	var ray=g.fire_dir
-	var stop=origin+ray*(g.custom.bounds.size.length()+5. if g.custom else 80.)
+func impact(origin=g.cam.position,ray=g.fire_dir,gun=g.active_weapon,air=Vector3.ZERO,from_depth=0.,to_depth=INF):
+	var limit=g.custom.bounds.size.length()+5. if g.custom else 80.
 	var surfaces=solids.duplicate()
-	if not g.free_zone():
-		surfaces.append(g.range_wall)
+	if not g.free_zone():surfaces.append(g.range_wall)
 	if not g.terrain or not g.terrain.heightfield:
 		surfaces.append(g.custom.floor_box() if g.custom else AABB(Vector3(-21,-.4,-39),Vector3(42,.4,47)))
 	var nearest=INF
 	var normal=Vector3.ZERO
-	for b in surfaces:
-		var pt=b.intersects_segment(origin,stop)
-		if pt==null:
-			continue
-		var d=pt.distance_to(origin)
-		if d>=nearest or d<.18:
-			continue
-		nearest=d
-		var plane=((pt-b.get_center())/b.size).abs().max_axis_index()
-		normal=Vector3.ZERO
-		normal[plane]=-sign(ray[plane])
-	if g.terrain:
-		var hit=g.terrain.surface_hit(origin,stop)
-		if not hit.is_empty() and origin.distance_to(hit[0])<nearest:
-			nearest=origin.distance_to(hit[0])
-			normal=hit[1]
+	limit=minf(limit,to_depth)
+	var start=g.Flight.point(origin,ray,gun,from_depth,air)
+	var depth=from_depth
+	while depth<limit and nearest==INF:
+		var end_depth=minf(limit,depth+g.Flight.STEP)
+		var stop=g.Flight.point(origin,ray,gun,end_depth,air)
+		for b in surfaces:
+			var pt=b.intersects_segment(start,stop)
+			if pt==null:continue
+			var d=(pt-origin).dot(ray)
+			if d>=nearest or d<.18:continue
+			nearest=d
+			var plane=((pt-b.get_center())/b.size).abs().max_axis_index()
+			normal=Vector3.ZERO
+			normal[plane]=-sign(stop[plane]-start[plane])
+		if g.terrain:
+			var hit=g.terrain.surface_hit(start,stop,ordered_rays)
+			if not hit.is_empty() and (hit[0]-origin).dot(ray)<nearest:
+				nearest=(hit[0]-origin).dot(ray)
+				normal=hit[1]
+		depth=end_depth
+		start=stop
 	if nearest==INF:
 		return
 	shot_stop=nearest
 	hit_surface=true
 	if not impact_fx:return
 	impact_age=0.0
-	impact_fx.position=origin+ray*nearest+normal*.045
+	impact_fx.position=g.Flight.point(origin,ray,gun,nearest,air)+normal*.045
 	impact_fx.visible=true
 	impact_velocities.clear()
 	var ortho=normal.cross(Vector3.UP if normal.y==0 else Vector3.RIGHT)
@@ -837,13 +881,21 @@ func pos2(p):
 func eye(v):
 	return Vector3(v.x,LOCK_HEIGHT+floor_y,v.y)
 func blocked(a,b):
-	if g.terrain and not g.terrain.surface_hit(a,b).is_empty():return true
-	for box in solids:
-		if box.intersects_segment(a,b)!=null:
-			return true
-	if not g.free_zone() and g.range_wall.intersects_segment(a,b)!=null:
-		return true
-	return false
+	if Recorder.active:Recorder.scan_count+=1
+	var sample_started=Recorder.clock()
+	var result=recorded_blocked(a, b)
+	Recorder.finish_part(9,sample_started)
+	return result
+
+func recorded_blocked(a,b):
+	if g.terrain and not g.terrain.surface_hit(a,b,ordered_rays).is_empty():return true
+	if solid_grid and solid_grid.matches(solids):
+		if solid_grid.blocked(a,b):return true
+	else:
+		for box in solids:
+			if Recorder.active:Recorder.solid_checks+=1
+			if box.intersects_segment(a,b)!=null:return true
+	return not g.free_zone() and g.range_wall.intersects_segment(a,b)!=null
 func valid(id):
 	if g.terrain:return g.terrain.nodes.has(id)
 	return nav.region.has_point(id) and not nav.is_point_solid(id)
@@ -884,6 +936,7 @@ func slide(p,goal,pad):
 	return p
 
 func set_phase(next,t=0.0):
+	if Recorder.active and next!=phase:Recorder.event(5)
 	phase=next
 	age=0
 	limit=t
@@ -1116,10 +1169,11 @@ func evade():
 	tilt=[-1.,1.].pick_random()
 	if corner and phase==Phase.AIM and skill>=2 and randf()<.35:withdraw()
 
-func tactics(dt):
+func tactics(dt,think: bool=true):
 	dodge=maxf(0.,dodge-dt)
 	dodge_delay=maxf(0.,dodge_delay-dt)
 	decision-=dt
+	if not think:return
 	if skill>=2 and tracking:
 		# Finish the current burst. Don't spend a clear opening swapping guns.
 		if decision>0 or fight.enemy.busy() or fight.recovering or fight.enemy.backup:return
@@ -1359,36 +1413,40 @@ func trigger():
 	g.cooldown=g.INTERVAL[g.active_weapon]
 	fight.shell(g.cam)
 	g.shoot_fx()
-	var previous_seen=seen_at
-	var contact=fight.volley(self,false,g.cam.position,g.fire_dir) if g.active_weapon==5 else fight.ray(self,false,g.cam.position,g.fire_dir)
-	var zone=contact[0]
-	shot_stop=contact[1]
-	hit_surface=false
-	if zone>=0:
-		var prefix=""
-		if previous_seen>=0 and now>previous_seen:
-			var ms=(now-previous_seen)/1000.0
-			g.reaction+=ms/1000.
-			attempts+=1
-			prefix="%.0f ms  ·  "%ms
+	var rays=g.gear.pattern(g.fire_dir,-1,g.gear.Attachments.SPREAD[g.gear.parts.y]) if g.active_weapon==5 else [g.fire_dir]
+	g.bullets.fire(g,0,g.active_weapon,g.cam.position,g.fire_dir,rays)
+	var group=g.bullets.rounds.back().group
+	group.seen=seen_at
+	group.fired=now
+	group.owner=self
+	if g.opt("Recoil"):
+		g.cam.rotation.x=minf(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042,.074][g.active_weapon]*g.gear.Attachments.RECOIL[g.gear.parts.y])
+
+func projectile_hit(human,zone,distance,amount,contact,r):
+	if human:
+		last_hit=true
+		g.late+=1
+		if skill==4 and g.fair() and zone>=4 and phase!=Phase.DOWN:
+			field.finish=2.4
+			field.next_plan=0.
+			field.urgent=2.4
+			field.quiet=0.
+			fight.burst_count=0
+			locked_at=-1
+	elif not r.group.has("credited"):
+		r.group.credited=true
 		g.hits+=1
+		if r.group.seen>=0 and r.group.fired>r.group.seen:
+			g.reaction+=(r.group.fired-r.group.seen)*.000001
+			attempts+=1
 		g.hit_mark=.105
 		g.reticle.queue_redraw()
 		sampled=true
-		feedback=prefix+(contact[2] if g.active_weapon==5 else fight.strike(self,false,zone,0,false,[g.cam.position+g.fire_dir*shot_stop,g.fire_dir]))
-		alert=.68
 		seen_at=-1
-	else:
-		impact()
-		if impact_fx and impact_age<=.001:g.radio.play("plate",.32,impact_fx.position)
-		if alert<=0:
-			feedback="Trượt"
-			alert=.24
-	if g.review and g.review.active:
-		# A pellet can hit a different unit than the one nearest the reticle.
-		g.review.shot(contact[3] if g.active_weapon==5 else self,zone,shot_stop)
-	if g.opt("Recoil"):
-		g.cam.rotation.x=min(1.4,g.cam.rotation.x+[.018,.008,.012,.023,.042,.074][g.active_weapon]*g.gear.Attachments.RECOIL[g.gear.parts.y])
+		if g.review and g.review.active:g.review.shot(self,zone,distance)
+	feedback=fight.strike(self,human,zone,amount,r.gun==5,contact,r.gun)
+	alert=.68
+
 func needs_medical_seat():
 	var body=fight.enemy
 	return not being_dragged and not tracking and prone_pose.weight<.55 and body.dressing_leg() and (body.field_dressing or (body.quiet_time>=fight.FIELD_DRESS_DELAY and blocked(known,actor.position)))
@@ -1406,6 +1464,36 @@ func update_prone_tactics(dt: float):
 	prone_aim=prone_pose.weight>.25 and medical_roll<.07 and tracking and body.can_attack() and not body.lost_gun(fight.active_id) and not being_dragged and clear_fire()
 
 func tick(dt,simulated_usec=-1):
+	var sample_started=Recorder.clock()
+	recorded_tick(dt, simulated_usec)
+	Recorder.finish_part(1,sample_started)
+
+func tick_offline(dt):
+	# Move, animate and run combat timers at the existing simulation cadence.
+	# Only perception and discretionary tactics have their own schedules.
+	if next_tactics<0.:
+		next_tactics=slot%5*TACTICS_INTERVAL/5.
+		next_vision=slot%5*IDLE_SIGHT_INTERVAL/5.
+	brain_time+=dt
+	var think:=brain_time>=next_tactics
+	if think:next_tactics=maxf(next_tactics+TACTICS_INTERVAL,brain_time+.001)
+	var started=Recorder.clock()
+	scheduled_brain=true
+	recorded_tick(dt,-1,think)
+	scheduled_brain=false
+	Recorder.finish_part(1,started)
+
+func observe_offline(dt: float):
+	vision_age+=dt
+	if brain_time<next_vision and cached_opponent==opponent:return
+	var sight_interval:=TRACK_SIGHT_INTERVAL if tracking else IDLE_SIGHT_INTERVAL
+	next_vision=maxf(next_vision+sight_interval,brain_time+.001)
+	cached_opponent=opponent
+	cached_contact=sight_contact(true)
+	observe(vision_age)
+	vision_age=0.
+
+func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 	taunt_pose=maxf(0.,taunt_pose-dt)
 	mercy_pose=maxf(0.,mercy_pose-dt)
 	taunt_peek=maxf(0.,taunt_peek-dt)
@@ -1420,13 +1508,14 @@ func tick(dt,simulated_usec=-1):
 		fight.tick(self,dt)
 		vault_step(dt)
 		return
-	observe(dt)
+	if scheduled_brain:observe_offline(dt)
+	else:observe(dt)
 	psyche.step(self,dt)
 	g.squad.banter.ambient(self)
 	update_prone_tactics(dt)
 	if tracking or memory>0 or phase!=Phase.CLOSE or route.is_empty():posting=false
 	field.handle(self,dt)
-	tactics(dt)
+	tactics(dt,think)
 	age+=dt
 	walking=false
 	sprinting=false
@@ -1458,6 +1547,13 @@ func tick(dt,simulated_usec=-1):
 	elif phase==Phase.OPEN:
 		door_progress=smoothstep(.1,.8,age)
 		doors[door].position.y=gate_y()+door_progress*2.98
+		if g.custom and door_progress>.62:
+			# Step through the gate before tactics can hold the actor outside the map.
+			var step_in=smoothstep(.62,1.,door_progress)
+			var gate=doors[door]
+			var feet=gate.position+gate.basis.z*lerpf(-1.22,.58,step_in)
+			actor.position.x=feet.x+shift.x
+			actor.position.z=feet.z+shift.y
 		if age>=limit and not g.squad.secure_deck(self):
 			approach()
 	elif phase==Phase.DOWN:
@@ -1656,6 +1752,11 @@ func pose_fall():
 	settled=f>=1.
 
 func animate(dt):
+	var sample_started=Recorder.clock()
+	recorded_animate(dt)
+	Recorder.finish_part(3,sample_started)
+
+func recorded_animate(dt):
 	if phase==Phase.DOWN and not fight.last_loss:
 		pose_fall()
 		return
