@@ -490,3 +490,10 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - Điều chỉnh nhịp bước khi đi thấp, ngả thân và vị trí hai chân khi trượt. Bot cấp cao chỉ trượt khi có lý do chiến thuật. Giới hạn góc xoay hông và gối khi ngã. Giữ xác AFM theo thứ tự bị hạ, tối đa 10 trong bài tập hoặc 15 trong vượt ải và nhiệm vụ. Giảm chi phí sau khi xác nằm yên. Bài tập Duel hỗ trợ 10 bot, nhiệm vụ hỗ trợ cấu hình tới 15. Bot dùng chung cửa ra sẽ vào lần lượt. Kịch bản nhiệm vụ có sẵn giữ quân số do bản đồ đặt.
 - Giao thức 37. Đã chạy Godot 4.8 với bài tự lưu/cancel, X và bỏ nhô xuống trong offline/ENet, leo thang ở Bãi Tiếp Vận Đông, hồi quy tổng, phòng online, 10 bot và 10 xác ở máy khách, giới hạn 10/15 xác và xóa xác cũ nhất ở offline. Chưa đo FPS ở trận 15 bot hoặc thử qua hai máy vật lý.
 - Patch 2 tích lũy cho Gói 1, cài được trực tiếp từ Gói 1 hoặc Patch 1. Thoát game, chạy AimForge-Pack1-Patch2-Setup.exe và chọn AimForge.exe. Đã thử hai đường cài với hồ sơ thử nghiệm giữ nguyên. SHA-256 Setup a7b563e01a436f4ed07ae33f0e4fbadf55d49007b70d64f75d04b892ddfe4352, ZIP a9883032bce8d189c9ab1c20311bb5f009dccd37e078cebf9b75fd04abac3c7a.
+
+## Sửa Patch 2 đang chờ nghiệm thu ở ổ E
+
+- Thay ô Số bot ban đầu bằng danh sách 1–10. Đã kiểm chọn 7, bấm Xong và lưu, đọc lại hồ sơ và vào Duel có đúng bảy bot.
+- Khôi phục Ctrl + S để cúi đầu tại chỗ khi đứng. Khi đang ngồi, Ctrl + S không đổi độ cao đầu. Đã kiểm ca đứng và ngồi trong nhiệm vụ solo và ENet loopback.
+- Tăng dần / n + 1 áp dụng cho Duel offline và phòng bài tập Duel. Host truyền tùy chọn, quân số và cửa ra cho khách. Hạ đủ ba bot thì cả host và khách tăng lên bốn. Vượt ải và nhiệm vụ vẫn dùng quân số của kịch bản.
+- Bản thử ở ổ E dùng giao thức 38 do đổi cấu hình phòng và gói trạng thái bot. Giữ nguyên bản GitHub Patch 2 công khai, chờ đại ka thử thêm trước khi phát hành bản sửa.

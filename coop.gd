@@ -42,23 +42,27 @@ func mount():
 		scores[id]=[g.room.members[id].name,0]
 		starting_spots[id]=units[id].base
 	g.squad=preload("res://squad.gd").new(g)
+	g.squad.growing=g.room.drill==3 and g.room.drill_waves
 	if g.room.drill>=0:
 		g.squad.quota=clampi(g.room.drill_bots,1,g.squad.cap) if g.room.drill==3 and g.squad.cap>0 else 0
 		if g.room.drill<3:practice=preload("res://room_practice.gd").new(self,home_gate)
 	if g.room.host:
 		if g.squad.quota>0:g.squad.begin(g.DuelCourse.new(g,g.course,g.make_actor()))
 	else:
-		for slot in g.squad.quota:
-			var c=g.DuelCourse.new(g,g.course,g.make_actor())
-			c.door=g.squad.gate(c)
-			c.actor.visible=false
-			g.squad.units.append(c)
-			poses.append(null)
+		for slot in g.squad.quota:add_remote_bot()
 	for c in g.squad.units:add_armband(c,TEAM_RED)
 	if g.room.drill<0 and g.mission.trials[g.room.stage_index].objective.type=="intel":
 		forest=preload("res://forest_ops.gd").new()
 		forest.start(self)
 	update_badge()
+
+func add_remote_bot():
+	var c=g.DuelCourse.new(g,g.course,g.make_actor())
+	c.door=g.squad.gate(c)
+	c.actor.hide()
+	g.squad.units.append(c)
+	poses.append(null)
+	if received:add_armband(c,TEAM_RED)
 
 func update_badge():
 	g.squad.badge.text="Địch   %d / %d     •     AI Lv %d"%[g.squad.quota-g.squad.progress,g.squad.quota,g.room.level]
@@ -213,6 +217,8 @@ func tick(dt):
 		var progress=practice.score_text(me.id) if practice and me else ("%d hạ gục"%me.kills if me else "Quan sát")
 		g.squad.badge.text="%d người tập • Đồng đội có thể trúng đạn"%units.size()
 		g.hud.text="%s   •   %02d s   •   %s"%[g.room.DRILLS[g.room.drill],ceili(g.clock),progress]
+		if g.squad.growing:
+			g.squad.badge.text+="  •  Đợt %d, đã hạ %d"%[g.squad.quota,g.squad.progress]
 		if me and me.body.hp<=0 and ended=="":g.cue.text="Đang chờ hồi sinh…"
 		return
 	if forest:
@@ -244,7 +250,9 @@ func bot_frame():
 			c.visual_jump,c.glide.remaining,c.blade.time,flags,c.load_pose,c.gait,c.moving_weight,
 			c.last_step.x,c.last_step.y,c.shift.x,c.shift.y,c.rifle.rotation.x,c.rifle.rotation.y,
 			c.actor_flash,c.doors[c.door].position.y,b.wrapped | b.treatment_zone<<3,c.door_progress,b.pack_visual(c.rig_mantle)])+c.climb_pose)
-	return ["bots",g.room.epoch,host_tick,g.squad.progress,rows]
+	var gates=PackedInt32Array()
+	for c in g.squad.units:gates.append(c.door)
+	return ["bots",g.room.epoch,host_tick,g.squad.progress,rows,gates]
 
 func replicate(c,s,dt):
 	c.taunt_pose=maxf(0.,c.taunt_pose-dt)
@@ -395,10 +403,18 @@ func receive_state(p):
 			for id in eliminated:
 				if units.has(id):units[id].body.hp=0
 		"bots":
-			if p[2]<=last_bots or p[4].size()!=poses.size():return
+			if p.size()!=6 or p[2]<=last_bots or not p[4] is Array or not p[5] is PackedInt32Array:return
+			var count=p[4].size()
+			if count<poses.size() or count!=p[5].size() or count>g.squad.cap:return
+			if count!=poses.size() and not g.squad.growing:return
+			for gate in p[5]:
+				if gate<0 or gate>=g.course.doors.size():return
 			for row in p[4]:
 				if not row is PackedFloat32Array or row.size() not in [BOT_FIELDS,BOT_FIELDS+5]:return
+			while poses.size()<count:add_remote_bot()
+			for slot in count:g.squad.units[slot].door=p[5][slot]
 			last_bots=p[2]
+			g.squad.quota=count
 			g.squad.progress=p[3]
 			poses=p[4]
 		"floor":
@@ -481,7 +497,10 @@ func damage(source,target,zone,gun,amount,contact=[],melee=false):
 			c.set_phase(c.Phase.DOWN,1.68)
 			c.begin_fall()
 			c.marker.visible=false
-			g.squad.progress+=1
+			g.squad.down(c,false)
+			if g.squad.units.size()<g.squad.quota:
+				g.squad.add_unit()
+				add_armband(g.squad.units.back(),TEAM_RED)
 			if source>0:
 				units[source].kills+=1
 				scores[source][1]=units[source].kills

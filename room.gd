@@ -2,7 +2,7 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=37
+const VERSION=38
 var solo=false
 var selecting=false
 const DEFAULT_KIT=[0,2,5]
@@ -134,6 +134,7 @@ const DRILLS=["Flick / Chuyển tâm","Tracking / Bám mục tiêu","Peek / Gi�
 var drill=-1
 var drill_players=0
 var drill_bots=1
+var drill_waves=false
 const Coop=preload("res://coop.gd")
 var coop=false
 var stage_index=0
@@ -447,6 +448,7 @@ func launch():
 	replay_requested=false
 	drill_players=count_role(false)
 	drill_bots=clampi(int(g.opt("Bots")),1,10)
+	drill_waves=bool(g.opt("Waves"))
 	epoch+=1
 	broadcast(load_msg())
 	if wire:wire.flush()
@@ -705,7 +707,7 @@ func signature(stage):
 	return signatures[stage.id]
 
 func settings():
-	if drill>=0:return ["practice",drill,drill_players,drill_bots]
+	if drill>=0:return ["practice",drill,drill_players,drill_bots,drill_waves]
 	if not coop:return []
 	var stage=g.mission.trials[stage_index]
 	return [stage.id,stage.map,level,signature(stage)]
@@ -713,10 +715,11 @@ func settings():
 func apply_settings(spec):
 	if not spec is Array:return false
 	drill=-1
-	if spec.size()==4 and spec[0]=="practice" and spec[1] is int and spec[1]>=0 and spec[1]<DRILLS.size() and spec[2] is int and spec[2]>=0 and spec[2]<=LIMIT and spec[3] is int and spec[3]>=1 and spec[3]<=10:
+	if spec.size()==5 and spec[4] is bool and spec[0]=="practice" and spec[1] is int and spec[1]>=0 and spec[1]<DRILLS.size() and spec[2] is int and spec[2]>=0 and spec[2]<=LIMIT and spec[3] is int and spec[3]>=1 and spec[3]<=10:
 		drill=spec[1]
 		drill_players=spec[2]
 		drill_bots=spec[3]
+		drill_waves=spec[4]
 		coop=true
 		return true
 	if spec.is_empty():

@@ -356,7 +356,6 @@ func simulate(dt):
 	var free_lean=down(8) and not down(14) and not crawling
 	var tilt=axes if free_lean else Vector2(int(down(7))-int(down(6)),0)
 	if low:tilt.y=g.Prone.peek_depth(float(down(16))) if not medical_seat else 0.
-	elif free_lean:tilt.y=maxf(0.,tilt.y)
 	if crawling:tilt=Vector2.ZERO
 	if free_lean:axes=Vector2.ZERO
 	lean=lean.move_toward(tilt,dt*6.)

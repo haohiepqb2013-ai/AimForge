@@ -37,6 +37,19 @@ func checks(game,pawn):
 	tap(game,game.PRONE_KEY)
 	pump(37)
 	assert(pawn.crouch>.58 and pawn.crouch<.68 and pawn.prone.weight<.03)
+	tap(game,5)
+	pump(20)
+	normal=pawn.eye().y
+	origin=pawn.base
+	key(game,8,true)
+	key(game,1,true)
+	pump(23)
+	assert(pawn.eye().y<normal-.20 and pawn.base.distance_to(origin)<.035)
+	key(game,1,false)
+	key(game,8,false)
+	pump(12)
+	tap(game,5)
+	pump(20)
 
 func run():
 	var h=add()
