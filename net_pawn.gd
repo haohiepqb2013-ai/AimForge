@@ -17,7 +17,9 @@ var jump=0.
 var climb
 var climb_weight=0.
 var climb_pose=PackedFloat32Array()
-var run_up=preload("res://vault.gd").RunUp.new()
+const Vault=preload("res://vault.gd")
+var run_up=Vault.RunUp.new()
+var pending_jump=0.
 var vy=0.
 var fall=preload("res://fall.gd").new()
 const Travel=preload("res://stealth.gd")
@@ -153,25 +155,13 @@ func command(cmd,arg):
 	if cmd=="gun" and not kit.is_empty() and arg!=0 and arg not in kit:return
 	if cmd=="fire":trigger=true
 	if cmd=="fire_right" and twin:trigger_right=true
-	if cmd=="jump" and prone.weight<=.02 and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
-		if g.terrain and g.custom and not busy() and c.blade.time<=0.:
-			var direction=Vector3.FORWARD.rotated(Vector3.UP,yaw)
-			climb=g.terrain.try_climb(g.custom.bounds,base,direction,run_up.speed(direction) if down(14) else 0.)
-			if climb and climb.style and (body.arm_disabled(2) or body.arm_disabled(3)):climb=null
-			if climb:
-				climb_pose=climb.pose_data()
-				run_up.remaining=0.
-				lean=Vector2.ZERO
-				fast=false
-				ads=false
-				vy=0.
-				quick=false
-				trigger=false
-				trigger_right=false
-				g.room.game.emit_sound(id,"swing")
-				return
-		travel.quiet_jump=wants_low()
-		vy=5.6
+	if cmd=="jump" and can_jump():
+		var direction=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+		if start_climb(direction):return
+		if g.terrain and down(14) and down(0) and Vault.run_ledge_ahead(g.terrain,base,direction):
+			pending_jump=Vault.INPUT_BUFFER
+			return
+		regular_jump()
 	if cmd in ["knife","quick"] and body.can_attack() and c.blade.time<=0:
 		if cmd=="quick" and cooldown>0:return
 		cancel_reload()
@@ -223,6 +213,44 @@ func command(cmd,arg):
 			reload_time=g.gear.SECS[gun]
 		else:return
 		g.room.game.emit_sound(id,"out")
+
+func can_jump() -> bool:
+	return prone.weight<=.02 and jump<=0. and not body.busy() and vy<=0. and not body.limp() and travel.remaining<=0.
+
+func regular_jump():
+	pending_jump=0.
+	travel.quiet_jump=wants_low()
+	vy=5.6
+
+func start_climb(direction: Vector3) -> bool:
+	if not g.terrain or not g.custom or busy() or c.blade.time>0.:return false
+	climb=g.terrain.try_climb(g.custom.bounds,base,direction,run_up.speed(direction) if down(14) else 0.)
+	if climb and climb.style and (body.arm_disabled(2) or body.arm_disabled(3)):climb=null
+	if not climb:return false
+	pending_jump=0.
+	climb_pose=climb.pose_data()
+	run_up.remaining=0.
+	lean=Vector2.ZERO
+	fast=false
+	ads=false
+	vy=0.
+	quick=false
+	trigger=false
+	trigger_right=false
+	g.room.game.emit_sound(id,"swing")
+	return true
+
+func step_jump_buffer(dt: float):
+	if pending_jump<=0.:return
+	if not can_jump():
+		pending_jump=0.
+		return
+	var direction=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+	pending_jump=maxf(0.,pending_jump-dt)
+	if down(14) and down(0):
+		if start_climb(direction):return
+		if pending_jump>0.:return
+	regular_jump()
 
 var drag_target
 var dragged=false
@@ -290,6 +318,7 @@ func simulate(dt):
 			if not pistol_reload_mask or pistol_reload_mask&1:clip[gun]=capacity(gun)
 			if pistol_reload_mask&2:off_clip=capacity(0)
 			pistol_reload_mask=0
+	step_jump_buffer(dt)
 	if climb:
 		fall.fall_peak_y=-INF
 		var previous=climb.elapsed

@@ -449,3 +449,10 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - Giữ mục tiêu của Bãi Tiếp Vận Đông. Thêm hộp cao 1,97 m tại X/Z (12,8; 12,6) để thử, bệ 1,02 m đã có để thử đứng kéo. Nướng lại depot_east.afnav với 7.667 điểm và 21.366 cạnh.
 - Godot 4.8 xác nhận leo thang lên/xuống offline và co-op, leo dưới mức đầu và chạy leo hộp cao, chọn đường thang và leo hộp của bot, đồng bộ tư thế người chơi khi chạy leo. Đã dựng ảnh hai tay bám và bot đạp vách. Bài Rừng Đêm và trang bị co-op qua. Test trèo cũ vẫn còn lỗi check_ceiling dòng 78 như bản trước, các ca trèo hộp qua với thời lượng mới. Chưa kiểm co-op qua hai máy thực.
 - Chạy lại từ thư mục ổ E. Qua DEPOT_SOLO_LADDER_UP_DOWN_OK, BOT_LADDER_AND_RUNNING_MANTLE_OK, DEPOT_COOP_LADDER_OK, COOP_SPRINT_SPACE_MANTLE_POSE_OK và COOP_BOT_CLIMB_POSE_OK. Hồ sơ cá nhân giữ nguyên SHA-256 sau khi chép.
+
+
+## Sửa hụt leo khi bấm phím sớm
+- Tái hiện ở bản ổ E bằng đường InputEventKey. Khi chạy về hộp 1,97 m và nhấn Space từ khoảng 2,1 m, bản trước nhảy thường rồi dừng ở chân hộp. Tiếp cận lệch hướng khoảng 29 độ cũng hụt, dù bám được khi đứng thẳng ở đúng tầm.
+- Chỉ khi đang giữ chạy tiến về một mép cao có thể leo, giữ lệnh nhảy tối đa 0,42 giây và thử bám lại trong lúc tiến. Nhảy trên nền trống vẫn phản hồi ngay. Bám khi có đà dùng tầm rộng hơn và thử sửa hướng nhẹ, vẫn kiểm tra hai bên mép, toàn bộ quỹ đạo, chỗ đứng và giới hạn cao. Dùng chung quy tắc bám với bot. Thêm biển Bục tập leo trên hộp 1,97 m của Bãi Tiếp Vận Đông.
+- Cập nhật bản ở ổ E. AimForge.exe trỏ Godot vào thư mục game hiện hành. Giao thức vẫn là 32 vì định dạng gói mạng giữ nguyên.
+- Kiểm lại trực tiếp từ ổ E qua DEPOT_EARLY_SPACE_AND_OBLIQUE_APPROACH_OK, COOP_SPRINT_SPACE_MANTLE_POSE_OK và COOP_BOT_CLIMB_POSE_OK. Bài nhảy dưới trần cũ check_ceiling vẫn báo lỗi dòng 78.

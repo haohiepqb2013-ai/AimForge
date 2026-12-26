@@ -5,6 +5,12 @@ func index(r):
 		if r.g.mission.trials[i].id=="depot_east":return i
 	return -1
 
+func send_key(g,slot,pressed):
+	var event=InputEventKey.new()
+	event.keycode=g.key(slot)
+	event.pressed=pressed
+	g._input(event)
+
 func run():
 	var h=add()
 	h.solo_menu()
@@ -69,6 +75,23 @@ func run():
 	pump(150)
 	assert(not pawn.climb and pawn.base.distance_to(low)<.12)
 	print("DEPOT_SOLO_LADDER_UP_DOWN_OK")
+	pawn.base=Vector3(12.8,0.,16.3)
+	h.g.cam.rotation=Vector3.ZERO
+	send_key(h.g,14,true)
+	send_key(h.g,0,true)
+	pump(3)
+	send_key(h.g,4,true)
+	send_key(h.g,4,false)
+	assert(pawn.pending_jump>0. and pawn.vy==0.)
+	pump(35)
+	assert(pawn.climb and pawn.climb.style==vault.WALL_STEP)
+	send_key(h.g,14,false)
+	send_key(h.g,0,false)
+	pump(65)
+	assert(not pawn.climb and absf(pawn.base.y-1.97)<.03)
+	var oblique=Vector3(.49,0.,-.87)
+	assert(vault.try_vault(terrain,h.layout.bounds,Vector3(12.5,0.,14.56),oblique,4.)!=null)
+	print("DEPOT_EARLY_SPACE_AND_OBLIQUE_APPROACH_OK")
 	var climber=h.g.squad.units[0]
 	pawn.base=Vector3(0.,0.,14.)
 	climber.actor.position=low+Vector3.UP*climber.LOCK_HEIGHT
@@ -135,15 +158,17 @@ func run():
 	print("DEPOT_COOP_LADDER_OK")
 	guest.base=Vector3(12.8,0.,16.3)
 	a.g.cam.rotation=Vector3.ZERO
-	a.g.actions[0]=true
-	a.g.actions[14]=true
-	for i in 26:
-		pump(1)
-		if guest.base.z<14.88:break
-	assert(guest.run_up.speed(Vector3.FORWARD)>=vault.RUN_SPEED)
-	a.game.action("jump")
-	a.g.actions.clear()
-	pump(20)
+	send_key(a.g,14,true)
+	send_key(a.g,0,true)
+	pump(5)
+	assert(guest.base.z>15.32)
+	send_key(a.g,4,true)
+	send_key(a.g,4,false)
+	pump(4)
+	assert(guest.pending_jump>0. or guest.climb)
+	pump(28)
+	send_key(a.g,14,false)
+	send_key(a.g,0,false)
 	assert(guest.climb and guest.climb.style==vault.WALL_STEP)
 	assert(not a.game.me.climb_pose.is_empty())
 	assert(int(a.game.me.climb_pose[0])==vault.WALL_STEP)

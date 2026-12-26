@@ -10,6 +10,8 @@ const WALL_STEP=2
 const LADDER=3
 const POSE_FIELDS=5
 const REACH=1.05
+const RUN_GRAB=1.26
+const INPUT_BUFFER=.42
 const THIN=1.0
 const VAULT_TIME=.44
 const MANTLE_TIME=.49
@@ -88,7 +90,7 @@ class RunUp:
 		var flat=Vector3(velocity.x,0.,velocity.z)
 		if sprinting and flat.length()>=RUN_SPEED:
 			recent=flat
-			remaining=.18
+			remaining=.27
 
 	func speed(direction: Vector3) -> float:
 		var flat=Vector3(direction.x,0.,direction.z).normalized()
@@ -146,20 +148,37 @@ static func stable(world,p):
 		if absf(world.ground_y(q,.18)-p.y)>.1801:return false
 	return true
 
+static func run_ledge_ahead(world,feet: Vector3,look: Vector3) -> bool:
+	var flat=Vector3(look.x,0.,look.z).normalized()
+	if flat.is_zero_approx():return false
+	for i in 11:
+		var y=top_at(world,feet+flat*(.52+.19*i),RUN_REACH)
+		if y>feet.y+STANDING_REACH:return true
+	return false
+
 static func try_vault(world,bounds,feet,forward,run_speed=0.):
+	var arc=find_arc(world,bounds,feet,forward,run_speed)
+	if arc or not world or run_speed<RUN_SPEED or not run_ledge_ahead(world,feet,forward):return arc
+	for angle in [.28,-.28,.55,-.55]:
+		arc=find_arc(world,bounds,feet,forward.rotated(Vector3.UP,angle),run_speed*cos(angle))
+		if arc:return arc
+	return null
+
+static func find_arc(world,bounds,feet,forward,run_speed):
 	if not world or world.forced_low(feet) or not world.clear_body(feet):return null
 	var dir=Vector3(forward.x,0,forward.z).normalized()
 	if dir.length_squared()<.99:return null
 	var limit=RUN_REACH if run_speed>=RUN_SPEED else STANDING_REACH
+	var reach=RUN_GRAB if run_speed>=RUN_SPEED else REACH
 	var near=0.
 	var top=-INF
-	for i in range(1,roundi(REACH/SAMPLE)+1):
+	for i in range(1,roundi(reach/SAMPLE)+1):
 		var y=top_at(world,feet+dir*(i*SAMPLE),limit)
 		if y<feet.y+MIN_VAULT_H-.0001:continue
 		near=i*SAMPLE
 		top=y
 		break
-	if near==0. or near>REACH+.0001:return null
+	if near==0. or near>reach+.0001:return null
 	var far=near
 	while far-near<=THIN+SAMPLE*.5 and absf(top_at(world,feet+dir*far,limit)-top)<.04:
 		far+=SAMPLE

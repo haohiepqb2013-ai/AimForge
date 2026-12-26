@@ -43,6 +43,7 @@ var climb
 var climb_weight=0.
 var climb_arms
 var climb_run_up=Vault.RunUp.new()
+var pending_climb_jump=0.
 var climb_pitch=0.
 
 func stop_climb():
@@ -57,6 +58,7 @@ var fall=preload("res://fall.gd").new()
 
 func reset_motion():
 	climb_run_up.remaining=0.
+	pending_climb_jump=0.
 	if is_instance_valid(climb_arms):climb_arms.hide()
 	prone.reset()
 	nearby_shot=0.
@@ -2322,6 +2324,7 @@ func start_climb():
 		var fighter=course.fight.player
 		if fighter.arm_disabled(2) or fighter.arm_disabled(3):climb=null
 	if not climb:return false
+	pending_climb_jump=0.
 	climb_run_up.remaining=0.
 	fall=preload("res://fall.gd").new()
 	lower_scope()
@@ -2334,6 +2337,18 @@ func start_climb():
 	travel.quiet_jump=false
 	radio.foley(cam,"swing",.48)
 	return true
+
+func step_climb_jump_buffer(dt: float):
+	if pending_climb_jump<=0.:return
+	if jump_y>0. or vy!=0. or prone.weight>.02 or travel.remaining>0. or unavailable() or (combat() and course.fight.player.limp()):
+		pending_climb_jump=0.
+		return
+	pending_climb_jump=maxf(0.,pending_climb_jump-dt)
+	if held(14) and held(0):
+		if start_climb():return
+		if pending_climb_jump>0.:return
+	travel.quiet_jump=held(5)
+	vy=5.6
 
 func step_climb(dt,quiet):
 	var previous=climb.elapsed
@@ -2383,6 +2398,7 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 		motion.anchor()
 		return
 	if combat() and (course.fight.player.hp<=0 or (squad.single() and course.phase==DuelCourse.Phase.DOWN)):return
+	step_climb_jump_buffer(dt)
 	if climb:
 		step_climb(dt,requested_low)
 		return
@@ -2614,6 +2630,9 @@ func _input(e):
 			course.fight.player.press_treatment()
 		if i==4 and mode!=3 and elapsed>=0 and prone.weight<=.02 and jump_y<=0 and vy<=0 and travel.remaining<=0 and not motion.locked_center() and not unavailable() and (not combat() or not course.fight.player.limp()):
 			if start_climb():return
+			if terrain and held(14) and held(0) and Vault.run_ledge_ahead(terrain,base_pos,-cam.global_basis.z):
+				pending_climb_jump=Vault.INPUT_BUFFER
+				return
 			travel.quiet_jump=held(5)
 			vy=5.6
 		if i==9:

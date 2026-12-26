@@ -220,6 +220,7 @@ func build(g):
 		sky_mat.set_shader_parameter("night",false)
 		env.sky.sky_material=sky_mat
 		build_depot_backdrop(g)
+		depot_climb_sign(g)
 	g.cam.far=maxf(200.,bounds.size.length()*1.5)
 	if terrain:terrain.build(g)
 	var batches={}
@@ -308,6 +309,16 @@ func build_depot_backdrop(g):
 		var form=Transform3D(Basis(Vector3.UP,col*1.22),Vector3(-26.+8.4*col,-.08,-31.6-float(col%3)*1.3))
 		tree.transform=terrain.geo.asset_frame([key,form,Vector3(4.7,8.5+float(col%3)*1.7,4.7)],tree.mesh.get_aabb())
 		tree.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func depot_climb_sign(g):
+	var sign_board=Label3D.new()
+	sign_board.text="BỤC TẬP LEO\n%s + %s → %s"%[g.key_label(g.key(14)),g.key_label(g.key(0)),g.key_label(g.key(4))]
+	sign_board.font_size=44
+	sign_board.pixel_size=.006
+	sign_board.outline_size=6
+	sign_board.modulate=Color("#ffe5a8")
+	sign_board.position=Vector3(12.8,1.43,13.907)
+	g.arena.add_child(sign_board)
 
 func build_skyline(groups):
 	# Decorative geometry remains outside the playable rectangle.
