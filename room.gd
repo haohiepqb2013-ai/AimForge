@@ -2,7 +2,7 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=32
+const VERSION=34
 var solo=false
 var selecting=false
 const DEFAULT_KIT=[0,2,5]
@@ -610,7 +610,7 @@ func receive(peer,p):
 			if not game and p[1]==epoch:
 				result.clear()
 				lobby()
-		"state","fx","visual_hit","bots","blast","impact","floor","cue","loose","taunt","drill","intel","tree_fx","trees_broken":
+		"state","fx","visual_hit","bots","blast","impact","floor","cue","loose","taunt","drill","intel","tree_fx","trees_broken","ballistic_visual","surface_visual","death_visual":
 			if game and p[1]==epoch:game.receive_state(p)
 
 func tick(dt):

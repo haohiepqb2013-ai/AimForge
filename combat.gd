@@ -669,6 +669,10 @@ func strike(c,human,zone,melee=0,pellets=false,contact=[],fired=-1):
 	if amount>0:g.radio.combat_audio.hurt(g.cam if human else c.actor,amount,victim.hp<=0,victim.hp<=22)
 
 	if victim.hp<=0:
+		var impact_axis: Vector3=contact[1] if contact.size()>1 else (g.cam.position-c.actor.position).normalized()
+		var impulse=clampf(float(amount)/90.,.18,1.)
+		if human:g.death_view.begin(g,c,c.actor.position,g.cam.position,impact_axis,impulse,true)
+		else:c.set_death_impulse(impact_axis,impulse)
 		if human and g.review and g.review.active:g.review.death(c,zone,melee>0 and not pellets)
 		finish_down(c,human)
 		return ("Bạn bị hạ" if human else "Hạ bot")+("  ·  Trúng đầu" if zone==0 else "  ·  "+LABELS[zone])

@@ -42,8 +42,8 @@ func panel(position:Vector2,parent:Node,z:int):
 	style.set_corner_radius_all(7)
 	style.content_margin_left=12
 	style.content_margin_right=12
-	style.content_margin_top=8
-	style.content_margin_bottom=8
+	style.content_margin_top=6
+	style.content_margin_bottom=6
 	box.add_theme_stylebox_override("panel",style)
 	box.theme=g.interface_theme
 	parent.add_child(box)
@@ -93,11 +93,12 @@ func recorded_tick():
 	if now<next_read and is_instance_valid(card) and card.is_inside_tree():return
 	next_read=now+500000
 	if not is_instance_valid(card) or not card.is_inside_tree():
-		card=panel(Vector2(14,147),g.ui,22)
+		card=panel(Vector2(14,122),g.ui,22)
+		card.modulate.a=.91
 		card.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		readout=Label.new()
 		readout.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		readout.add_theme_font_size_override("font_size",13)
+		readout.add_theme_font_size_override("font_size",12)
 		card.add_child(readout)
 	var lines=PackedStringArray()
 	if flags&1:lines.append("%d FPS"%Engine.get_frames_per_second())
@@ -113,6 +114,9 @@ func recorded_tick():
 	if flags&8:lines.append("Draw calls   %d"%Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	if flags&16:lines.append("Primitive   %d"%Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	if flags&32:lines.append("VRAM Godot   %.1f MiB"%(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)/1048576.))
-	readout.text="\n".join(lines)
+	var rows=PackedStringArray()
+	for i in range(0,lines.size(),2):
+		rows.append(lines[i]+("   •   "+lines[i+1] if i+1<lines.size() else ""))
+	readout.text="\n".join(rows)
 	card.size=Vector2.ZERO
 	card.show()

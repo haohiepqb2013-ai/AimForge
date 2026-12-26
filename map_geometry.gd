@@ -54,7 +54,7 @@ class Piece:
 		var axis=(local_hit/local.size).abs().max_axis_index()
 		var n=Vector3.ZERO
 		n[axis]=1. if local_hit[axis]>0. else -1.
-		return [frame*local_hit,(frame.basis*n).normalized()]
+		return [frame*local_hit,(frame.basis*n).normalized(),material]
 
 static func bin_at(p):
 	return Vector2i(floori(p.x/BIN),floori(p.z/BIN))

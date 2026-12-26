@@ -221,7 +221,9 @@ func input(e,code):
 			if i==13 and not e.is_echo():action("treat_press")
 			if i==15:action("knife")
 			if i==16:action("quick")
-		elif i==13:action("treat_release")
+		else:
+			g.release_action(i)
+			if i==13:action("treat_release")
 		break
 
 func action(cmd,arg=0):
@@ -232,7 +234,7 @@ func controls(cmd="",arg=0):
 	if not menu and not g.gear.menu and not workshop.opened() and not workshop.installing:
 		for i in 15:
 			if g.raw_held(i):mask|=1<<i
-	if g.opt("Prone toggle"):mask|=1<<15
+	if not menu and not g.gear.menu and not workshop.opened() and not workshop.installing and g.actions.get(5,false):mask|=1<<15
 	seq+=1
 	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),0,me.gun]
 	if g.room.coop:
@@ -345,7 +347,31 @@ func aid_teammate(medic):
 	emit_sound(nearest.id,"heal")
 	return true
 
+func death_visual(source,target,course,amount,contact):
+	var shooter=g.room.game.actor_for(source) if g.room.coop else (units[source].c if units.has(source) else null)
+	if not shooter:return
+	var here=units[target].eye() if target>0 and units.has(target) else course.actor.global_position
+	var there=shooter.actor.global_position
+	var direction: Vector3=contact[1] if contact.size()>1 else (here-there).normalized()
+	var force=clampf(float(amount)/90.,.18,1.)
+	var packet=["death_visual",g.room.epoch,target,there,here,direction,force]
+	g.room.broadcast(packet)
+	receive_state(packet)
+
 func receive_state(p):
+	if p[0]=="death_visual":
+		if p.size()!=7:return
+		var victim=g.room.game.actor_for(p[2]) if g.room.coop else (units[p[2]].c if units.has(p[2]) else null)
+		if victim:victim.set_death_impulse(p[5],p[6])
+		if p[2]==g.room.uid:g.death_view.begin(g,victim,p[3],p[4],p[5],p[6],false)
+		return
+	if p[0]=="ballistic_visual":
+		if not g.room.host and p.size()==6 and p[3] is PackedVector3Array:
+			for direction in p[3]:g.bullets.paint_shot(g,p[2],direction,p[4],p[5])
+		return
+	if p[0]=="surface_visual":
+		if not g.room.host and p.size()==5:g.bullets.paint_impact(g,p[2],p[3],p[4])
+		return
 	if p[0]=="confirmed":
 		if me and me.id==p[2]:
 			g.hit_mark=.14
@@ -566,7 +592,7 @@ func tick(dt):
 	g.clock=maxf(0.,g.room.duration-maxf(0.,elapsed))
 	g.cue.text=ended if ended!="" else ("Đang tải sân…" if waiting or not received else (str(ceili(-elapsed)) if elapsed<0 else ""))
 	if not received:return
-	if not g.room.host:g.bullets.hud(g)
+	if not g.room.host:g.bullets.recorded_tick(g,dt)
 	g.casings.tick(dt)
 	var entering=elapsed<0
 	var t=clampf(1.+elapsed/3.,0.,1.)

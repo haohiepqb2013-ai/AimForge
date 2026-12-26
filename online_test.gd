@@ -382,6 +382,10 @@ func coop_checks(h,a,b,others):
 	host.pose(.01)
 	h.game.attack(-1,2,Vector3(0,1.6,4),Vector3.FORWARD,false)
 	pump(54)
+	assert(h.game and h.game.ended=="Thất bại", "Giữ cảnh hạ gục trước khi hiện kết quả")
+	for i in 105:
+		pump(1)
+		if not h.game and not a.game and not b.game:break
 	assert(not h.game and not a.game and not b.game)
 	assert(not h.result.won and not a.result.won and not b.result.won and h.best()==0)
 	print("COOP_OCCLUSION_SPECTATE_WIPE_OK")

@@ -9,7 +9,6 @@ var last_bots=-1
 var poses=[]
 var latest_seed=-1
 var pellet_dirs=[]
-var traces={}
 var last_hit={}
 var eliminated={}
 var forest
@@ -169,7 +168,7 @@ func resolve_combat(dt):
 	if not win and not living().is_empty():return
 	ended="Qua ải" if win else "Thất bại"
 	report={"won":win,"ms":maxi(1,roundi(elapsed*1000.)),"cleared":g.squad.progress,"scores":scores.duplicate(true)}
-	delay=.75
+	delay=2.2 if not win else .75
 	g.room.broadcast(frame())
 	g.room.broadcast(bot_frame())
 
@@ -203,10 +202,6 @@ func tick(dt):
 	if forest:
 		forest.trees.tick(dt,elapsed)
 		forest.grass.tick(self,dt,forest.trees.wind)
-	for pair in traces.values():
-		if pair[1]>0:
-			pair[1]-=dt
-			pair[0].visible=pair[1]>0
 	if g.room.drill>=0:
 		var progress=practice.score_text(me.id) if practice and me else ("%d hạ gục"%me.kills if me else "Quan sát")
 		g.squad.badge.text="%d người tập • Đồng đội có thể trúng đạn"%units.size()
@@ -411,6 +406,7 @@ func receive_state(p):
 
 			if p[3]=="land" and p.size()>4:preload("res://fall.gd").sound(listener,g.radio,clampi(p[4],0,2))
 			else:g.radio.foley(listener,p[3],.92)
+		"ballistic_visual","surface_visual","death_visual":super.receive_state(p)
 		"blast":show_blast(p)
 		"impact":
 			last_hit={"source":p[2],"victim":p[3],"zone":p[4],"hp":p[5]}
@@ -469,6 +465,7 @@ func damage(source,target,zone,gun,amount,contact=[],melee=false):
 	if body.hp<=0:return true
 	var dealt=body.hurt(zone,gun,amount)
 	confirm_visual(target,c,zone,-1 if melee else gun,dealt,amount,contact)
+	if body.hp<=0:death_visual(source,target,c,dealt,contact)
 	if target<0:
 		if body.hp<=0:
 			c.set_phase(c.Phase.DOWN,1.68)
@@ -529,26 +526,3 @@ func show_blast(p):
 	if p[3]!=5:return
 	latest_seed=p[7]
 	pellet_dirs=g.gear.pattern(p[6],latest_seed,p[9] if p.size()>9 else 1.)
-	if not g.opt("Flash"):return
-	if not traces.has(id):
-		var node=MultiMeshInstance3D.new()
-		var batch=MultiMesh.new()
-		batch.transform_format=MultiMesh.TRANSFORM_3D
-		batch.mesh=BoxMesh.new()
-		var mat=StandardMaterial3D.new()
-		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color=Color("ffc983")
-		batch.mesh.material=mat
-		batch.instance_count=pellet_dirs.size()
-		node.multimesh=batch
-		g.arena.add_child(node)
-		traces[id]=[node,0.]
-	var trail=traces[id]
-	trail[0].visible=true
-	trail[1]=.075
-	for i in pellet_dirs.size():
-		var dir=pellet_dirs[i]
-		var length=p[8][i]
-		var start=minf(length,.65)
-		var basis=Basis(Quaternion(Vector3.BACK,dir)) * Basis.from_scale(Vector3(.008,.008,maxf(.001,length-start)))
-		trail[0].multimesh.set_instance_transform(i,Transform3D(basis,p[5]+dir*(length+start)*.5))

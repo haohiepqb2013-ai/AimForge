@@ -60,6 +60,8 @@ class Casings:
 
 	var terrain
 	var anchors={}
+	var airborne=[]
+	var next_shell=0
 
 	func _init(arena,site=null):
 		terrain=site
@@ -71,16 +73,26 @@ class Casings:
 		batch.transform_format=MultiMesh.TRANSFORM_3D
 		batch.use_colors=true
 		var shell=CylinderMesh.new()
-		shell.top_radius=.021
-		shell.bottom_radius=.021
-		shell.height=.103
+		shell.top_radius=.0072
+		shell.bottom_radius=.0082
+		shell.height=.042
 		shell.radial_segments=8
 		var brass=StandardMaterial3D.new()
 		brass.vertex_color_use_as_albedo=true
-		brass.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		brass.roughness=.37
+		brass.metallic=.67
 		shell.material=brass
 		batch.mesh=shell
 		mesh.multimesh=batch
+		for i in 12:
+			var falling=MeshInstance3D.new()
+			falling.mesh=shell
+			falling.material_override=brass.duplicate()
+			falling.material_override.albedo_color=Color("#c8a36a")
+			falling.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			arena.add_child(falling)
+			falling.hide()
+			airborne.append({"node":falling,"time":0.})
 
 	func cell(p):
 		var tile=Vector2i(floori(p.x/CELL),floori(p.z/CELL))
@@ -98,8 +110,16 @@ class Casings:
 		expires=INF
 		dirty=false
 		mesh.multimesh.visible_instance_count=0
+		for record in airborne:
+			record.time=0.
+			record.node.hide()
 
 	func drop(p):
+		var record=airborne[next_shell]
+		next_shell=(next_shell+1)%airborne.size()
+		var angle=next_shell*2.39996
+		record.merge({"time":.93,"pos":p+Vector3(cos(angle)*.24,1.22,sin(angle)*.24),
+			"velocity":Vector3(cos(angle)*.87,.62,sin(angle)*.87),"floor":p.y,"spin":angle},true)
 		var key=cell(p)
 		if terrain:anchors[key]=Vector3(p.x,terrain.ground_y(p),p.z)
 		var item=cells.get(key,Vector2(0,0))
@@ -120,6 +140,17 @@ class Casings:
 		return false
 
 	func tick(dt):
+		for record in airborne:
+			if record.time<=0.:continue
+			record.time=maxf(0.,record.time-dt)
+			record.velocity.y-=9.80665*dt
+			record.pos+=record.velocity*dt
+			if record.pos.y<=record.floor+.008:
+				record.pos.y=record.floor+.008
+				record.velocity=Vector3(record.velocity.x*.49,absf(record.velocity.y)*.31,record.velocity.z*.49)
+			record.node.position=record.pos
+			record.node.rotation=Vector3(record.time*8.+record.spin,record.spin,record.time*12.)
+			record.node.visible=record.time>0.
 		now+=dt
 		if now>=expires:
 			expires=INF
@@ -159,7 +190,7 @@ class Casings:
 							h=ref.y
 					y=h
 				var axis=Basis(Vector3.UP,theta)*Basis(Vector3.RIGHT,PI*.5)
-				batch.set_instance_transform(idx,Transform3D(axis,Vector3(p.x,y+.028,p.y)))
+				batch.set_instance_transform(idx,Transform3D(axis,Vector3(p.x,y+.008,p.y)))
 				batch.set_instance_color(idx,Color("ffb52e") if item.x>=LIMIT else Color("b69254"))
 				idx+=1
 

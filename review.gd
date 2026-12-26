@@ -207,18 +207,17 @@ func describe(e):
 	return "Từ %s, %.1f m, %s%s  •  Bạn đang %s, mức %s (3 s cuối cao nhất: %s)"%[e.side,e.dist,e.gun," (đầu)" if e.head else "",e.pose,NOISE[e.noise],NOISE[e.loud]]
 
 func _show_card(e):
+	if g.mission.active or (g.online() and g.room.coop):return
 	if is_instance_valid(card):card.queue_free()
-	card=g.panel(240,480,800,84,Color(.03,.06,.1,.92))
+	card=g.hud_card(404,534,472,62)
 	card.z_index=6
-	for row in [[describe(e),8,15,36],[e.cause,45,18,31]]:
-		var l=g.label("",14,row[1],row[2])
-		l.reparent(card,false)
-		l.position=Vector2(14,row[1])
-		l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		l.clip_text=true
-		l.size=Vector2(772,row[3])
-		l.text=row[0]
-	card_left=4.
+	var details="Rơi %.1f m"%e.dist if e.side=="" else "%s   •   %.1f m   •   %s"%[e.side.capitalize(),e.dist,e.gun]
+	for row in [[details,7,13],[e.cause,27,15]]:
+		var line=g.label(row[0],418,534+row[1],row[2])
+		line.reparent(card,true)
+		line.size.x=444
+		line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	card_left=3.2
 
 func rate(pair):
 	return float(pair[0])/pair[1] if pair[1]>0 else 0.

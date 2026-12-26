@@ -559,7 +559,8 @@ func build(g):
 func eye_position(base,jump,crouch,offset):
 	var head=base+Vector3.UP*(1.65-crouch+jump)
 	var eye=lean(head,head+offset)
-	eye.y=maxf(eye.y,base.y+minf(EYE_MIN,1.65-crouch))
+	var lower=1.65-crouch+minf(0.,offset.y)
+	eye.y=maxf(eye.y,base.y+maxf(.20,minf(EYE_MIN,lower)))
 	return eye
 
 func lean(head,goal):

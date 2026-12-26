@@ -4,6 +4,8 @@ const F=preload("res://flight.gd")
 var rounds=[]
 var previous={}
 var indicator
+var visuals
+const Effects=preload("res://ballistic_visuals.gd")
 
 # Deterministic gusts use the match clock on both peers. Wind is sampled at launch.
 static func wind(t:float)->Vector3:
@@ -20,10 +22,26 @@ func hud(g):
 		var across=wind(g.elapsed).dot(g.cam.global_basis.x)
 		indicator.text="Gió ngang  %s  %.1f m/s    •    Tâm %d m"%["→" if across>=0 else "←",absf(across),F.ZERO[g.active_weapon]]
 
+func setup_visuals(g):
+	visuals=Effects.new()
+	visuals.setup(g.arena)
+
+func paint_shot(g,origin,direction,id,air):
+	if visuals:visuals.shot(origin,direction,id,air)
+
+func paint_impact(g,point,normal,tag):
+	if visuals and g.visual("Decals"):visuals.impact(point,normal,tag)
+
 func fire(g,source,gun,o,axis,rays,variant=-1):
 	Recorder.event(0)
 	var group={"count":rays.size(),"hit":false,"axis":axis}
 	var limit=g.custom.bounds.size.length()+8. if g.custom else 100.
+	var flight_id=gun if variant<0 else variant
+	var air=wind(g.elapsed)
+	var visible_rays=PackedVector3Array(rays)
+	for ray in visible_rays:paint_shot(g,o,ray,flight_id,air)
+	if g.online():
+		g.room.broadcast(["ballistic_visual",g.room.epoch,o,visible_rays,flight_id,air])
 	for ray in rays:
 		rounds.append({"source":source,"gun":gun,"id":gun if variant<0 else variant,"o":o,"axis":ray,"wind":wind(g.elapsed),"age":0.,"d":0.,"limit":limit,"group":group})
 
@@ -53,6 +71,7 @@ func tick(g,dt):
 
 func recorded_tick(g,dt):
 	hud(g)
+	if visuals:visuals.tick(dt,g.course)
 	if dt<=0 or (g.online() and not g.room.host):return
 	if rounds.is_empty():
 		previous.clear()
@@ -119,6 +138,11 @@ func advance(g,m,actors,current,r,dt):
 				r.group.hit=true
 				return true
 		if checker.blocked(a,p):
+			var surface=checker.surface_contact(a,p)
+			if not surface.is_empty():
+				var tag=surface[2] if surface.size()>2 else "concrete"
+				paint_impact(g,surface[0],surface[1],tag)
+				if m:g.room.broadcast(["surface_visual",g.room.epoch,surface[0],surface[1],tag])
 			if not m and r.source==0:checker.impact(r.o,r.axis,r.gun,r.wind,r.d,d)
 			return true
 		if r.source>=0 and (not m or g.room.coop):
@@ -143,7 +167,9 @@ func advance(g,m,actors,current,r,dt):
 					var u=m.units[victim]
 					var dealt=u.body.hurt(zone,r.gun,amount)
 					m.confirm_visual(victim,u.c,zone,r.gun,dealt,amount,contact)
-					if u.body.hp<=0:m.units[r.source].kills+=1
+					if u.body.hp<=0:
+						m.units[r.source].kills+=1
+						m.death_visual(r.source,victim,u.c,dealt,contact)
 					var msg=["confirmed",g.room.epoch,r.source]
 					g.room.broadcast(msg)
 					m.receive_state(msg)

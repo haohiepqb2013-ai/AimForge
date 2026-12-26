@@ -123,7 +123,7 @@ func _init(owner,number,pos):
 	c.actor.visible=false
 
 func eye():
-	var shift=Vector3(lean.x*.67,1.65+jump-crouch+.43*lean.y,0).rotated(Vector3.UP,yaw)
+	var shift=Vector3(lean.x*.67,1.65+jump-crouch+g.Prone.EYE_LEAN_HEIGHT*lean.y,0).rotated(Vector3.UP,yaw)
 	if g.terrain:return g.terrain.eye_position(base,jump,crouch,shift-Vector3.UP*(1.65+jump-crouch))
 	return c.slide(base,base+shift,.20)
 
@@ -228,6 +228,7 @@ func start_climb(direction: Vector3) -> bool:
 	if climb and climb.style and (body.arm_disabled(2) or body.arm_disabled(3)):climb=null
 	if not climb:return false
 	pending_jump=0.
+	prone.cancel_hold(down(15))
 	climb_pose=climb.pose_data()
 	run_up.remaining=0.
 	lean=Vector2.ZERO
@@ -345,21 +346,20 @@ func simulate(dt):
 	if clip[gun]==0 and (not twin or off_clip==0) and auto_load and cooldown<=0:command("reload",0)
 	var axes=Vector2(int(down(3))-int(down(2)),int(down(0))-int(down(1))).normalized()
 	var low=wants_low()
-	var request=down(8) and down(1) and (down(5) or crouch>=.50 or prone.latched)
 	var medical_seat=body.requests_treatment_seat() and down(5) and not down(14) and not dragged
 	var staying_down=body.field_dressing and prone.weight>=.80 and not down(14)
 	var forced=dragged or ((staying_down or body.disabled_legs()) and not medical_seat)
-	prone.update(dt,request and not medical_seat,down(15),down(14) or medical_seat,grounded,forced)
+	var lying=prone.hold_request(dt,down(15),grounded and not down(14) and not medical_seat)
+	prone.update(dt,lying,false,down(14) or medical_seat,grounded,forced)
 	if medical_seat:axes=Vector2.ZERO
 	var crawling=prone.weight>.02
-	if request:axes.y=maxf(0.,axes.y)
-	var free_lean=down(8) and not down(14) and not crawling and not request
+	var free_lean=down(8) and not down(14) and not crawling
 	var tilt=axes if free_lean else Vector2(int(down(7))-int(down(6)),0)
-	if low:tilt.y=0.
+	if low:tilt.y=g.Prone.peek_depth(tilt.y) if not medical_seat else 0.
 	if crawling:tilt=Vector2.ZERO
 	if free_lean:axes=Vector2.ZERO
 	lean=lean.move_toward(tilt,dt*6.)
-	if travel.step(dt,down(5) and not crawling and not request,velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
+	if travel.step(dt,down(5) and not crawling,velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
 		g.room.game.emit_sound(id,"skid")
 	var sliding=travel.remaining>0
 	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if low else 0.)),dt*7.)
