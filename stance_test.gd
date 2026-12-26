@@ -38,6 +38,11 @@ func checks(game,pawn):
 	assert(pawn.prone.weight>.92 and pawn.crouch>1.25)
 	key(game,5,false)
 	pump(37)
+	assert(pawn.prone.weight>.92 and pawn.crouch>1.25)
+	key(game,5,true)
+	pump(30)
+	key(game,5,false)
+	pump(37)
 	assert(pawn.crouch>.58 and pawn.crouch<.68 and pawn.prone.weight<.03)
 
 func run():
@@ -101,5 +106,5 @@ func run():
 	var guest=h.game.units[a.uid]
 	checks(a.g,guest)
 	assert(a.game.me.crouch>.58 and a.game.me.prone.weight<.03)
-	print("COOP_C_HOLD_CTRL_PEEK_OK")
+	print("COOP_C_HOLD_LATCH_CTRL_PEEK_OK")
 	quit()

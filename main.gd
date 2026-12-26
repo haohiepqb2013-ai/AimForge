@@ -1098,7 +1098,7 @@ func settings():
 		ui.add_child(impact_toggle)
 	if active_tab==3:
 		binding_menu()
-		label("Giữ %s để nằm  •  Khi ngồi, %s + %s / %s để nhô / cúi đầu"%[key_label(key(5)),key_label(key(8)),key_label(key(0)),key_label(key(1))],96,705,15,DIM)
+		label("Giữ %s để bật/tắt nằm  •  Khi ngồi, %s + %s / %s để nhô / cúi đầu"%[key_label(key(5)),key_label(key(8)),key_label(key(0)),key_label(key(1))],96,705,15,DIM)
 	if active_tab==4:
 		label("Băng đạn    P9  15    •    V12  32    •    ARC  30    •    L40  12    •    S7  5    •    SG8  8",686,545,13,accent)
 		btn("Phụ kiện vũ khí",686,565,330,gear.attachments_menu.bind(int(opt("Weapon"))),true,38)
@@ -2473,6 +2473,7 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	var medical_seat=body and body.requests_treatment_seat() and requested_low and not run
 	var staying_down=body and body.field_dressing and prone.weight>=.80 and not run
 	var forced=(staying_down or (body and body.disabled_legs())) and not medical_seat
+	if run or medical_seat:prone.cancel_hold(actions.get(5,false))
 	var lying=prone.hold_request(dt,actions.get(5,false),grounded and not run and not medical_seat)
 	prone.update(dt,lying,false,run or medical_seat,grounded,forced)
 	var crawling=prone.weight>.02
@@ -2643,6 +2644,12 @@ func _input(e):
 	if room and room.voice.input(e,code):
 		get_viewport().set_input_as_handled()
 		return
+	if death_view.waiting(self):
+		if code==KEY_SPACE and e.pressed:
+			death_view.stop(self)
+			if not online():finish()
+			get_viewport().set_input_as_handled()
+		return
 	if online():
 		room.game.input(e,code)
 		return
@@ -2795,7 +2802,7 @@ func recorded__process(dt):
 	if not mission.active:clock-=dt
 	age+=dt
 	cooldown-=dt
-	if mode!=3:
+	if mode!=3 and not death_view.waiting(self):
 		var axes=Vector2(int(held(3))-int(held(2)),int(held(0))-int(held(1)))
 		var lateral=int(held(7))-int(held(6))
 		move_player(dt,axes,held(8),raw_held(5),lateral)
@@ -2829,7 +2836,7 @@ func recorded__process(dt):
 	if mode in [0,2] and bullets.visuals:bullets.visuals.tick(dt,self,paint_range_contact)
 	pose_bot(dt)
 	if training:training.tick(dt)
-	if not mission.active and clock<=0:
+	if not mission.active and clock<=0 and not death_view.waiting(self):
 		finish()
 func finish():
 	if mission.active:
@@ -3532,9 +3539,13 @@ func verify_duel_health():
 	assert(rules.player.meds==3 and rules.enemy.meds==3)
 	rules.strike(c,true,0)
 	assert(rules.player.hp==0 and rules.rounds==[1,1])
-	c.tick(1.72)
-	assert(rules.player.hp==100 and rules.enemy.hp==100)
-	finish()
+	squad.tick(1.72)
+	assert(rules.player.hp==0 and death_view.waiting(self))
+	var continue_key=InputEventKey.new()
+	continue_key.keycode=KEY_SPACE
+	continue_key.pressed=true
+	_input(continue_key)
+	assert(not playing and not death_view.active)
 	assert(history[0][16]=="health" and history[0][17]==1 and history[0][18]==1)
 	print("DUEL_HEALTH_OCCLUSION_MEDIC_AND_AMMO_OK")
 func verify_movement():
@@ -3673,8 +3684,13 @@ func verify_preview():
 	first.fight.strike(first,true,0)
 	squad.tick(1.8)
 	for c in squad.units:
-		assert(c.fight.player==first.fight.player and c.fight.player.hp==100 and c.fight.enemy.hp==100)
-	finish()
+		assert(c.fight.player==first.fight.player and c.fight.player.hp==0)
+	assert(death_view.waiting(self))
+	var continue_key=InputEventKey.new()
+	continue_key.keycode=KEY_SPACE
+	continue_key.pressed=true
+	_input(continue_key)
+	assert(not playing)
 	put("Waves",false)
 	put("Bots",1)
 	put("Damage",false)

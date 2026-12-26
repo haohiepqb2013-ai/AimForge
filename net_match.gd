@@ -190,6 +190,13 @@ func input(e,code):
 		return
 	if code in [KEY_F7,KEY_F8] and e.pressed:
 		if g.radio.shortcut(e):return
+	var death_camera=g.death_view
+	if death_camera.active and watching:
+		var movement=code in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SHIFT,KEY_C,KEY_SPACE,KEY_V,KEY_Q,KEY_E]
+		if e is InputEventMouseMotion or (movement and e.pressed):
+			g.cam.global_transform=death_camera.camera.global_transform
+			death_camera.stop(g)
+			fly=code not in [KEY_V,KEY_Q,KEY_E]
 	if e is InputEventMouseMotion and (not watching or fly):
 		if not watching and me and me.body.field_dressing and me.body.heal>0.:return
 		var delta=e.screen_relative*deg_to_rad(g.mouse_ads_rate() if not watching else g.rate(g.opt("Game"),g.sens))
@@ -604,6 +611,7 @@ func tick(dt):
 			u.c.actor.position+=u.entry_offset(t)
 		elif u.entry and not u.entry.done:u.entry.sample(1.)
 	if not me or me.body.hp<=0:
+		if g.death_view.active:g.death_view.seen_network_down=true
 		workshop.close()
 		spectator(dt)
 		if me and me.body.fell:g.cue.text="Rơi từ độ cao"
@@ -612,6 +620,8 @@ func tick(dt):
 		g.cam.rotation=me.view()
 		g.weapon.visible=false
 		g.reticle.visible=false
-	else:first_person(dt)
+	else:
+		if g.death_view.seen_network_down:g.death_view.stop(g)
+		first_person(dt)
 	if g.room.solo:return
 	g.hud.text="ONLINE     /     %02d s      •      %d còn sống      •      Esc   Tùy chọn"%[ceili(g.clock),living().size()]

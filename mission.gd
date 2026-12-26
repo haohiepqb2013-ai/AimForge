@@ -115,7 +115,7 @@ func hud_text():
 
 # Evaluate after a complete shot (including its noise and all SG8 pellets).
 func check_end():
-	if not active or not g.squad:return false
+	if not active or not g.squad or g.death_view.waiting(g):return false
 	var dead=g.squad.units[0].fight.player.hp<=0
 	if not dead and g.squad.progress<g.squad.quota:return false
 	var stage=stages[selected]

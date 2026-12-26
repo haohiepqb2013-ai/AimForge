@@ -467,3 +467,10 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - Đã chạy Godot 4.8: smoke AIMFORGE_TEST_OK, flight LEAD_WIND_OK và FLIGHT_OK, bài tư thế offline/bot/co-op loopback, bài Bãi Tiếp Vận Đông với thang và trèo có đà offline/co-op. Đã mở renderer Compatibility ở 1280×720 trên RTX 4050 để kiểm cuộn Cài đặt, đầu đạn đi theo Flight, vỏ đạn, dấu kim loại và góc thấy hai điểm của camera.
 - Smoke chạy trực tiếp tại E:/đại ka test/AimForge đạt AIMFORGE_TEST_OK. Bài online_test đạt hồi quy loopback, gồm phòng, giao tranh, ngắm cam đồng đội, chờ cảnh hạ gục trước khi kết thúc và bắn nhầm đồng đội.
 - Bài vault_test còn lỗi assertion tại check_ceiling khi thử nhảy liên tiếp dưới trần thấp, các ca khác trong bài đó có marker thành công. Chưa nghiệm thu camera, vết đạn và kiểu ngã trên tất cả map, chưa thử qua hai máy vật lý.
+
+## Giữ tư thế nằm, camera hạ gục và vết đạn
+
+- Giữ phím Ngồi khoảng 0,36 giây để bật tư thế nằm, thả phím vẫn nằm. Giữ lần nữa để thoát nằm, hoặc dùng Chạy nhanh để đứng dậy nếu chân còn hoạt động. Nhấn nhanh vẫn theo cấu hình Ngồi. Ctrl + W/S khi ngồi vẫn nhô/cúi đầu.
+- Camera hạ gục chọn một góc cố định, ưu tiên thử phía sau người bắn rồi đến các góc ngang hoặc cao. Offline và nhiệm vụ chơi một mình giữ cảnh tới Space để xem kết quả. Mô phỏng tiếp tục trong lúc chờ. Co-op giữ góc tới khi người xem điều khiển bằng chuột hoặc phím quan sát, hồi sinh hay hết trận. Space trong co-op vẫn là phím bay lên khi quan sát tự do.
+- Vết đạn nhỏ hơn, mép mẻ và vành tối tùy bề mặt. Các phát sát nhau trên cùng vật liệu, cùng mặt phẳng và hướng pháp tuyến dùng lại dấu cũ. Hai mặt đối diện vẫn có dấu riêng. Giao thức phòng lên 35 do thay đổi hành vi phím giữ.
+- Bài Godot 4.8 kiểm nhóm tám phát sát nhau, phát xa và mặt đối diện. Đã kiểm Duel offline và nhiệm vụ solo giữ góc trên ba giây mà mô phỏng vẫn chạy, Space mở kết quả. Hai cửa sổ logic ENet trên cùng máy kiểm khách co-op giữ góc rồi dùng chuột và Space để bay quan sát. Bài tư thế qua offline, bot và co-op. OpenGL Compatibility trên RTX 4050 hiển thị dấu kim loại và góc camera có cả hai điểm. Smoke tại ổ E đạt AIMFORGE_TEST_OK. Chưa kiểm tra trên hai máy vật lý.

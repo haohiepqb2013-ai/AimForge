@@ -260,6 +260,10 @@ func check_pass(origin,dir,stop,hit_surface=false):
 func tick(dt):
 	joke_tick(dt)
 	var lead=units[0].fight
+	if g.death_view.waiting(g):
+		for c in units:
+			c.tick_scheduled(dt)
+		return
 	if g.mission.active and (loss_timer>0. or progress>=quota):return
 	if loss_timer>0.:
 		loss_timer=maxf(0.,loss_timer-dt)

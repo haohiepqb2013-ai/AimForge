@@ -349,6 +349,7 @@ func simulate(dt):
 	var medical_seat=body.requests_treatment_seat() and down(5) and not down(14) and not dragged
 	var staying_down=body.field_dressing and prone.weight>=.80 and not down(14)
 	var forced=dragged or ((staying_down or body.disabled_legs()) and not medical_seat)
+	if down(14) or medical_seat:prone.cancel_hold(down(15))
 	var lying=prone.hold_request(dt,down(15),grounded and not down(14) and not medical_seat)
 	prone.update(dt,lying,false,down(14) or medical_seat,grounded,forced)
 	if medical_seat:axes=Vector2.ZERO

@@ -165,10 +165,10 @@ func resolve_combat(dt):
 			delay=4.
 		return
 	var win=g.squad.progress==g.squad.quota and (not forest or (forest.progress==3 and not living().is_empty()))
-	if not win and not living().is_empty():return
+	if not win and (not living().is_empty() or (g.room.solo and g.death_view.waiting(g))):return
 	ended="Qua ải" if win else "Thất bại"
 	report={"won":win,"ms":maxi(1,roundi(elapsed*1000.)),"cleared":g.squad.progress,"scores":scores.duplicate(true)}
-	delay=2.2 if not win else .75
+	delay=(0. if g.room.solo else 2.2) if not win else .75
 	g.room.broadcast(frame())
 	g.room.broadcast(bot_frame())
 

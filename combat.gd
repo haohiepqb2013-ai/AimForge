@@ -455,6 +455,7 @@ func pose_twin_reload(right: float,left: float,wheel: bool):
 			magazine.position=Vector3(.014,-.204,.02)*(1.-smoothstep(.48,.8,phase)) if phase>.48 else Vector3.ZERO
 
 func reset_player():
+	g.death_view.stop(g)
 	if player.saved>=0:g.gear.equip(player.saved)
 	for slot in g.GUNS.size():g.remove_loose_weapon(0,slot)
 	player=Fighter.new()
@@ -609,7 +610,7 @@ func finish_down(c,human):
 	rounds[1 if human else 0]+=1
 	last_loss=human
 	if human:g.stop_climb()
-	c.set_phase(c.Phase.DOWN,1.68)
+	if not human or not g.death_view.waiting(g):c.set_phase(c.Phase.DOWN,1.68)
 	if not human:c.begin_fall()
 	c.marker.visible=false
 	c.seen_at=-1

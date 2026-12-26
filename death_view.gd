@@ -6,7 +6,8 @@ var body_start=Vector3.ZERO
 var down_axis=Vector3.ZERO
 var wall_stop=false
 var force=0.
-var left=0.
+var active=false
+var seen_network_down=false
 var time=0.
 var points=[]
 var midpoint=Vector3.ZERO
@@ -20,7 +21,11 @@ func stop(g):
 	camera=null
 	if is_instance_valid(body):body.queue_free()
 	body=null
-	left=0.
+	active=false
+	seen_network_down=false
+
+func waiting(g) -> bool:
+	return active and (not g.online() or g.room.solo)
 
 func clear_angle(c,point,a,b):
 	if not c or c.blocked(point,a) or c.blocked(point,b):return false
@@ -28,7 +33,7 @@ func clear_angle(c,point,a,b):
 	var line=(a+b)*.5-point
 	if line.length_squared()<.1:return false
 	var forward=line.normalized()
-	return forward.dot((a-point).normalized())>.74 and forward.dot((b-point).normalized())>.74
+	return forward.dot((a-point).normalized())>.85 and forward.dot((b-point).normalized())>.85
 
 func begin(g,course,killer: Vector3,victim: Vector3,direction: Vector3,intensity: float,make_body: bool):
 	if not course or not g.playing:return
@@ -43,6 +48,8 @@ func begin(g,course,killer: Vector3,victim: Vector3,direction: Vector3,intensity
 	var range_distance=maxf(3.2,gap*.77)
 	points.clear()
 	for candidate in [
+		first+line*2.8+side*.9+Vector3.UP*1.45,
+		first+line*2.8-side*.9+Vector3.UP*1.45,
 		midpoint+side*range_distance+Vector3.UP*(2.0+gap*.12),
 		midpoint-side*range_distance+Vector3.UP*(2.0+gap*.12),
 		last-line*3.8+side*.95+Vector3.UP*2.35,
@@ -50,7 +57,6 @@ func begin(g,course,killer: Vector3,victim: Vector3,direction: Vector3,intensity
 		midpoint+side*range_distance*.66+Vector3.UP*(4.+gap*.25)
 	]:
 		if clear_angle(course,candidate,first,last):points.append(candidate)
-	if points.is_empty():return
 	camera=Camera3D.new()
 	camera.environment=g.cam.environment
 	camera.fov=69.
@@ -58,8 +64,12 @@ func begin(g,course,killer: Vector3,victim: Vector3,direction: Vector3,intensity
 	camera.far=g.cam.far
 	camera.cull_mask=g.cam.cull_mask
 	g.add_child(camera)
+	camera.global_transform=g.cam.global_transform
+	if not points.is_empty():
+		camera.global_position=points[0]
+		camera.look_at(midpoint,Vector3.UP)
 	time=0.
-	left=2.15
+	active=true
 	force=intensity
 	down_axis=Vector3(direction.x,0.,direction.z).normalized()
 	if make_body:
@@ -73,17 +83,14 @@ func begin(g,course,killer: Vector3,victim: Vector3,direction: Vector3,intensity
 	tick(g,0.)
 
 func tick(g,dt):
-	if left<=0.:return
-	left-=dt
-	time+=dt
-	if left<=0. or not g.playing or (g.online() and g.room.game.menu):
+	if not active:return
+	if not g.playing:
 		stop(g)
 		return
-	var i=mini(points.size()-1,int(time/1.07))
-	var origin: Vector3=points[i]
-	camera.global_position=origin
-	camera.look_at(midpoint,Vector3.UP)
+	time+=dt
 	camera.make_current()
+	if waiting(g):g.cue.text="Bạn bị hạ  •  Space xem kết quả"
+	else:g.cue.text="Quan sát  •  Di chuột hoặc dùng phím để điều khiển"
 	g.weapon.hide()
 	g.reticle.hide()
 	if is_instance_valid(g.climb_arms):g.climb_arms.hide()
