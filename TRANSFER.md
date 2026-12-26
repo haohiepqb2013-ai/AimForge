@@ -520,3 +520,14 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 
 - Khôi phục kiểm tra khai hỏa khi bot chạy, áp sát, đi ngang hoặc tiến tới mép nấp. Tư thế nép tường chỉ giữ bot lại ở mép che thực sự. Bot kiểm tra lại đường từ mắt và nòng súng trước khi khai hỏa, và chuyển qua nhịp thu người kể cả khi súng còn hồi sau phát bắn.
 - Godot 4.8 xác nhận bot còn đang bước tới mép ở đúng nhịp tạo đạn, và cũng tạo đạn khi ló từ mép. Bài tổng và hai phía ló góc đã qua. Bản sửa nằm ở ổ E, giao thức 39. Giữ nguyên Patch 2 công khai.
+
+### Patch 2 cập nhật: phản ứng trúng đạn, tìm chỗ hồi máu và dọn vệt nòng
+
+- Bỏ phản xạ nhảy khi trúng đạn. Bot chỉ nhảy qua vật cản khi có khoảng trống và không đang chịu áp lực giao tranh. Khi còn trên không, hoạt ảnh không chuyển sang dáng ngồi.
+- Bot bị thương ưu tiên rút vào chỗ che thân khỏi hướng địch đã xác định. Bot phải đứng yên và được che liên tục 0,42 giây mới bắt đầu hồi máu. Nếu tiếp tục bị lộ, bot ngắt hồi máu để rút. Khi còn khỏe, bot vẫn có thể bắn lúc di chuyển và ló trái/phải ở mép nấp.
+- Tắt chớp nòng và các vệt ngắm cũ khi bot chuyển sang rà sau hạ gục. Đạn đã bay vẫn tiếp tục theo quỹ đạo. Host co-op chạy cùng logic với offline và máy khách xóa hiệu ứng khi nhận trạng thái đã tắt.
+- Godot 4.8 qua smoke AIMFORGE_TEST_OK, ca trúng đạn không nhảy, kiểm hồi máu chỗ trống và sau vật cản, hết vệt khi rà, bot tạo đạn khi di chuyển và ló góc hai phía. Bài ENet loopback qua sảnh, vũ khí, tư thế, leo, giao tranh, nhiệm vụ và hồi quy dọn hiệu ứng ở máy khách. Chưa thử hai máy vật lý qua Radmin.
+- Giao thức 39. Hai người dùng cùng bản cập nhật. Bộ cài tích lũy áp dụng trực tiếp lên Gói 1, Gói 1 có Patch 1 hoặc Patch 2 cũ. Chọn AimForge.exe trong bộ cài AimForge-Pack1-Patch2-Update-Setup.exe.
+- SHA-256 Setup 2a36314bb4c9ba32a3b4ab429dd9215bf0f8d02a931512580fd716e18b51cfb5. ZIP 22a3d053a43cdb042aaad84b505b2c782fe4041e8b3b43b96ee501b232d8149b.
+
+- Đã chạy bộ cài trên cả ba bản xuất Windows và đối chiếu đủ 360 tệp với bản đầy đủ. Tệp hồ sơ thử nghiệm được giữ nguyên.

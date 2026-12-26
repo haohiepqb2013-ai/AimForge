@@ -1625,6 +1625,13 @@ func observe_offline(dt: float):
 	observe(vision_age)
 	vision_age=0.
 
+func clear_shot_visual():
+	actor_flash=0.
+	trace_left=0.
+	muzzle.hide()
+	aim_dot.hide()
+	trace.hide()
+
 func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 	taunt_pose=maxf(0.,taunt_pose-dt)
 	mercy_pose=maxf(0.,mercy_pose-dt)
@@ -1635,6 +1642,8 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 	sparks_step(dt)
 	trace_left=maxf(0.,trace_left-dt)
 	if trace_left<=0:trace.visible=false
+	actor_flash=maxf(0.,actor_flash-dt)
+	muzzle.visible=actor_flash>0 and g.opt("Flash")
 	vault_check=maxf(0.,vault_check-dt)
 	if vault_left>0.:
 		fight.tick(self,dt)
@@ -1674,8 +1683,6 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 		glide.remaining=0.
 	blade.drawn=psyche.frozen<=0. and skill>=3 and tracking and actor.position.distance_to(known)<2.35 and not fight.enemy.busy() and fight.bot_reload<=0 and phase!=Phase.DOWN
 	alert=maxf(0,alert-dt)
-	actor_flash=maxf(0,actor_flash-dt)
-	muzzle.visible=actor_flash>0 and g.opt("Flash")
 	aim_dot.visible=phase==Phase.AIM and locked_at>=0
 	if aim_dot.visible:
 		aim_dot.scale=Vector3.ONE*(.058+.057*clampf((now-locked_at)/(reaction_ms()*1000.0),0,1))
@@ -1992,7 +1999,7 @@ func recorded_animate(dt):
 		turn=field.look(self,turn,running)
 		if psyche.guard>0. and not tracking:turn+=.32*sin(psyche.clock*1.9)
 		root.rotation.y=lerp_angle(root.rotation.y,turn,clampf(dt*TURN_GAIN[skill],0,1))
-	var low=needs_medical_seat() or field.low or visual_jump>0 or phase==Phase.HIDE or (phase==Phase.HOLD_SILENT and corner) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96)
+	var low=visual_jump<=0. and field.jump_speed<=0. and (needs_medical_seat() or field.low or phase==Phase.HIDE or (phase==Phase.HOLD_SILENT and corner) or (fight and fight.enemy.drop>.23 and fight.enemy.drop<.96))
 	if g.terrain and g.terrain.forced_low(Vector3(feet.x,floor_y,feet.y)):
 		low=true
 		crouched=1.

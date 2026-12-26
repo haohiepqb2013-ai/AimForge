@@ -320,6 +320,9 @@ func replicate(c,s,dt):
 	c.shift=Vector2(s[28],s[29])
 	c.actor_flash=s[32]
 	c.muzzle.visible=c.actor_flash>0 and g.opt("Flash")
+	if c.actor_flash<=0.:
+		c.trace.hide()
+		c.aim_dot.hide()
 	c.frame_pose(pose,dt)
 	var yaw=pose.y
 	var side=Vector2(cos(yaw),-sin(yaw))

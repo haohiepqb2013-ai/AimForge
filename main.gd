@@ -3756,7 +3756,7 @@ func verify_preview():
 		assert(c.fight.enemy.left and c.fight.active_id==0)
 		c.tracking=false
 		assert(c.fight.enemy.start_treatment(true))
-		c.fight.tick(c,6.)
+		assert(c.fight.enemy.step(6.))
 		assert(not c.fight.enemy.left and c.fight.enemy.lost_gun(2)==loose_weapons.has(Vector2i(-c.slot-1,2)))
 		finish()
 	var yt=preload("res://youtube.gd")

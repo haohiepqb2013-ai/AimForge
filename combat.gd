@@ -505,6 +505,7 @@ func dress_bot(c):
 	apply_bot_uniform(c)
 
 func reset_wave(c):
+	sheltered_time=0.
 	if primary<0:primary=g.active_weapon
 	if c.wave>1:
 		if g.squad.single():reset_player()
@@ -544,6 +545,19 @@ func start_heal(target):
 		c.locked_at=-1
 		c.aim_set=false
 	return true
+var sheltered_time=0.
+
+func needs_shelter() -> bool:
+	return enemy.hp<=58 or enemy.backup or enemy.can_rehab_arm() or enemy.dressing_leg()
+
+func has_treatment_cover(c,spot: Vector2,threat: Vector3) -> bool:
+	var side=(spot-c.pos2(threat)).normalized().orthogonal()*.28
+	for sample in [spot,spot+side,spot-side]:
+		var foot=Vector3(sample.x,c.floor_y,sample.y)
+		if g.terrain:foot.y=g.ground_y(foot+Vector3.UP*.08)
+		if not c.blocked(threat,foot+Vector3.UP*1.47) or not c.blocked(threat,foot+Vector3.UP*.92):return false
+	return true
+
 func retreat(c,reference=null,quick=false):
 	var source=c.known if reference==null else reference
 	var chosen=-1
@@ -564,6 +578,7 @@ func retreat(c,reference=null,quick=false):
 			var cost=point.distance_to(home)
 			if cost>=best or cost>13.7 or (not g.free_zone() and point.y> -1.37):continue
 			if block.intersects_segment(source,c.eye(point))==null:continue
+			if not quick and not has_treatment_cover(c,point,source):continue
 			best=cost
 			dest=point
 			normal=-axis
@@ -571,7 +586,7 @@ func retreat(c,reference=null,quick=false):
 	if g.custom and not quick:
 		for spot in g.custom.cover:
 			var cost=home.distance_to(spot)*.74
-			if cost<best and (reference==null or home.distance_to(spot)<13.7) and c.blocked(source,c.eye(spot)):
+			if cost<best and (reference==null or home.distance_to(spot)<13.7) and has_treatment_cover(c,spot,source):
 				best=cost
 				dest=spot
 	if quick and (chosen<0 or best>5.5):return false
@@ -598,6 +613,7 @@ func retreat(c,reference=null,quick=false):
 			if not c.route.is_empty():break
 	recovering=true
 	recover_time=0.
+	sheltered_time=0.
 	if quick:
 		c.phase=c.Phase.RUN
 		c.age=0.
@@ -746,19 +762,23 @@ func tick(c,dt):
 			c.bot_sound("drop",1.)
 		else:g.add_loose_weapon(-c.slot-1,active_id,c.rifle.global_position,c.actor.global_basis.z,bot_ammo[active_id])
 		g.squad.banter.enqueue(c,"dropped",.25)
-	var safe=not c.tracking and bot_reload<=0. and c.blocked(c.known,c.actor.position)
 	var needs_arm=enemy.can_rehab_arm()
-	var emergency_arm=needs_arm and (enemy.disabled_legs() or c.route.is_empty() or enemy.hp<=28)
+	var stationary=c.route.is_empty() and c.shift.length_squared()<.009 and c.glide.remaining<=0. and c.visual_jump<=0. and not c.climb
+	var settled=stationary and not c.tracking and not c.field.incoming and not c.being_dragged
+	var verify_cover=settled and (needs_shelter() or enemy.heal>0. or enemy.wound>0.)
+	var protected=verify_cover and has_treatment_cover(c,c.anchor(),c.known) and not c.can_see(true)
+	sheltered_time=sheltered_time+dt if protected else 0.
+	var safe=sheltered_time>=.42 and bot_reload<=0.
 	var seat_ready=enemy.dressing_leg() and safe and enemy.quiet_time>=FIELD_DRESS_DELAY
 	var seated=(c.prone_pose.weight>=.78 or (c.crouched>=.87 and c.prone_pose.weight<=.08)) and c.visual_jump<=0. and c.glide.remaining<=0.
-	c.medical_exposure=c.medical_exposure+dt if c.tracking and enemy.heal>0. else 0.
-	if c.medical_exposure>[.56,.43,.31,.22,.13][c.skill] and not (enemy.rehab_injection and emergency_arm):
+	c.medical_exposure=c.medical_exposure+dt if enemy.heal>0. and not protected and not enemy.assisting else 0.
+	if c.medical_exposure>.12:
 		enemy.heal=0.
 		enemy.field_dressing=false
 		enemy.assisting=false
 		enemy.quiet_time=0.
 		c.medical_exposure=0.
-	if needs_arm and enemy.quiet_time>=.30 and (safe or not c.tracking or emergency_arm) and not c.climb and not c.being_dragged and (bot_reload<=0. or enemy.unarmed()) and enemy.can_heal(true):
+	if needs_arm and safe and enemy.quiet_time>=.30 and enemy.can_heal(true):
 		bot_reload=0.
 		start_heal(enemy)
 	elif enemy.consider_dressing(safe,seated):
@@ -823,7 +843,7 @@ func tick(c,dt):
 	if not c.route.is_empty() and (enemy.unarmed() or recover_time<(1.15 if c.field.quick_cover else (14. if c.skill==4 else 5.))):
 		c.follow(dt)
 		return true
-	if c.field.quick_cover and not c.tracking and enemy.hp<=40 and enemy.can_heal() and c.blocked(c.known,c.actor.position):
+	if c.field.quick_cover and not c.tracking and enemy.hp<=40 and enemy.can_heal() and safe:
 		c.field.quick_cover=false
 	if c.field.quick_cover:
 		recovering=false
@@ -839,7 +859,8 @@ func tick(c,dt):
 			retreat(c,c.known)
 			backoff=.8
 		return true
-	if (enemy.hp<=67 or enemy.backup) and enemy.can_heal() and backoff<=0. and c.blocked(c.known,c.actor.position):
+	if protected and sheltered_time<.42 and needs_shelter():return true
+	if (enemy.hp<=67 or enemy.backup) and enemy.can_heal() and backoff<=0. and safe:
 		c.set_phase(c.Phase.HIDE,DRESS)
 		start_heal(enemy)
 		return true

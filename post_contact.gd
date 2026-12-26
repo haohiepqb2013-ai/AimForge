@@ -17,6 +17,7 @@ func reset():
 
 func observe_down(c,where: Vector3):
 	if c.phase in [c.Phase.OPEN,c.Phase.DOWN] or c.fight.enemy.hp<=0:return
+	c.clear_shot_visual()
 	incident=where
 	state=State.CHECK
 	spent=0.
@@ -69,6 +70,7 @@ func step(c,dt: float) -> bool:
 			c.tracking=true
 			c.aim()
 			return false
+	c.clear_shot_visual()
 	c.walking=false
 	c.sprinting=false
 	c.locked_at=-1
