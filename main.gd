@@ -338,7 +338,7 @@ func show_contact(c,zone,force,point,axis,normal,flags):
 		contact=pool.chest_hit(c,point,axis,normal)
 		Recorder.finish_part(5,started)
 		var body_local=Vector3.INF
-		if offline_treatment() and is_instance_valid(c.classic_body):
+		if shared_combat_path() and is_instance_valid(c.classic_body):
 			body_local=c.classic_body.to_local(point)
 		c.fight.enemy.chest_contact=contact.get("position",body_local)
 	if not visual("Blood") and not visual("Decals") and not (flags&1 and visual("Helmets")) and not (flags&2 and visual("Parts")):
@@ -367,19 +367,19 @@ var arena=Node3D.new()
 var bot
 var weapon=Node3D.new()
 var dressing_view
-var offline_dressing_view
+var fitted_dressing_view
 
-func offline_treatment():
-	return not online() or room.solo
+func shared_combat_path():
+	return not online() or room.coop
 
-func prepare_offline_treatment():
-	if not is_instance_valid(offline_dressing_view):
-		offline_dressing_view=preload("res://dressing_view.gd").new()
-		offline_dressing_view.setup(self)
-	offline_dressing_view.prepare_offline()
+func prepare_fitted_treatment():
+	if not is_instance_valid(fitted_dressing_view):
+		fitted_dressing_view=preload("res://dressing_view.gd").new()
+		fitted_dressing_view.setup(self)
+	fitted_dressing_view.prepare_fitted(int(visual("Skin")))
 
-func warm_offline_treatment(session):
-	var presentation=offline_dressing_view
+func warm_treatment(session):
+	var presentation=fitted_dressing_view
 	if not is_instance_valid(presentation):return
 	var was_visible=weapon.visible
 	weapon.hide()
@@ -395,21 +395,21 @@ func warm_offline_treatment(session):
 	weapon.visible=was_visible
 
 func stop_dressing_view(dt: float=0.):
-	var presentation=offline_dressing_view if offline_treatment() else dressing_view
+	var presentation=fitted_dressing_view if shared_combat_path() else dressing_view
 	if is_instance_valid(presentation) and presentation.finish(dt) and is_instance_valid(reticle):
 		reticle.modulate.a=1.
 
 func show_dressing_view(who):
-	if Recorder.active and not (is_instance_valid(offline_dressing_view) and offline_dressing_view.framing):Recorder.event(4)
+	if Recorder.active and not (is_instance_valid(fitted_dressing_view) and fitted_dressing_view.framing):Recorder.event(4)
 	var sample_started=Recorder.clock()
 	recorded_show_dressing_view(who)
 	Recorder.finish_part(13,sample_started)
 
 func recorded_show_dressing_view(who):
 	var presentation
-	if offline_treatment():
-		if not is_instance_valid(offline_dressing_view):prepare_offline_treatment()
-		presentation=offline_dressing_view
+	if shared_combat_path():
+		if not is_instance_valid(fitted_dressing_view):prepare_fitted_treatment()
+		presentation=fitted_dressing_view
 	else:
 		if not is_instance_valid(dressing_view):
 			dressing_view=preload("res://dressing_view.gd").new()
@@ -806,6 +806,10 @@ func home():
 	overlay.size=Vector2(880,455)
 	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	ui.add_child(overlay)
+	if interface_style.index==1:
+		var snow=InterfaceStyle.new()
+		snow.start_noel_menu()
+		ui.add_child(snow)
 	panel(0,532,1280,153,BG)
 	tip(btn("♫    Kho nhạc",46,481,167,tab.bind(5),false,37),"Thêm tệp hoặc URL và phát nhạc qua loa trong sân.")
 	if mode==4:
@@ -1044,12 +1048,12 @@ func settings():
 		label("Bot cơ bản %d ms   •   Gốc %d ms ở Bài tập."%[effective_ms(),opt("Bot ms")],711,494,15,accent)
 	if active_tab==2:
 		btn("Nhân vật & chiến đấu",450,610,330,show_visuals,true)
-		btn("Bảng hiệu năng",685,468,513,performance_settings)
+		btn("Bảng hiệu năng",683,561,515,performance_settings,false,38)
 	if active_tab==2:
 		var impact_toggle=CheckButton.new()
 		impact_toggle.theme=interface_theme
 		impact_toggle.text="Rung và nhòe khi giao tranh"
-		impact_toggle.position=Vector2(685,540)
+		impact_toggle.position=Vector2(683,532)
 		impact_toggle.button_pressed=opt("Impact effects")
 		impact_toggle.toggled.connect(func(value):put("Impact effects",value))
 		ui.add_child(impact_toggle)
@@ -1058,7 +1062,7 @@ func settings():
 		var toggle=CheckButton.new()
 		toggle.theme=interface_theme
 		toggle.text="Ctrl + S khi ngồi   •   Bật/tắt nằm"
-		toggle.position=Vector2(80,565)
+		toggle.position=Vector2(96,567)
 		toggle.button_pressed=opt("Prone toggle")
 		toggle.toggled.connect(func(value):put("Prone toggle",value))
 		ui.add_child(toggle)
@@ -1106,23 +1110,31 @@ func key_label(code):
 		return OS.get_keycode_string(code)
 	return {1:"Chuột trái",2:"Chuột phải",3:"Chuột giữa",8:"Chuột 4",9:"Chuột 5"}.get(-code,"Chuột")
 func binding_menu():
-	for i in range(PICKUP_KEY+1):
-		var x=80+mini(1,int(i/10.0))*603
-		var y=210+(i if i<10 else i-10)*32
-		label(BINDS[i],x,y+9,17)
-		tip(btn(key_label(key(i)),x+165,y,174,listen.bind(i),false,32),"Nhấn rồi gõ phím hoặc bấm nút chuột mới. Nếu trùng, hai phím sẽ đổi chỗ.")
-		if i in [5,6,7,8,10]:
-			var b=CheckButton.new()
-			b.text="Nhấn 1 lần"
-			b.button_pressed=latch(i)
-			b.position=Vector2(x+353,y-1)
-			b.size=Vector2(153,35)
-			b.toggled.connect(set_latch.bind(i))
-			ui.add_child(b)
-			tip(b,"Tích để nhấn một lần giữ trạng thái, nhấn lần nữa để nhả. Bỏ tích để phải giữ phím.")
-	label(BINDS[MOD_KEY],80,539,17)
-	btn(key_label(key(MOD_KEY)),245,530,174,listen.bind(MOD_KEY),false,32)
-	label("Bấm %s để tiêm nhanh. Giữ để xử lý vết thương."%key_label(key(13)),683,587,14,DIM)
+	var columns=[[0,1,2,3,4,5,6,7,8,9,MOD_KEY],[10,11,12,13,14,15,16,17,18,19,PICKUP_KEY]]
+	for column in columns.size():
+		var x=80+column*603
+		panel(x,225,515,340,Color(interface_style.card,.42))
+		label(["DI CHUYỂN & TƯ THẾ","CHIẾN ĐẤU & TRANG BỊ"][column],x+16,233,13,accent)
+		for row in columns[column].size():
+			var i=columns[column][row]
+			var y=253+28*row
+			label(BINDS[i],x+16,y+4,16)
+			var binding=btn(key_label(key(i)),x+175,y,157,listen.bind(i),false,25)
+			binding.add_theme_font_size_override("font_size",14)
+			tip(binding,"Bấm để đổi phím. Nếu trùng, hai phím sẽ đổi chỗ.")
+			if i in [5,6,7,8,10]:
+				var toggle=CheckButton.new()
+				toggle.theme=interface_theme
+				toggle.text="Nhấn 1 lần"
+				toggle.add_theme_font_size_override("font_size",14)
+				toggle.position=Vector2(x+355,y)
+				toggle.size=Vector2(145,25)
+				toggle.button_pressed=latch(i)
+				toggle.toggled.connect(set_latch.bind(i))
+				ui.add_child(toggle)
+				tip(toggle,"Tích để nhấn bật/tắt. Bỏ tích để giữ phím.")
+	label("Bấm %s để tiêm nhanh. Giữ để xử lý vết thương."%key_label(key(13)),699,575,15,DIM)
+
 func radio_key_hint(i):
 	return ("Bấm " if latch(i) else "Giữ ")+key_label(key(i))
 
@@ -1806,39 +1818,12 @@ func warm_forest_render(session):
 	zoomed=old_zoom
 	fx_age=old_fx
 	pose_weapon(0.)
-	if room.solo:
-		await warm_offline_hit_effects(session)
-		if room.game==session:print("FOREST_WARM_RENDER_MS ",(Time.get_ticks_usec()-stamp)/1000.)
-		return
-	var samples=Node3D.new()
-	arena.add_child(samples)
-	var pool=ensure_effects()
-	var point=cam.global_position-cam.global_basis.z*1.1
-	for material in [pool.ink,pool.brass,pool.wound_material]:
-		var sample=MeshInstance3D.new()
-		sample.mesh=BoxMesh.new()
-		sample.mesh.size=Vector3.ONE*.07
-		sample.material_override=material
-		sample.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		samples.add_child(sample)
-		sample.position=point+cam.global_basis.x*.12*samples.get_child_count()
-	pool.spray(point,cam.global_basis.x,25.)
-	pool.spray(point,-cam.global_basis.x,25.,true)
-	if session.forest and not session.forest.trees.branches.is_empty():
-		session.forest.trees.effect(0,point,false)
-	for i in range(3):
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		if room.game!=session:return
-	samples.queue_free()
-	for particle in pool.particles.duplicate():
-		if is_instance_valid(particle):particle.queue_free()
-	pool.particles.clear()
-	if session.forest:session.forest.trees.tick(2.,session.elapsed)
-	print("FOREST_WARM_RENDER_MS ",(Time.get_ticks_usec()-stamp)/1000.)
+	await warm_hit_effects(session)
+	if room.game==session:print("FOREST_WARM_RENDER_MS ",(Time.get_ticks_usec()-stamp)/1000.)
 
-func warm_offline_hit_effects(session=null):
-	if not offline_treatment() or DisplayServer.get_name()=="headless":return
+
+func warm_hit_effects(session=null):
+	if not shared_combat_path() or DisplayServer.get_name()=="headless":return
 	var pool=ensure_effects()
 	var point=cam.global_position-cam.global_basis.z*1.1
 	pool.warm_offline(point,cam.global_basis,squad.units if squad else [])
@@ -1955,9 +1940,9 @@ func start(m,staged=false):
 	reticle.draw.connect(draw_cross)
 	if online():
 		room.game.mount()
-		if room.solo:prepare_offline_treatment()
+		if shared_combat_path():prepare_fitted_treatment()
 		return
-	if m==4:prepare_offline_treatment()
+	if m==4:prepare_fitted_treatment()
 	spawn()
 	previous_bot=bot.position
 	pose_bot(0.0)
@@ -1966,7 +1951,7 @@ func start(m,staged=false):
 	if m==4 and review and squad and not mission.active:review.begin()
 	if m==4 and not testing and DisplayServer.get_name()!="headless":
 		room.show_loading("Đang chuẩn bị hiệu ứng trúng đạn…")
-		await warm_offline_hit_effects()
+		await warm_hit_effects()
 		room.hide_loading()
 
 func draw_cross():
@@ -2508,7 +2493,7 @@ func fire():
 	if opt("Recoil") and mode!=3:
 		cam.rotation.x=min(1.4,cam.rotation.x+[0.018,0.008,0.012,0.023,0.042,.074][active_weapon]*gear.Attachments.RECOIL[gear.parts.y])
 func _input(e):
-	if e is InputEventKey and e.keycode==KEY_F9 and e.pressed and not e.echo and playing and capture<0 and offline_treatment():
+	if e is InputEventKey and e.keycode==KEY_F9 and e.pressed and not e.echo and playing and capture<0 and (not online() or room.solo):
 		if Recorder.active:
 			var file=Recorder.stop()
 			if file!="":show_hint("Đã lưu phép đo F9. Xem log để lấy đường dẫn.")

@@ -437,6 +437,9 @@
   ]
  ],
  "props": [
+  {"kind":"container20","x":-14.0,"z":-34.0,"yaw":90.0},
+  {"kind":"sandbag_line","x":10.0,"z":-27.5},
+  {"kind":"watchtower","x":14.0,"z":-45.0},
   {
    "kind": "rock",
    "x": -3,

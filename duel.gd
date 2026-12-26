@@ -781,7 +781,7 @@ func _init(game,lead=null,model=[]):
 			var lo=Vector2i(ceil((box.position.x-.54)*2),ceil((box.position.z-.54)*2))
 			var hi=Vector2i(floor((box.end.x+.54)*2),floor((box.end.z+.54)*2))
 			nav.fill_solid_region(Rect2i(lo,hi-lo+Vector2i.ONE),true)
-	ordered_rays=g.offline_treatment()
+	ordered_rays=g.shared_combat_path()
 	if ordered_rays and solids.size()>=SolidRayGrid.MIN_SOLIDS:
 		solid_grid=lead.solid_grid if lead else SolidRayGrid.new(solids)
 	# Door light is a visual cue only. All player and AI rays use the same blockers.
@@ -1468,7 +1468,7 @@ func tick(dt,simulated_usec=-1):
 	recorded_tick(dt, simulated_usec)
 	Recorder.finish_part(1,sample_started)
 
-func tick_offline(dt):
+func tick_scheduled(dt):
 	# Move, animate and run combat timers at the existing simulation cadence.
 	# Only perception and discretionary tactics have their own schedules.
 	if next_tactics<0.:

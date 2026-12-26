@@ -1114,7 +1114,7 @@ func pose_bot(c):
 			bandages[i].visible=true
 		elif enemy.wrapped==1:
 			injured_marker.visible=true
-			if g.offline_treatment() and enemy.chest_contact.is_finite():
+			if g.shared_combat_path() and enemy.chest_contact.is_finite():
 				injured_marker.position=chest_treatment_site(c)
 			else:
 				injured_marker.position=Vector3(.065,-.54,.267)
@@ -1132,7 +1132,7 @@ func treat_palm(c,j,grip):
 	var worker=1-injured if injured>=0 else (0 if enemy.left else 1)
 	var side=-1. if worker==0 else 1.
 	var site=Vector3(.015,-.54,.20)
-	if zone==1 and g.offline_treatment() and enemy.chest_contact.is_finite():
+	if zone==1 and g.shared_combat_path() and enemy.chest_contact.is_finite():
 		site=chest_treatment_site(c)
 	var steady=site+Vector3(-side*.11,-.023,.13)
 	if injured>=0:

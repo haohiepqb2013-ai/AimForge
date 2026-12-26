@@ -51,11 +51,11 @@ var wound
 var offline_fit=false
 var offline_bands={}
 
-func prepare_offline():
+func prepare_fitted(skin: int):
 	offline_fit=true
 	var level=clampi(int(game.opt("Quality")),0,3)
 	var key=["bot1","sentinel","sentinel","operator"][game.enemy_tier()]
-	var skin=clampi(int(game.visual("Skin")),0,3)
+	skin=clampi(skin,0,3)
 	if grade==level and body_key==key and uniform_skin==skin and not offline_bands.is_empty():return
 	build(level,key,skin)
 	for zone in range(1,6):
@@ -458,7 +458,7 @@ func pose(zone: int,phase: float,supine: bool=false,skin: int=0,missing: int=0,c
 	var key=["bot1","sentinel","sentinel","operator"][game.enemy_tier()]
 	skin=clampi(skin,0,3)
 	if offline_fit:
-		prepare_offline()
+		prepare_fitted(skin)
 		select_offline_band(maxi(1,zone))
 	elif level!=grade or body_key!=key or uniform_skin!=skin:
 		build(level,key,skin)

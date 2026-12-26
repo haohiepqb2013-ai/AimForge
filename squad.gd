@@ -280,7 +280,7 @@ func tick(dt):
 	if target:focus(target)
 	var living=0
 	for c in units:
-		if g.offline_treatment():c.tick_offline(dt)
+		if g.shared_combat_path():c.tick_scheduled(dt)
 		else:c.tick(dt)
 		if loss_timer>0:
 			c.fight.render(c)

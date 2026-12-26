@@ -113,23 +113,18 @@ func forest_bot_step(bot,dt):
 	var recorder=preload("res://frame_recorder.gd")
 	if g.room.solo and recorder.active and recorder.comparison=="B":return
 	if not bot_schedule.has(bot.slot):
-		bot_schedule[bot.slot]={"next":elapsed+(bot.slot%5)*.009,"age":0.,"target":elapsed}
+		bot_schedule[bot.slot]={"next":elapsed+(bot.slot%5)*.009,"age":0.}
 	var schedule=bot_schedule[bot.slot]
 	schedule.age+=dt
 	if elapsed<schedule.next:return
-	if g.room.solo:
-		offline_target_step(bot)
-	elif bot.phase!=bot.Phase.DOWN and (elapsed>=schedule.target or (bot.opponent and bot.opponent.body.hp<=0)):
-		choose_target(bot)
-		schedule.target=elapsed+.12
+	target_step(bot)
 	var step=schedule.age
 	schedule.age=0.
 	schedule.next=maxf(schedule.next+1./24.,elapsed)
-	if g.room.solo:bot.tick_offline(step)
-	else:bot.tick(step)
+	bot.tick_scheduled(step)
 	bot.animate(step)
 
-func offline_target_step(bot):
+func target_step(bot):
 	if bot.phase in [bot.Phase.DOWN,bot.Phase.OPEN]:return
 	const INTERVAL := .125
 	if bot.next_target_scan<0.:
@@ -152,13 +147,9 @@ func resolve_combat(dt):
 	for c in g.squad.units:
 		if forest:
 			forest_bot_step(c,dt)
-		elif g.room.solo:
-			offline_target_step(c)
-			c.tick_offline(dt)
-			c.animate(dt)
 		else:
-			if c.phase!=c.Phase.DOWN:choose_target(c)
-			c.tick(dt)
+			target_step(c)
+			c.tick_scheduled(dt)
 			c.animate(dt)
 	if g.room.drill>=0:
 		for pawn in units.values():
@@ -510,7 +501,7 @@ func stop_distance(c,origin,dir,limit):
 		var hit=box.intersects_segment(origin,origin+dir*limit)
 		if hit!=null:limit=origin.distance_to(hit)
 	if g.terrain:
-		var slope=g.terrain.surface_hit(origin,origin+dir*limit,g.room.solo)
+		var slope=g.terrain.surface_hit(origin,origin+dir*limit,true)
 		if not slope.is_empty():limit=origin.distance_to(slope[0])
 	if dir.y<0 and (not g.terrain or not g.terrain.heightfield):limit=minf(limit,-origin.y/dir.y)
 	return limit

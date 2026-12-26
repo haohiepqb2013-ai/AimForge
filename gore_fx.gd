@@ -136,7 +136,7 @@ func ground(p):
 	var y=game.ground_y(p)
 	var n=Vector3.UP
 	if game.terrain:
-		var hit=game.terrain.surface_hit(p+Vector3.UP*.01,Vector3(p.x,y-.05,p.z),game.offline_treatment())
+		var hit=game.terrain.surface_hit(p+Vector3.UP*.01,Vector3(p.x,y-.05,p.z),game.shared_combat_path())
 		if hit.size() and hit[1].y>.15:return hit
 		var slope=game.terrain.heightfield
 		if slope and absf(y-slope.ground_y(p.x,p.z))<.02:n=slope.normal(p.x,p.z)
@@ -144,7 +144,7 @@ func ground(p):
 
 func wall(p,axis,c):
 	var end=p+axis*3.
-	var near=game.terrain.surface_hit(p,end,game.offline_treatment()) if game.terrain else []
+	var near=game.terrain.surface_hit(p,end,game.shared_combat_path()) if game.terrain else []
 	for box in c.solids:
 		var q=box.intersects_segment(p,end)
 		if q==null or (near.size() and q.distance_to(p)>=near[0].distance_to(p)):continue
@@ -263,7 +263,7 @@ func recorded_launch(sources,zone,axis,c=null):
 	else:
 		item={"body":spare_debris.pop_back() if not spare_debris.is_empty() else make_debris_body()}
 	var obj=item.body
-	var reuse=game.offline_treatment()
+	var reuse=game.shared_combat_path()
 	for child in obj.get_children():
 		if reuse:
 			child.hide()
@@ -403,7 +403,7 @@ func recorded__process(dt):
 		if obj.freeze:continue
 		var pos=obj.position
 		var surface=ground(Vector3(pos.x,item.last.y,pos.z))
-		var contact=game.terrain.surface_hit(item.last,pos,game.offline_treatment()) if game.terrain and item.last.distance_squared_to(pos)>.000001 else []
+		var contact=game.terrain.surface_hit(item.last,pos,game.shared_combat_path()) if game.terrain and item.last.distance_squared_to(pos)>.000001 else []
 		if contact.size():surface=contact
 		if contact.size() or pos.y<=surface[0].y+.09:
 			obj.position=surface[0]+surface[1]*.091

@@ -2,7 +2,7 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=29
+const VERSION=30
 var solo=false
 var selecting=false
 const DEFAULT_KIT=[0,2,5]
@@ -58,12 +58,9 @@ func hide_loading():
 		loading_layer.queue_free()
 	loading_layer=null
 
-func trial_layout_key(stage):
-	return MapLibrary.OFFLINE_FOREST if solo and stage.map=="forest_night" else stage.map
-
 func request_trial(index):
 	var stage=g.mission.trials[index]
-	if (g.testing and not frame_loading) or not stage.map is String or g.mission.maps.has(trial_layout_key(stage)):
+	if (g.testing and not frame_loading) or not stage.map is String or g.mission.maps.has(stage.map):
 		return false
 	pending_trial=index
 	show_loading("Đang chuẩn bị %s…"%stage.name)
@@ -76,7 +73,7 @@ func poll_loading():
 		# Present the loading screen before starting CPU-heavy graph construction.
 		if Time.get_ticks_msec()-loading_started<40:return
 		prepare_result={}
-		prepare_id=WorkerThreadPool.add_task(MapLibrary.prepare_mission_map_into.bind(trial_layout_key(stage),prepare_result))
+		prepare_id=WorkerThreadPool.add_task(MapLibrary.prepare_mission_map_into.bind(stage.map,prepare_result))
 		return
 	if not WorkerThreadPool.is_task_completed(prepare_id):return
 	WorkerThreadPool.wait_for_task_completion(prepare_id)
@@ -85,7 +82,7 @@ func poll_loading():
 	pending_trial=-1
 	hide_loading()
 	if prepare_result.layout:
-		g.mission.maps[trial_layout_key(stage)]=prepare_result.layout
+		g.mission.maps[stage.map]=prepare_result.layout
 		configure_trial(index,level)
 		reset_ready()
 	elif solo:
@@ -467,12 +464,12 @@ func begin():
 		loading_text.text="Đang làm nóng vật liệu và ống ngắm…"
 		if forest_staged:
 			await g.warm_forest_render(loading_game)
-		elif solo:
-			await g.warm_offline_hit_effects(loading_game)
+		elif coop:
+			await g.warm_hit_effects(loading_game)
 		if game!=loading_game:return
-		if solo:
+		if coop:
 			loading_text.text="Đang chuẩn bị sơ cứu…"
-			await g.warm_offline_treatment(loading_game)
+			await g.warm_treatment(loading_game)
 			if game!=loading_game:return
 		hide_loading()
 	if not host:send(upstream,["loaded",epoch])
@@ -652,7 +649,7 @@ func end_trial():
 		previous_stage=-1
 
 func ensure_trial(stage):
-	var layout_key=trial_layout_key(stage)
+	var layout_key=stage.map
 	if layout_key is String and not g.mission.maps.has(layout_key):
 		var data=g.maps.mission_map(layout_key)
 		if not data:return false
@@ -666,7 +663,7 @@ func configure_trial(index,lv):
 	drill=-1
 	level=lv
 	stage_index=index
-	layout=g.mission.maps.get(trial_layout_key(stage))
+	layout=g.mission.maps.get(stage.map)
 	source=""
 	scene=layout.theme if layout else int(stage.map)
 	title=layout.doc.name if layout else g.mission.map_name(stage)
@@ -687,7 +684,7 @@ var signatures={}
 func signature(stage):
 	if not ensure_trial(stage):return ""
 	if not signatures.has(stage.id):
-		var data=g.mission.maps.get(trial_layout_key(stage))
+		var data=g.mission.maps.get(stage.map)
 		var geometry=data.doc if data else JSON.parse_string(FileAccess.get_file_as_string("res://art/routes.json"))[int(stage.map)]
 		signatures[stage.id]=JSON.stringify([stage,geometry]).sha256_text()
 	return signatures[stage.id]

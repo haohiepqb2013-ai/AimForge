@@ -40,7 +40,7 @@ var game:
 func start(session):
 	owner=weakref(session)
 	g=session.g
-	trees=preload("res://forest_trees.gd").new(g,g.room.solo and g.custom.get_meta("west_container",false))
+	trees=preload("res://forest_trees.gd").new(g,g.custom.get_meta("west_container",false))
 	quality=clampi(int(g.opt("Quality")),0,3)
 	var doc=g.custom.doc
 	var soil=ShaderMaterial.new()
@@ -187,7 +187,7 @@ func start(session):
 				draw_cell(cube,material,placements,0.,0.,GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 
 func camp_box(batches: Dictionary,at: Vector3,size: Vector3,color: Color,angle: float=0.,axis: Vector3=Vector3.BACK):
-	if not g.room.solo:
+	if not g.custom.get_meta("west_container",false):
 		var node=g.mesh(g.arena,at,size,color)
 		node.rotation=axis*angle
 		return
@@ -196,7 +196,7 @@ func camp_box(batches: Dictionary,at: Vector3,size: Vector3,color: Color,angle: 
 	batches[color].append(Transform3D(rotation*Basis.from_scale(size),at))
 
 func build_grass(doc):
-	grass=preload("res://forest_grass.gd").new(g,g.room.solo and g.custom.get_meta("west_container",false))
+	grass=preload("res://forest_grass.gd").new(g,g.custom.get_meta("west_container",false))
 	var random=RandomNumberGenerator.new()
 	random.seed=9461
 	var short_blades=[]
@@ -329,7 +329,7 @@ func flush():
 		var bounds=near.get_aabb().grow(.3)
 		var distant=trees.billboard(bounds.end.y,maxf(bounds.size.x,bounds.size.z))
 		var near_end=[0.,0.,25.,33.][quality]
-		if g.room.solo and quality==2:near_end=20.
+		if g.custom.get_meta("west_container",false) and quality==2:near_end=20.
 		var mid_end=[28.,36.,54.,65.][quality]
 		var proxy=spruce_proxy(bounds) if quality==3 else null
 		for placements in cells_for_mesh:

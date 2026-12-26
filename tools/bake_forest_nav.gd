@@ -4,12 +4,12 @@ func _initialize():
 	var output=OS.get_cmdline_user_args()[0]
 	var library=preload("res://map_library.gd")
 	var keys=OS.get_cmdline_user_args().slice(1)
-	if keys.is_empty():keys=["forest_night","pine_pass",library.OFFLINE_FOREST]
+	if keys.is_empty():keys=["forest_night","pine_pass"]
 	for key in keys:
 		var source=library.mission_source(key)
 		var map=preload("res://map_data.gd").new()
 		map.set_meta("forest_rocks",true)
-		if key==library.OFFLINE_FOREST:map.set_meta("west_container",true)
+		if key=="forest_night":map.set_meta("west_container",true)
 		var error=map.validate(source)
 		if error!="":
 			push_error(error)

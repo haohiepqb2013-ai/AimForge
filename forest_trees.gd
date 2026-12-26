@@ -48,7 +48,7 @@ void fragment(){
 		float offset=UV.y-0.5;
 		float segment=fract(along*13.0-abs(offset)*4.3);
 		float finest=abs(offset)*2.0;
-		if (finest > .23 && segment > mix(.93,.37,finest)) discard;
+		if (finest > .23 && segment > mix(.98,.52,finest)) discard;
 		ALBEDO*=mix(.82,1.13,1.0-smoothstep(.12,.69,segment));
 	}
 	ROUGHNESS = .95;
@@ -87,7 +87,7 @@ func make_silhouette():
 			if h>=foot and h<=tip:
 				var edge=(1.-(h-foot)/.31)*(.47-tier*.052)
 				var serration=.86+.14*sin(y*1.9+tier)
-				if revised_shape:serration=.87+.07*sin(y*.48+tier)+.061*cos(y*1.87)
+				if revised_shape:serration=.95+.07*sin(y*.48+tier)+.061*cos(y*1.87)
 				width=maxf(width,edge*serration)
 		for x in 64:
 			var lean=.027*sin(h*9.) if revised_shape else 0.
@@ -189,7 +189,7 @@ func spruce_mesh(variant: int,lod: int) -> ArrayMesh:
 				var u=float(j)/float(shoots-1)
 				var sign_side=1. if j%2==0 else -1.
 				var base=(start.lerp(elbow,u*2.) if u<.5 else elbow.lerp(tip,u*2.-1.))
-				var leaf_length=reach*lerpf(.52,.26,u)*rng.randf_range(.80,1.19)
+				var leaf_length=reach*lerpf(.60,.31,u)*rng.randf_range(.80,1.19)
 				var aim=(dir+side*sign_side*lerpf(.95,.15,u)).normalized()
 				var tint=Color("#285039").lerp(Color("#58734a"),rng.randf()*.73)
 				needle_spray(surface,base,aim,leaf_length,tint,.23+.6*u,lod)
@@ -213,8 +213,8 @@ func needle_spray(surface: SurfaceTool,start: Vector3,dir: Vector3,length: float
 	var mid=start+dir*length*.48+Vector3.UP*length*.11
 	var tip=start+dir*length+Vector3.DOWN*length*.075
 	for sign_side in [-1.,1.]:
-		var edge=mid+side*sign_side*length*.27+Vector3.DOWN*length*.10
-		var lobe=start+dir*length*.76+side*sign_side*length*.29+Vector3.DOWN*length*.19
+		var edge=mid+side*sign_side*length*.34+Vector3.DOWN*length*.10
+		var lobe=start+dir*length*.76+side*sign_side*length*.35+Vector3.DOWN*length*.19
 		surface.set_color(Color(tint.r,tint.g,tint.b,flex))
 		spray_vertices(surface,[start,mid,edge,mid,lobe,edge,mid,tip,lobe],start,dir,side,length)
 		if lod==0:
