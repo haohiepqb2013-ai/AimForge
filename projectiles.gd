@@ -169,7 +169,7 @@ func advance(g,m,actors,current,r,dt):
 					m.confirm_visual(victim,u.c,zone,r.gun,dealt,amount,contact)
 					if u.body.hp<=0:
 						m.units[r.source].kills+=1
-						m.death_visual(r.source,victim,u.c,dealt,contact)
+						m.death_visual(r.source,victim,u.c,dealt,contact,zone)
 					var msg=["confirmed",g.room.epoch,r.source]
 					g.room.broadcast(msg)
 					m.receive_state(msg)

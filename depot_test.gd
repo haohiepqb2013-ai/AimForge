@@ -112,6 +112,7 @@ func run():
 		climber.vault_step(.02)
 	assert(not climber.climb and absf(climber.floor_y-high.y)<.03)
 	climber.route_ladder=null
+	climber.skill=3
 	climber.vault_check=0.
 	climber.actor.position=high_crate+Vector3.UP*climber.LOCK_HEIGHT
 	climber.floor_y=0.

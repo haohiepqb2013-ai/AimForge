@@ -303,6 +303,7 @@ func posture(c,dt):
 	low=c.skill>=2 and not fake and (sneaking or (blind and not c.fight.recovering) or (c.duck and c.dodge>0))
 	var fast=c.fight.recovering or c.pursuing or c.phase in [c.Phase.RUN,c.Phase.CLOSE] or (c.skill>=2 and c.phase==c.Phase.STRAFE)
 	if c.skill==1 and near:fast=false
+	if c.skill==1 and (sneaking or c.phase==c.Phase.HIDE):low=true
 	if role==DECOY or fake:fast=true
 	var breach=c.skill>=2 and c.fight.active_id==5 and c.phase==c.Phase.CLOSE and near and not sneaking
 	if check_gap<=0:
@@ -313,10 +314,14 @@ func posture(c,dt):
 			gap=c.blocked(c.known,c.eye(c.anchor())) and not c.blocked(c.known,ahead)
 	var cross_gap=gap and not sneaking and not fake and not c.fight.recovering
 	var fit=not c.fight.enemy.limp() and not c.fight.enemy.busy()
-	if c.skill>=3 and fit and jump_cd<=0 and cross_gap and c.visual_jump<=0 and c.glide.remaining<=0 and (c.momentum<3.5 or blind):
+	var enough_headroom=true
+	if c.g.terrain and cross_gap:
+		var feet=c.actor.position-Vector3.UP*c.LOCK_HEIGHT
+		enough_headroom=c.g.terrain.clear_body(feet,2.14,.35) and not c.g.terrain.forced_low(feet)
+	if c.skill>=3 and fit and enough_headroom and jump_cd<=0 and cross_gap and c.visual_jump<=0 and c.glide.remaining<=0 and (c.momentum<3.5 or blind):
 		jump_speed=5.6
 		c.glide.quiet_jump=true
-		jump_cd=4.
+		jump_cd=3.5 if c.skill==4 else 4.2
 	if c.visual_jump>0 or jump_speed>0:low=true
 	var slide_now=c.skill>=2 and not sneaking and not fake and not c.fight.recovering and (breach or cross_gap or (c.phase==c.Phase.RUN and c.route.size()<3) or (c.duck and c.dodge>0))
 	if c.skill>=2 and ((c.tracking and c.phase==c.Phase.STRAFE) or quick_cover):

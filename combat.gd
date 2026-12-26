@@ -481,14 +481,17 @@ func apply_bot_uniform(c):
 	var pieces=[c.actor.get_child(0)]
 	for leg in c.joints:pieces.append_array([leg[1],leg[2]])
 	for arm in c.limbs:pieces.append_array(arm)
+	tint_uniform(pieces,enemy.skin)
+
+func tint_uniform(pieces: Array,skin: int):
 	for piece in pieces:
 		if not piece.has_meta("base_uniform_material"):
 			piece.set_meta("base_uniform_material",piece.get_active_material(0))
 		var base: ShaderMaterial=piece.get_meta("base_uniform_material")
-		var key="%d/%d"%[base.get_instance_id(),enemy.skin]
+		var key="%d/%d"%[base.get_instance_id(),skin]
 		if not g.bot_uniform_cache.has(key):
 			var material=base.duplicate()
-			material.set_shader_parameter("bot_cloth",BOT_CLOTH[enemy.skin])
+			material.set_shader_parameter("bot_cloth",BOT_CLOTH[skin])
 			g.bot_uniform_cache[key]=material
 		piece.material_override=g.bot_uniform_cache[key]
 
@@ -603,6 +606,7 @@ func retreat(c,reference=null,quick=false):
 func fall_death(c,human,distance):
 	g.radio.combat_audio.hurt(g.cam if human else c.actor,100,true)
 	if human and g.review and g.review.active:g.review.fall_death(distance)
+	if not human:c.set_death_impulse(Vector3.DOWN,clampf(distance/9.,.2,.8))
 	finish_down(c,human)
 
 func finish_down(c,human):
@@ -672,8 +676,8 @@ func strike(c,human,zone,melee=0,pellets=false,contact=[],fired=-1):
 	if victim.hp<=0:
 		var impact_axis: Vector3=contact[1] if contact.size()>1 else (g.cam.position-c.actor.position).normalized()
 		var impulse=clampf(float(amount)/90.,.18,1.)
-		if human:g.death_view.begin(g,c,c.actor.position,g.cam.position,impact_axis,impulse,true)
-		else:c.set_death_impulse(impact_axis,impulse)
+		if human:g.death_view.begin(g,c,c.actor.position,g.cam.position,impact_axis,impulse,true,zone,contact[0] if contact.size() else g.cam.position)
+		else:c.set_death_impulse(impact_axis,impulse,zone,contact[0] if contact.size() else c.actor.position)
 		if human and g.review and g.review.active:g.review.death(c,zone,melee>0 and not pellets)
 		finish_down(c,human)
 		return ("Bạn bị hạ" if human else "Hạ bot")+("  ·  Trúng đầu" if zone==0 else "  ·  "+LABELS[zone])

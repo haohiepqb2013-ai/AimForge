@@ -7,6 +7,7 @@ const NAMES=["Mở cửa","Di chuyển","Ẩn nấp","Ló góc","Đang ngắm","
 const BOUNDS=Rect2i(-39,-73,79,85)
 const LOCK_HEIGHT=1.60
 var g
+var post_down=preload("res://post_contact.gd").new()
 var opponent # Host-selected NetPawn. No client camera drives AI.
 var solids=[]
 var solid_grid: RefCounted
@@ -169,6 +170,7 @@ var scheduled_brain := false
 var next_target_scan := -1.0
 
 func reset_brain():
+	post_down.reset()
 	brain_time=0.
 	next_tactics=-1.
 	next_vision=-1.
@@ -242,6 +244,7 @@ func sight_contact(fresh: bool=false):
 func recorded_sight_contact():
 	if phase in [Phase.DOWN,Phase.OPEN]:return null
 	if g.online() and g.room.coop and (not opponent or opponent.body.hp<=0):return null
+	if not g.online() and fight.player.hp<=0:return null
 	var chest=torso()
 	if not opponent and g.prone.weight>0.:
 		var back=Vector3.BACK.rotated(Vector3.UP,g.cam.rotation.y)
@@ -372,6 +375,7 @@ func engage(now):
 	next_sample=0
 	sample_aim(now)
 func discharge():
+	if post_down.state!=post_down.State.IDLE or fight.player.hp<=0:return
 	if psyche.frozen>0.:return
 	if vault_left>0:return
 	if locked_at<0 or not clear_fire(true):
@@ -596,6 +600,8 @@ var duck=false
 var decision=0.
 var pursuing=false
 const Vault=preload("res://vault.gd")
+const AI_VAULT_REACH=[.94,1.30,1.66,Vault.RUN_REACH,Vault.RUN_REACH]
+const AI_LADDER_COST=[3.6,2.8,2.25,1.90,1.65]
 var climb
 var crouch_peek=0.
 var climb_weight=0.
@@ -628,11 +634,12 @@ func try_climb(dest):
 	vault_check=.15
 	var delta=(dest-start).normalized()
 	var dir=Vector3(delta.x,0,delta.y)
-	var approach=climb_run_up.speed(dir) if sprinting else 0.
+	var approach=climb_run_up.speed(dir) if skill>=3 else 0.
 	var arc=Vault.try_vault(g.terrain,g.custom.bounds,feet,dir,approach)
 	if not arc and floor_y>g.terrain.soil(feet)+.44 and not g.terrain.slope_at(feet):
 		arc=Vault.drop_from(g.terrain,g.custom.bounds,feet,dir)
 	if not arc or pos2(arc.finish).distance_to(dest)>=start.distance_to(dest):return false
+	if arc.grip.y-feet.y>AI_VAULT_REACH[skill]+.001:return false
 	return begin_traverse(arc,dest)
 
 func begin_traverse(arc,dest,deck=null):
@@ -987,7 +994,7 @@ func ladder_route(from: Vector3,goal: Vector3,path: PackedVector3Array) -> Packe
 		var entry=ladder.access_point(side)
 		var exit=ladder.access_point(-side)
 		if absf(from.y-entry.y)>.22 or absf(goal.y-exit.y)>.22:continue
-		var climb_cost=ladder.height*2.2+1.9
+		var climb_cost=ladder.height*AI_LADDER_COST[skill]+1.9
 		if from.distance_to(entry)+goal.distance_to(exit)+climb_cost>=best:continue
 		var before=g.terrain.path(from,entry)
 		var after=g.terrain.path(exit,goal)
@@ -1038,6 +1045,7 @@ func gate_y():
 	return g.custom.gates[door].y if g.custom else 0.
 
 func enter():
+	reset_death_pose()
 	psyche.reset(skill)
 	prone_pose.reset()
 	for node in actor.find_children("*","MeshInstance3D",true,false):
@@ -1574,6 +1582,8 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 		fight.tick(self,dt)
 		vault_step(dt)
 		return
+	if phase==Phase.DOWN:post_down.reset()
+	elif post_down.step(self,dt):return
 	if scheduled_brain:observe_offline(dt)
 	else:observe(dt)
 	psyche.step(self,dt)
@@ -1769,8 +1779,14 @@ var fall_wall=false
 var fall_travel=Vector3.ZERO
 var fall_start:Transform3D
 var settled=false
+var fall_axis=Vector3.ZERO
+var fall_zone=1
+var fall_point=Vector3.INF
 
 func begin_fall():
+	var simulated=false
+	if is_instance_valid(g.afm_physics) and fall_point.is_finite():
+		simulated=g.afm_physics.die(self,fall_zone,fall_point,fall_axis,fall_force)
 	taunt_pose=0.
 	taunt_peek=0.
 	if is_instance_valid(taunt_hand):taunt_hand.hide()
@@ -1810,11 +1826,21 @@ func begin_fall():
 		if not contact.is_empty():
 			fall_wall=true
 			fall_travel=fall_direction*maxf(0.,(contact[0]-actor.position).dot(fall_direction)-.36)
+	settled=simulated
 	pose_fall()
 
-func set_death_impulse(direction: Vector3,force: float):
+func reset_death_pose():
+	if is_instance_valid(g.afm_physics):g.afm_physics.revive(self)
+	fall_point=Vector3.INF
+	fall_axis=Vector3.ZERO
+	fall_direction=Vector3.ZERO
+
+func set_death_impulse(direction: Vector3,force: float,zone: int=1,point: Vector3=Vector3.INF):
+	fall_axis=direction.normalized()
 	fall_direction=Vector3(direction.x,0.,direction.z).normalized()
 	fall_force=clampf(force,0.,1.)
+	fall_zone=zone
+	fall_point=point if point.is_finite() else actor.global_position-Vector3.UP*.4
 
 # No dynamic body: DOWN disables hit tests. Seat the lowest visible mesh on the current floor.
 func mesh_bottom(node):

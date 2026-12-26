@@ -190,6 +190,9 @@ func single():
 
 func down(c,human):
 	if human:
+		for unit in units:
+			if unit==c or (unit.tracking and unit.sight_point.distance_to(g.cam.position)<1.1 and not unit.blocked(unit.actor.position,g.cam.position)):
+				unit.post_down.observe_down(unit,g.cam.position)
 		loss_timer=1.68
 		banter.streaks.erase(0)
 		if not c.fight.player.fell:banter.victim(c,0)

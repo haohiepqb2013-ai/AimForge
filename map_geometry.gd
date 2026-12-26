@@ -12,6 +12,7 @@ var ray_cells={}
 var batches={}
 var cargo_batches={}
 var assets=[]
+var camera_occluders=[]
 var count=0
 var error=""
 
@@ -82,6 +83,8 @@ func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
 		var key=bin_at(frame.origin)/4
 		if not batches.has(key):batches[key]=[]
 		batches[key].append([Transform3D(frame.basis * Basis.from_scale(size),frame.origin),color])
+	if flags & DRAW and not (flags & SHOT) and size.length_squared()>.64:
+		camera_occluders.append(Piece.new(frame,size,tag,false))
 	if not (flags & (WALK|SHOT)):return
 	var part=Piece.new(frame,size,tag,support)
 	if flags & SHOT:

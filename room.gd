@@ -2,7 +2,7 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=35
+const VERSION=36
 var solo=false
 var selecting=false
 const DEFAULT_KIT=[0,2,5]
@@ -478,6 +478,11 @@ func begin():
 			loading_text.text="Đang chuẩn bị sơ cứu…"
 			await g.warm_treatment(loading_game)
 			if game!=loading_game:return
+		hide_loading()
+	elif not g.testing and DisplayServer.get_name()!="headless":
+		show_loading("Đang chuẩn bị hiệu ứng nhân vật…")
+		await g.warm_hit_effects(loading_game)
+		if game!=loading_game:return
 		hide_loading()
 	if not host:send(upstream,["loaded",epoch])
 

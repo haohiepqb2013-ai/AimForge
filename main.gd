@@ -120,6 +120,7 @@ func shot_direction():
 	var spread=preload("res://combat.gd").run_error(run_phase)
 	return (cam.global_basis*Vector3(spread.x,-spread.y,-1)).normalized()
 
+var afm_physics
 var death_view=preload("res://death_view.gd").new()
 var casings
 var entrance
@@ -345,6 +346,8 @@ func show_visuals():
 	VisualOptions.show(self)
 
 func show_contact(c,zone,force,point,axis,normal,flags):
+	if is_instance_valid(afm_physics) and not (flags&4) and force>0:
+		afm_physics.apply_hit(c,zone,point,axis,clampf(float(force)/90.,.06,1.))
 	var contact={}
 	if zone==1:
 		var pool=ensure_effects()
@@ -1879,19 +1882,24 @@ func warm_field_render(session):
 
 
 func warm_hit_effects(session=null):
-	if not shared_combat_path() or DisplayServer.get_name()=="headless":return
-	var pool=ensure_effects()
+	if DisplayServer.get_name()=="headless":return
+	var ragdoll=afm_physics
+	if is_instance_valid(ragdoll):ragdoll.warm_draw(cam,course)
+	var pool=null
 	var point=cam.global_position-cam.global_basis.z*1.1
-	pool.warm_offline(point,cam.global_basis,squad.units if squad else [])
-	if session and session.forest and not session.forest.trees.branches.is_empty():
+	if shared_combat_path():
+		pool=ensure_effects()
+		pool.warm_offline(point,cam.global_basis,squad.units if squad else [])
+	if session and room.coop and session.forest and not session.forest.trees.branches.is_empty():
 		session.forest.trees.effect(0,point,false)
 	# Keep the loading screen over the main viewport while actual instances draw.
 	for i in 3:
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		if not is_instance_valid(pool) or pool!=effects_pool or (session and room.game!=session):return
-	pool.finish_offline_warm()
-	if session and session.forest:session.forest.trees.tick(2.,session.elapsed)
+		if ragdoll!=afm_physics or (session and room.game!=session):return
+	if is_instance_valid(ragdoll):ragdoll.finish_warm()
+	if is_instance_valid(pool) and pool==effects_pool:pool.finish_offline_warm()
+	if session and room.coop and session.forest:session.forest.trees.tick(2.,session.elapsed)
 
 func start(m,staged=false):
 	death_view.stop(self)
@@ -1921,6 +1929,11 @@ func start(m,staged=false):
 	last_menu_page=-1
 	var loading_game=room.game if staged else null
 	build()
+	afm_physics=null
+	if mode==4:
+		afm_physics=preload("res://afm_ragdoll.gd").new()
+		arena.add_child(afm_physics)
+		afm_physics.setup(self)
 	if staged:
 		room.loading_text.text="Đang chuẩn bị nhân vật và hiệu ứng…"
 		await get_tree().process_frame

@@ -194,7 +194,7 @@ func input(e,code):
 	if death_camera.active and watching:
 		var movement=code in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SHIFT,KEY_C,KEY_SPACE,KEY_V,KEY_Q,KEY_E]
 		if e is InputEventMouseMotion or (movement and e.pressed):
-			g.cam.global_transform=death_camera.camera.global_transform
+			if not is_instance_valid(death_camera.cover):g.cam.global_transform=death_camera.camera.global_transform
 			death_camera.stop(g)
 			fly=code not in [KEY_V,KEY_Q,KEY_E]
 	if e is InputEventMouseMotion and (not watching or fly):
@@ -354,22 +354,22 @@ func aid_teammate(medic):
 	emit_sound(nearest.id,"heal")
 	return true
 
-func death_visual(source,target,course,amount,contact):
+func death_visual(source,target,course,amount,contact,zone: int):
 	var shooter=g.room.game.actor_for(source) if g.room.coop else (units[source].c if units.has(source) else null)
 	if not shooter:return
 	var here=units[target].eye() if target>0 and units.has(target) else course.actor.global_position
 	var there=shooter.actor.global_position
 	var direction: Vector3=contact[1] if contact.size()>1 else (here-there).normalized()
 	var force=clampf(float(amount)/90.,.18,1.)
-	var packet=["death_visual",g.room.epoch,target,there,here,direction,force]
+	var packet=["death_visual",g.room.epoch,target,there,here,direction,force,zone,contact[0] if contact.size() else here]
 	g.room.broadcast(packet)
 	receive_state(packet)
 
 func receive_state(p):
 	if p[0]=="death_visual":
-		if p.size()!=7:return
+		if p.size()!=9:return
 		var victim=g.room.game.actor_for(p[2]) if g.room.coop else (units[p[2]].c if units.has(p[2]) else null)
-		if victim:victim.set_death_impulse(p[5],p[6])
+		if victim:victim.set_death_impulse(p[5],p[6],p[7],p[8])
 		if p[2]==g.room.uid:g.death_view.begin(g,victim,p[3],p[4],p[5],p[6],false)
 		return
 	if p[0]=="ballistic_visual":

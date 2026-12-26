@@ -386,8 +386,8 @@ func coop_checks(h,a,b,others):
 	host.pose(.01)
 	h.game.attack(-1,2,Vector3(0,1.6,4),Vector3.FORWARD,false)
 	pump(54)
-	assert(h.game and h.game.ended=="Thất bại", "Giữ cảnh hạ gục trước khi hiện kết quả")
-	for i in 105:
+	assert(h.game, "Giữ cảnh hạ gục và thời gian xác nhận trước khi hiện kết quả")
+	for i in 520:
 		pump(1)
 		if not h.game and not a.game and not b.game:break
 	assert(not h.game and not a.game and not b.game)

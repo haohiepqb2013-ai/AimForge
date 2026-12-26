@@ -69,6 +69,7 @@ func hear(c,kind,source):
 		c.known=c.eye(approx)
 		if c.g.terrain:c.known.y=source.y
 		c.memory=3.2 if kind=="shot" else 2.1
+		c.post_down.follow_sound(c,approx)
 		c.tracking=false
 		c.search_age=0.
 		c.aim_set=false

@@ -477,7 +477,9 @@ func shoot(others):
 		if melee and best>c.blade.REACH:return
 		var back=dir.dot(victim.c.actor.global_basis.z)>.45
 		var dealt=victim.body.hurt(zone,gun,c.blade.power(zone,best,back) if melee else 0)
-		g.room.game.confirm_visual(victim.id,victim.c,zone,-1 if melee else gun,dealt,0,g.Flight.hit(o,dir,-1 if melee else gun,best))
+		var hit=g.Flight.hit(o,dir,-1 if melee else gun,best)
+		g.room.game.confirm_visual(victim.id,victim.c,zone,-1 if melee else gun,dealt,0,hit)
+		if victim.body.hp<=0:g.room.game.death_visual(id,victim.id,victim.c,dealt,hit,zone)
 		if melee:g.room.game.emit_sound(victim.id,"slash")
 		if victim.body.hp==0:kills+=1
 	if not melee:g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
@@ -502,6 +504,7 @@ func fire_pistol(side: int):
 	g.room.game.attack(id,0,origin if c.blocked(origin,offset) else offset,-aim.z,false,side)
 
 func rejoin_practice(point: Vector3):
+	c.reset_death_pose()
 	for node in c.actor.find_children("*","MeshInstance3D",true,false):
 		if node.has_meta("combat_wound"):node.queue_free()
 	var skin_id=body.skin
@@ -616,6 +619,7 @@ func apply(s):
 	dest=Vector3(s[1],s[2],s[3])
 	var respawned=g.room.drill>=0 and body.hp<=0 and s[18]>0
 	if respawned:
+		c.reset_death_pose()
 		death_clock=0.
 		for node in c.actor.find_children("*","MeshInstance3D",true,false):
 			if node.has_meta("combat_wound"):node.queue_free()

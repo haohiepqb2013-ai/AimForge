@@ -19,6 +19,7 @@ var bot_schedule={}
 var practice
 var respawns={}
 var starting_spots={}
+var wipe_probe_wait=0.
 const BOT_FIELDS=37
 
 func spawns(n):
@@ -165,7 +166,13 @@ func resolve_combat(dt):
 			delay=4.
 		return
 	var win=g.squad.progress==g.squad.quota and (not forest or (forest.progress==3 and not living().is_empty()))
-	if not win and (not living().is_empty() or (g.room.solo and g.death_view.waiting(g))):return
+	if not win and (not living().is_empty() or (g.room.solo and g.death_view.waiting(g))):
+		wipe_probe_wait=0.
+		return
+	if not win and not g.room.solo and wipe_probe_wait<8.:
+		wipe_probe_wait+=dt
+		for bot in g.squad.units:
+			if bot.phase!=bot.Phase.DOWN and bot.post_down.state==bot.post_down.State.CHECK:return
 	ended="Qua ải" if win else "Thất bại"
 	report={"won":win,"ms":maxi(1,roundi(elapsed*1000.)),"cleared":g.squad.progress,"scores":scores.duplicate(true)}
 	delay=(0. if g.room.solo else 2.2) if not win else .75
@@ -265,6 +272,7 @@ func replicate(c,s,dt):
 		c.age=maxf(c.age+dt,s[8])
 		c.pose_fall()
 		return
+	if c.phase==c.Phase.DOWN:c.reset_death_pose()
 	c.phase=phase
 	c.actor.position=c.actor.position.lerp(pos,alpha)
 	var pose=Vector3(s[3],lerp_angle(c.base_pose_rotation.y,s[4],alpha),s[5])
@@ -465,7 +473,7 @@ func damage(source,target,zone,gun,amount,contact=[],melee=false):
 	if body.hp<=0:return true
 	var dealt=body.hurt(zone,gun,amount)
 	confirm_visual(target,c,zone,-1 if melee else gun,dealt,amount,contact)
-	if body.hp<=0:death_visual(source,target,c,dealt,contact)
+	if body.hp<=0:death_visual(source,target,c,dealt,contact,zone)
 	if target<0:
 		if body.hp<=0:
 			c.set_phase(c.Phase.DOWN,1.68)
@@ -482,6 +490,10 @@ func damage(source,target,zone,gun,amount,contact=[],melee=false):
 			if not c.fight.recovering and (body.drop>0 or (c.skill>0 and body.hp<=58 and c.fight.backoff<=0 and not c.field.incoming)):
 				c.fight.retreat(c)
 	elif body.hp<=0:
+		var location=units[target].eye()
+		for bot in g.squad.units:
+			if -bot.slot-1==source or (bot.opponent==units[target] and bot.tracking and not bot.blocked(bot.actor.position,location)):
+				bot.post_down.observe_down(bot,location)
 		units[target].keys=0
 		units[target].trigger=false
 		units[target].quick=false
