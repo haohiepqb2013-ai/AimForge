@@ -758,7 +758,6 @@ func tick(c,dt):
 		enemy.assisting=false
 		enemy.quiet_time=0.
 		c.medical_exposure=0.
-		c.tactical_prone=0.
 	if needs_arm and enemy.quiet_time>=.30 and (safe or not c.tracking or emergency_arm) and not c.climb and not c.being_dragged and (bot_reload<=0. or enemy.unarmed()) and enemy.can_heal(true):
 		bot_reload=0.
 		start_heal(enemy)
@@ -775,7 +774,6 @@ func tick(c,dt):
 		else:g.radio.play("heal",.82,c.actor.position)
 		backoff=4.1
 		recovering=false
-		c.tactical_prone=0.
 		c.medical_exposure=0.
 		c.flank()
 	mirror_weapon(c)

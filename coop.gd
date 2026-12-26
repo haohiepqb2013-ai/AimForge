@@ -309,6 +309,7 @@ func replicate(c,s,dt):
 	c.crouched=s[18]
 	c.visual_jump=s[19]
 	c.glide.remaining=s[20]
+	c.update_bot_slide_pose(dt)
 	c.blade.time=s[21]
 	c.blade.drawn=bool(flags&1)
 	c.sprinting=bool(flags&2)

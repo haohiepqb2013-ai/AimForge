@@ -114,12 +114,7 @@ func escape(c):
 	if c.route.is_empty():return
 	escaping=true
 	if c.fight.enemy.limp() or c.fight.enemy.busy() or c.visual_jump>0 or c.glide.remaining>0:return
-	var toward=(c.route[mini(2,c.route.size()-1)]-c.anchor()).normalized()
-	if c.momentum>3.5 and c.glide.delay<=0 and toward.dot(c.last_step)>.45:
-		c.glide.low_before=false
-		if c.glide.step(0.,true,Vector3(toward.x,0,toward.y)*c.momentum,true,true):
-			c.bot_sound("skid",.92)
-			return
+	if c.try_bot_slide():return
 	if jump_cd<=0:
 		jump_speed=5.6
 		jump_cd=2.
@@ -328,12 +323,10 @@ func posture(c,dt):
 		fast=sidestep>0 or c.glide.remaining>0 or quick_cover
 		if not c.fight.recovering or quick_cover:
 			low=((stalk or crouch_time>0) and not fast) or c.visual_jump>0 or jump_speed>0
-		slide_now=sidestep>0 and c.momentum>3.5 and c.glide.delay<=0 and c.glide.remaining<=0
+		slide_now=c.skill>=3 and sidestep>0 and not sneaking and not fake
 		if slide_now and not c.route.is_empty():
 			slide_now=(c.route[-1]-c.anchor()).normalized().dot(c.last_step)>.65
-	var velocity=Vector3(c.last_step.x,0,c.last_step.y)*c.momentum
-	if c.glide.step(dt,slide_now,velocity,c.visual_jump<=0 and jump_speed<=0,fit and fast):
-		c.bot_sound("skid",.92)
+	if slide_now and fit and fast:c.try_bot_slide()
 	return fast and not low
 
 func leg_point(c):

@@ -135,7 +135,9 @@ func show_taunt_hand(palm: Vector3,side: float):
 	taunt_hand.position=palm
 	taunt_hand.rotation.z=side*.17
 	taunt_hand.show()
-var tactical_prone=0.
+var bot_slide_speed=0.
+var bot_ground_velocity=Vector2.ZERO
+var bot_slide_pose=0.
 var medical_exposure=0.
 var medical_roll=0.
 var base_pose_rotation=Vector3.ZERO
@@ -186,7 +188,9 @@ func reset_brain():
 	mercy_pose=0.
 	if is_instance_valid(taunt_hand):taunt_hand.hide()
 	prone_aim=false
-	tactical_prone=0.
+	bot_slide_speed=0.
+	bot_ground_velocity=Vector2.ZERO
+	bot_slide_pose=0.
 	medical_exposure=0.
 	medical_roll=0.
 	tracking=false
@@ -1382,22 +1386,59 @@ func detour_actor(start,feet,height):
 			route.append_array(tail)
 			return
 
+func try_bot_slide() -> bool:
+	if skill<3 or glide.remaining>0. or glide.delay>0. or route.is_empty():return false
+	if fight.enemy.limp() or fight.enemy.busy() or prone_pose.weight>.02 or visual_jump>0. or field.jump_speed>0. or climb:return false
+	var speed=bot_ground_velocity.length()
+	if speed<3.5:return false
+	var start=anchor()
+	var next=route[0]
+	for point in route:
+		next=point
+		if point.distance_to(start)>.28:break
+	var direction=bot_ground_velocity/speed
+	if direction.dot((next-start).normalized())<.87:return false
+	var feet=Vector3(start.x,floor_y,start.y)
+	var tangent=Vector3(direction.x,0.,direction.y)
+	var probe=feet+tangent*minf(.85,speed*.18)
+	if g.terrain:
+		if g.terrain.forced_low(feet) or g.terrain.forced_low(probe):return false
+		var checked=g.terrain.move_feet(feet,probe,1.10,true)
+		if pos2(checked).distance_to(pos2(probe))>.04:return false
+	elif slide(feet,probe,.44).distance_to(probe)>.04:return false
+	if not g.actor_motion(feet,probe,1.10,self).is_equal_approx(probe):return false
+	glide.direction=tangent
+	glide.remaining=glide.SLIDE
+	glide.delay=1.65
+	bot_slide_speed=minf(speed,glide.RUN)
+	bot_sound("skid",.92)
+	return true
+
+func end_bot_slide():
+	glide.remaining=0.
+	bot_slide_speed=0.
+
+func update_bot_slide_pose(dt: float):
+	var progress=1.-glide.remaining/glide.SLIDE
+	var target=smoothstep(0.,.22,progress)*(1.-smoothstep(.70,1.,progress)) if glide.remaining>0. else 0.
+	bot_slide_pose=move_toward(bot_slide_pose,target,dt*(10. if target>bot_slide_pose else 6.))
+
 func follow(dt):
+	glide.delay=maxf(0.,glide.delay-dt)
 	yield_delay=maxf(0.,yield_delay-dt)
-	if prone_pose.weight<=.02 and (route_ladder or not route.is_empty()) and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1] if not route.is_empty() else anchor()):
+	if glide.remaining<=0. and prone_pose.weight<=.02 and (route_ladder or not route.is_empty()) and (g.terrain or not (tracking and skill>=2)) and try_vault(route[-1] if not route.is_empty() else anchor()):
 		vault_step(dt)
 		return
 	var p=anchor()
 	var initial=p
-	var was_sliding=glide.remaining>0
-	var fast=field.posture(self,dt)
+	var fast=true if glide.remaining>0. else field.posture(self,dt)
+	var was_sliding=glide.remaining>0.
 	var deliberate=phase!=Phase.SOUND_FAKE and not field.reverse and not fight.recovering and not being_dragged and field.sidestep<=0. and not corner
 	if deliberate and psyche.cautious():fast=false
 	var low=field.low
 	if g.terrain and g.terrain.forced_low(Vector3(p.x,floor_y,p.y)):
 		low=true
 		fast=false
-	if was_sliding and glide.remaining<=0 and not route.is_empty():plan(route[-1])
 	var vmax=fight.walk_speed(fight.enemy,fast and not low)*(psyche.pace() if deliberate else 1.)
 	if low:vmax*=.5
 	if prone_pose.weight>.02:
@@ -1408,12 +1449,20 @@ func follow(dt):
 	if being_dragged:vmax=maxf(vmax,1.10)
 	momentum=fight.accelerate(momentum,vmax,dt)
 	var budget=dt*momentum
-	if glide.remaining>0:
+	if was_sliding:
+		var step=minf(dt,minf(glide.remaining,bot_slide_speed/7.6))
+		var end_speed=maxf(0.,bot_slide_speed-step*7.6)
+		var distance=(bot_slide_speed+end_speed)*.5*step
 		var start=eye(p)
-		var end=p+pos2(glide.velocity())*dt if g.terrain else pos2(slide(start,start+glide.velocity()*dt,.55))
-		if skill<2 or (valid(Vector2i((end*2.).round())) and (g.free_zone() or end.y<=-1.35)):
-			p=end
-		else:glide.remaining=0.
+		var end=start+glide.direction*distance
+		p=pos2(end if g.terrain else slide(start,end,.44))
+		bot_slide_speed=end_speed
+		glide.remaining=maxf(0.,glide.remaining-step)
+		var crossed_range_limit=not g.free_zone() and p.y>-1.35
+		if end_speed<.30 or (not g.terrain and p.distance_to(pos2(end))>.015) or crossed_range_limit:
+			if crossed_range_limit:p=initial
+			end_bot_slide()
+		momentum=bot_slide_speed
 		budget=0.
 	while not route.is_empty() and budget>0:
 		var dest=route[0]
@@ -1428,14 +1477,14 @@ func follow(dt):
 	var goal=g.actor_motion(feet,desired,height,self)
 	if not goal.is_equal_approx(desired):
 		if g.terrain:detour_actor(initial,feet,height)
-		glide.remaining=0.
+		end_bot_slide()
 		if route.is_empty():plan(p)
 	p=pos2(goal)
 	if g.terrain:
 		var next=safe_move(feet,goal,dt)
 		if not g.actor_motion(feet,next,height,self).is_equal_approx(next):next=feet
-		if next.distance_squared_to(feet)<.0000001 and initial.distance_to(p)>.0001:
-			glide.remaining=0.
+		if (was_sliding and pos2(next).distance_to(p)>.025) or (next.distance_squared_to(feet)<.0000001 and initial.distance_to(p)>.0001):
+			end_bot_slide()
 			if not route.is_empty():plan(route[-1])
 		p=pos2(next)
 		actor.position.y+=next.y-feet.y
@@ -1450,6 +1499,7 @@ func follow(dt):
 		actor.position.z=p.y
 		bot_sound("casing",1.)
 	var displacement=p-initial
+	bot_ground_velocity=displacement/maxf(dt,.0001) if visual_jump<=0. and field.jump_speed<=0. else Vector2.ZERO
 	if displacement.length_squared()>.0000001:
 		last_step=displacement.normalized()
 		sprinting=g.fair() and fast and not low and glide.remaining<=0
@@ -1527,18 +1577,18 @@ func projectile_hit(human,zone,distance,amount,contact,r):
 
 func needs_medical_seat():
 	var body=fight.enemy
-	return not being_dragged and not tracking and prone_pose.weight<.55 and body.dressing_leg() and (body.field_dressing or (body.quiet_time>=fight.FIELD_DRESS_DELAY and blocked(known,actor.position)))
+	if being_dragged or not body.dressing_leg():return false
+	if body.field_dressing:return true
+	return not tracking and body.quiet_time>=fight.FIELD_DRESS_DELAY and blocked(known,actor.position)
 
 func update_prone_tactics(dt: float):
 	var body=fight.enemy
-	var grounded=visual_jump<=0. and glide.remaining<=0. and not climb
+	var grounded=visual_jump<=0. and field.jump_speed<=0. and not climb
 	var medical_seat=needs_medical_seat()
-	tactical_prone=maxf(0.,tactical_prone-dt)
-	if tracking and skill>=2 and field.incoming and body.hp<=62 and grounded and not body.busy():
-		tactical_prone=maxf(tactical_prone,[0.,0.,.55,1.,1.45][skill])
 	var staying_down=body.field_dressing and prone_pose.weight>.50
-	var down=not medical_seat and (being_dragged or staying_down or tactical_prone>0. or (not tracking and body.field_dressing))
-	prone_pose.update(dt,down,false,not down,grounded,body.disabled_legs() and not medical_seat)
+	var down=being_dragged or (not medical_seat and (staying_down or body.disabled_legs()))
+	if down or body.limp():end_bot_slide()
+	prone_pose.update(dt,down,false,not down,grounded)
 	prone_aim=prone_pose.weight>.25 and medical_roll<.07 and tracking and body.can_attack() and not body.lost_gun(fight.active_id) and not being_dragged and clear_fire()
 
 func tick(dt,simulated_usec=-1):
@@ -1593,6 +1643,15 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 	psyche.step(self,dt)
 	g.squad.banter.ambient(self)
 	update_prone_tactics(dt)
+	if glide.remaining>0.:
+		age+=dt
+		walking=false
+		sprinting=false
+		locked_at=-1
+		fight.burst_count=0
+		if not fight.tick(self,dt):follow(dt)
+		else:end_bot_slide()
+		return
 	if tracking or memory>0 or phase!=Phase.CLOSE or route.is_empty():posting=false
 	field.handle(self,dt)
 	tactics(dt,think)
@@ -1694,7 +1753,9 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 		moving_fire(now)
 	if not walking:
 		if glide.remaining>0 and not route.is_empty():plan(route[-1])
-		glide.step(dt,false,Vector3.ZERO,true,false)
+		if glide.remaining>0.:end_bot_slide()
+		glide.delay=maxf(0.,glide.delay-dt)
+		bot_ground_velocity=Vector2.ZERO
 	if not walking:momentum=move_toward(momentum,0.,dt*28.)
 	if g.online() and g.room.coop:return
 	screen_contact(now)
@@ -1753,9 +1814,9 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	target+=Vector3(last_step.x,0,last_step.y)*reach*stride_len
 	target+=climb_weight*(Vector3.UP*(.27+.07*sign_x)+forward*.16*sign_x)
 	target.y+=moving_weight*lift*(.115 if limp else lerpf(.187,.105,crouched))
-	if glide.remaining>0. and fall<=0. and prone_pose.weight<.02:
-		var slide_weight=smoothstep(0.,.70,glide.remaining/glide.SLIDE)
-		var planted=Vector3(feet.x,floor_y+.070,feet.y)+right*sign_x*.145+forward*(.37 if j==0 else -.21)
+	if bot_slide_pose>0. and fall<=0. and prone_pose.weight<.02:
+		var slide_weight=bot_slide_pose
+		var planted=Vector3(feet.x,floor_y+.070,feet.y)+right*sign_x*.145+Vector3(last_step.x,0.,last_step.y)*(.44 if j==0 else -.17)
 		target=target.lerp(planted,slide_weight)
 	if not climb_pose.is_empty() and int(climb_pose[0])==Vault.WALL_STEP and j==0:
 		var t=Vault.phase(climb_pose)
@@ -1889,6 +1950,7 @@ func recorded_animate(dt):
 	if phase==Phase.DOWN and not fight.last_loss:
 		pose_fall()
 		return
+	update_bot_slide_pose(dt)
 	var root=actor
 	var feet=anchor()
 	if medical_roll>.001:root.rotation=base_pose_rotation
@@ -1915,6 +1977,7 @@ func recorded_animate(dt):
 	root.position.z=point.z
 	var toward=known-root.position
 	var turn=atan2(toward.x,toward.z)
+	if glide.remaining>0.:turn=atan2(glide.direction.x,glide.direction.z)
 	var running=walking and phase in [Phase.SOUND_FAKE,Phase.RUN,Phase.CLOSE,Phase.SWING,Phase.STRAFE]
 	moving_weight=move_toward(moving_weight,1. if running else 0.,dt*7.8)
 	if running and since_seen>.2 and not fight.recovering:
@@ -1947,7 +2010,7 @@ func recorded_animate(dt):
 	if fight:
 		bounce-=.045*sin(PI*fight.enemy.flinch/.31)
 		if fight.enemy.drop>0:bounce-=.22*sin(PI*fight.enemy.drop/fight.HANDOVER)
-	root.position.y=floor_y+LOCK_HEIGHT+visual_jump-gravity.dip()-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-.184*shift.length_squared()/(LEAN*LEAN)
+	root.position.y=floor_y+LOCK_HEIGHT+visual_jump-gravity.dip()-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.70*bot_slide_pose))+bounce-.184*shift.length_squared()/(LEAN*LEAN)
 	var peek_intent=0.
 	if crouched>.72 and not sprinting and visual_jump<=.02 and glide.remaining<=0. and prone_pose.weight<=.02 and not fight.enemy.busy():
 		if phase==Phase.AIM and (tracking or memory>0.) and not field.incoming:peek_intent=1.
@@ -1956,14 +2019,14 @@ func recorded_animate(dt):
 		var shift_y=Vector3.UP*crouch_peek
 		if g.terrain:root.position.y=g.terrain.lean(root.position,root.position+shift_y).y
 		else:root.position.y+=shift_y
-	var slide_weight=clampf(glide.remaining/glide.SLIDE,0.,1.)
+	var slide_weight=bot_slide_pose
 	root.rotation.x=.38*fight.enemy.fold()+(.16+.035*cos(2.*gait))*moving_weight+.19*crouched*(1.-slide_weight)-.27*slide_weight
 	var prone=prone_pose.weight
 	root.position.y=lerpf(root.position.y,floor_y+.32+.012*sin(gait)*moving_weight,prone)
 	root.rotation.x=lerpf(root.rotation.x,1.42,prone)
 	var lean_axis=Vector2(cos(root.rotation.y),-sin(root.rotation.y))
 	var signed_lean=shift.dot(lean_axis)
-	root.rotation.z=.16*fight.enemy.fold()+.12*glide.remaining/glide.SLIDE-asin(clampf(signed_lean/.98,-.64,.64))+(-side*(.041+.072*load_good) if limp else .042*sin(gait))*moving_weight
+	root.rotation.z=.16*fight.enemy.fold()+.10*bot_slide_pose-asin(clampf(signed_lean/.98,-.64,.64))+(-side*(.041+.072*load_good) if limp else .042*sin(gait))*moving_weight
 	var shoulder_side=signf(signed_lean) if abs(signed_lean)>.03 else -1.
 	var brace=clampf(shift.length()/LEAN,0.,1.)*(1.-prone)
 	if g.terrain:toward=known-root.position

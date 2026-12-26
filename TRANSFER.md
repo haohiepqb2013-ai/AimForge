@@ -497,3 +497,9 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - Khôi phục Ctrl + S để cúi đầu tại chỗ khi đứng. Khi đang ngồi, Ctrl + S không đổi độ cao đầu. Đã kiểm ca đứng và ngồi trong nhiệm vụ solo và ENet loopback.
 - Tăng dần / n + 1 áp dụng cho Duel offline và phòng bài tập Duel. Host truyền tùy chọn, quân số và cửa ra cho khách. Hạ đủ ba bot thì cả host và khách tăng lên bốn. Vượt ải và nhiệm vụ vẫn dùng quân số của kịch bản.
 - Bản thử ở ổ E dùng giao thức 38 do đổi cấu hình phòng và gói trạng thái bot. Giữ nguyên bản GitHub Patch 2 công khai, chờ đại ka thử thêm trước khi phát hành bản sửa.
+
+### Bot trúng đạn và trượt
+
+- Bỏ phản xạ tự nằm do báo trúng đạn hay có đạn gần ở mức máu thấp. Bot nằm khi chân mất khả năng chống đỡ hoặc đang được kéo. Khi đủ điều kiện băng chân, bot dùng tư thế sơ cứu.
+- Bot cấp 4–5 chỉ trượt nếu bước vừa rồi có vận tốc đủ lớn và hướng chạy khớp đường đi. Kiểm khoảng trống trước khi trượt, dùng vận tốc thật, giảm tốc theo thời gian và dừng khi vướng vật cản. Thân hạ theo tiến độ, một chân duỗi trước, một chân co sau. Host mô phỏng vị trí, máy khách dựng tư thế từ trạng thái nhận được.
+- Godot 4.8 đạt smoke tổng, ca bot máu thấp bị báo trúng nhiều lần, nằm khi liệt chân, thử vận tốc giảm dần và tường trước mặt. Co-op loopback xác nhận host di chuyển và khách hiển thị, thoát tư thế trượt. Chờ đại ka chơi thử hình ảnh trong trận thật. Giữ nguyên bản công khai.

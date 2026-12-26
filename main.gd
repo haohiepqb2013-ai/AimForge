@@ -3981,6 +3981,7 @@ func verify_stealth():
 	c.actor.position=cam.position+Vector3.FORWARD*3.
 	c.route=PackedVector2Array([c.anchor()+Vector2(0,2)])
 	c.momentum=5.
+	c.bot_ground_velocity=Vector2.DOWN*5.
 	c.last_step=Vector2.DOWN
 	c.duck=true
 	c.dodge=.25
