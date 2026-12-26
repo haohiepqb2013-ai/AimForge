@@ -502,24 +502,26 @@ func aim():
 	set_phase(Phase.AIM)
 	if corner:held_angle=keep_angle>0 and skill>0
 func lock_step(now):
-	if fight and not fight.ready_to_fire():
-		if fight.bot_reload>0 or fight.enemy.busy():
-			locked_at=-1
-			aim_set=false
-		return
 	if limit>0:
 		if age>=limit:
 			if corner:withdraw()
 			else:flank()
 		return
+	if fight and not fight.ready_to_fire():
+		if fight.bot_reload>0 or fight.enemy.busy():
+			locked_at=-1
+			aim_set=false
+		return
 	if corner:
-		if shift.dot(lean_out)<LEAN*.73:
+		if not at_cover_edge():
+			corner=false
+		elif can_see(true) and not protects(solids[pick],anchor(),lean_out,sight_point):
+			# An opponent in the open has a firing angle on the tucked position too.
+			corner=false
+		elif shift.dot(lean_out)<LEAN*.73:
 			if age>.78:withdraw()
 			return
-		if can_see() and not protects(solids[pick],anchor(),lean_out,sight_point):
-			withdraw()
-			return
-	if clear_fire():
+	if clear_fire(true):
 		if load_pose>=.9:
 			if locked_at<0:engage(now)
 			if now-locked_at>=range_ms*1000:
@@ -1306,7 +1308,7 @@ func switch_for(dist):
 	aim_set=false
 
 func moving_fire(now):
-	if medical_roll>.07 or not clear_fire() or fight.enemy.busy() or fight.bot_reload>0:
+	if medical_roll>.07 or not clear_fire(true) or fight.enemy.busy() or fight.bot_reload>0:
 		locked_at=-1
 		aim_set=false
 		fight.burst_count=0
@@ -1732,7 +1734,7 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 					flank()
 			Phase.SWING:
 				follow(dt)
-				if route.is_empty() or (not corner and age>.16 and can_see()):
+				if route.is_empty() or at_cover_edge() or (not corner and age>.16 and can_see()):
 					aim()
 			Phase.CLOSE,Phase.STRAFE:
 				follow(dt)
@@ -1749,7 +1751,9 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 					close_in()
 			Phase.AIM:
 				lock_step(now)
-	if psyche.guard<=0. and not corner and not prone_aim and not treating and skill>=2 and tracking and phase not in [Phase.OPEN,Phase.DOWN] and vault_left<=0 and not fight.enemy.busy():
+	var moving_contact=phase in [Phase.RUN,Phase.SWING,Phase.CLOSE,Phase.STRAFE]
+	var free_shot=moving_contact or (not corner and phase not in [Phase.OPEN,Phase.DOWN,Phase.AIM,Phase.RETURN])
+	if psyche.guard<=0. and free_shot and not prone_aim and not treating and skill>=2 and tracking and vault_left<=0 and not fight.enemy.busy():
 		moving_fire(now)
 	elif not prone_aim and not treating and skill<2 and walking and vault_left<=0 and phase in [Phase.RUN,Phase.STRAFE,Phase.CLOSE,Phase.SWING] and not field.stalk:
 		moving_fire(now)

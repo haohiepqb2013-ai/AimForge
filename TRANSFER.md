@@ -515,3 +515,8 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 
 - Khi đã vào vị trí nép tường, phát hiện mục tiêu không còn chuyển ngay sang đi ngang. Bot nghiêng ra ở mép có góc nhìn, kiểm tra tầm nhìn và đường súng theo hình học hiện có. Gặp đạn gần hoặc kết thúc loạt bắn thì thu người về, chờ một nhịp rồi có thể ló lại. Giới hạn số lần ló theo cấp AI và đổi vị trí nếu góc cũ mất tác dụng.
 - Đã kiểm hai phía của vật cản trong Godot 4.8: ló ra có hướng bắn, thu người thì bị tường che, ló lại được và dừng khi đã đủ số lần. Bản thử ở ổ E dùng giao thức 39. Giữ nguyên Patch 2 công khai để đại ka chơi thử thêm.
+
+### Sửa bot thấy người chơi khi di chuyển nhưng không bắn
+
+- Khôi phục kiểm tra khai hỏa khi bot chạy, áp sát, đi ngang hoặc tiến tới mép nấp. Tư thế nép tường chỉ giữ bot lại ở mép che thực sự. Bot kiểm tra lại đường từ mắt và nòng súng trước khi khai hỏa, và chuyển qua nhịp thu người kể cả khi súng còn hồi sau phát bắn.
+- Godot 4.8 xác nhận bot còn đang bước tới mép ở đúng nhịp tạo đạn, và cũng tạo đạn khi ló từ mép. Bài tổng và hai phía ló góc đã qua. Bản sửa nằm ở ổ E, giao thức 39. Giữ nguyên Patch 2 công khai.
