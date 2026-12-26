@@ -2,10 +2,14 @@ extends SceneTree
 
 func _initialize():
 	var output=OS.get_cmdline_user_args()[0]
-	for key in ["forest_night","pine_pass"]:
-		var source=FileAccess.get_file_as_string("res://examples/"+key+".json")
+	var library=preload("res://map_library.gd")
+	var keys=OS.get_cmdline_user_args().slice(1)
+	if keys.is_empty():keys=["forest_night","pine_pass",library.OFFLINE_FOREST]
+	for key in keys:
+		var source=library.mission_source(key)
 		var map=preload("res://map_data.gd").new()
 		map.set_meta("forest_rocks",true)
+		if key==library.OFFLINE_FOREST:map.set_meta("west_container",true)
 		var error=map.validate(source)
 		if error!="":
 			push_error(error)

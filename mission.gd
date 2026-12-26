@@ -79,9 +79,9 @@ func leave():
 	active=false
 	options.clear()
 
-func prepare():
+func prepare(layout_override=null):
 	var stage=trials[selected]
-	var scene=maps[stage.map].theme if stage.map is String else int(stage.map)
+	var scene=layout_override.theme if layout_override else (maps[stage.map].theme if stage.map is String else int(stage.map))
 	options={"Scene":scene,"Zone":1,"Bots":int(stage.enemies.count),
 		"Bot level":level-1,"Damage":true,"Waves":false,"Adaptive":false}
 	loud=0

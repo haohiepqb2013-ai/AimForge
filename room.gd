@@ -58,9 +58,12 @@ func hide_loading():
 		loading_layer.queue_free()
 	loading_layer=null
 
+func trial_layout_key(stage):
+	return MapLibrary.OFFLINE_FOREST if solo and stage.map=="forest_night" else stage.map
+
 func request_trial(index):
 	var stage=g.mission.trials[index]
-	if (g.testing and not frame_loading) or not stage.map is String or g.mission.maps.has(stage.map):
+	if (g.testing and not frame_loading) or not stage.map is String or g.mission.maps.has(trial_layout_key(stage)):
 		return false
 	pending_trial=index
 	show_loading("Đang chuẩn bị %s…"%stage.name)
@@ -73,7 +76,7 @@ func poll_loading():
 		# Present the loading screen before starting CPU-heavy graph construction.
 		if Time.get_ticks_msec()-loading_started<40:return
 		prepare_result={}
-		prepare_id=WorkerThreadPool.add_task(MapLibrary.prepare_mission_map_into.bind(stage.map,prepare_result))
+		prepare_id=WorkerThreadPool.add_task(MapLibrary.prepare_mission_map_into.bind(trial_layout_key(stage),prepare_result))
 		return
 	if not WorkerThreadPool.is_task_completed(prepare_id):return
 	WorkerThreadPool.wait_for_task_completion(prepare_id)
@@ -82,7 +85,7 @@ func poll_loading():
 	pending_trial=-1
 	hide_loading()
 	if prepare_result.layout:
-		g.mission.maps[stage.map]=prepare_result.layout
+		g.mission.maps[trial_layout_key(stage)]=prepare_result.layout
 		configure_trial(index,level)
 		reset_ready()
 	elif solo:
@@ -447,7 +450,7 @@ func begin():
 	if coop and drill<0:
 		previous_stage=g.mission.selected
 		g.mission.selected=stage_index
-		g.mission.prepare()
+		g.mission.prepare(layout if solo else null)
 		g.mission.options["Bot level"]=level-1
 	var forest_staged=coop and drill<0 and layout and layout.doc.get("meta",{}).has("trees")
 	var staged=(forest_staged or solo) and (not g.testing or frame_loading)
@@ -649,10 +652,11 @@ func end_trial():
 		previous_stage=-1
 
 func ensure_trial(stage):
-	if stage.map is String and not g.mission.maps.has(stage.map):
-		var data=g.maps.mission_map(stage.map)
+	var layout_key=trial_layout_key(stage)
+	if layout_key is String and not g.mission.maps.has(layout_key):
+		var data=g.maps.mission_map(layout_key)
 		if not data:return false
-		g.mission.maps[stage.map]=data
+		g.mission.maps[layout_key]=data
 	return true
 
 func configure_trial(index,lv):
@@ -662,10 +666,10 @@ func configure_trial(index,lv):
 	drill=-1
 	level=lv
 	stage_index=index
-	layout=g.mission.maps.get(stage.map)
+	layout=g.mission.maps.get(trial_layout_key(stage))
 	source=""
 	scene=layout.theme if layout else int(stage.map)
-	title=g.mission.map_name(stage)
+	title=layout.doc.name if layout else g.mission.map_name(stage)
 
 func select_trial(index):
 	if not host or game or index<0 or index>=g.mission.trials.size():return
@@ -683,7 +687,7 @@ var signatures={}
 func signature(stage):
 	if not ensure_trial(stage):return ""
 	if not signatures.has(stage.id):
-		var data=g.mission.maps.get(stage.map)
+		var data=g.mission.maps.get(trial_layout_key(stage))
 		var geometry=data.doc if data else JSON.parse_string(FileAccess.get_file_as_string("res://art/routes.json"))[int(stage.map)]
 		signatures[stage.id]=JSON.stringify([stage,geometry]).sha256_text()
 	return signatures[stage.id]

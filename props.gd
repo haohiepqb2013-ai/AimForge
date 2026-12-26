@@ -77,6 +77,10 @@ func put(row,terrain,map):
 			if kind=="watchtower":add(0,.978,0,1,.044,1,STEEL)
 			if kind!="carport":side_rails(level,row.get("railing","bars"))
 		"container20","container40","container_open":
+			if kind=="container20" and map.get_meta("west_container",false):
+				geo.assets.append(["forest_container20",frame,Vector3(w,h,d)])
+				add(0,.5,0,1,1,1,tint,geo.WALK|geo.SHOT)
+				return ""
 			var ink=Color(row.get("color","#a64f37"))
 			if kind=="container_open":
 				for side in [-1,1]:

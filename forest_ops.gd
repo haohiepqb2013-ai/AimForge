@@ -77,6 +77,7 @@ func start(session):
 	for tile in g.arena.get_children():
 		if tile is MeshInstance3D and tile.material_override==g.floor_mat:tile.material_override=soil
 	for rock in doc.props:
+		if rock.kind!="rock":continue
 		var base=ground([rock.x,rock.z])
 		var stone=MeshInstance3D.new()
 		var surface=SurfaceTool.new()

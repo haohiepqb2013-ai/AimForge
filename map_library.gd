@@ -44,6 +44,20 @@ func parse(source):
 
 # Built-in missions use a fixed asset list, never a path supplied by JSON.
 const MISSION_MAPS={"forest_night":"res://examples/forest_night.json","pine_pass":"res://examples/pine_pass.json","garage":"res://examples/garage.json"}
+const OFFLINE_FOREST := "forest_night_offline"
+const WEST_CONTAINER := {"kind":"container20","x":-14.0,"z":-34.0,"yaw":90.0}
+
+static func mission_source(key: String) -> String:
+	var source_key="forest_night" if key==OFFLINE_FOREST else key
+	var file=FileAccess.open(MISSION_MAPS[source_key],FileAccess.READ)
+	if not file or file.get_length()>Layout.MAX_BYTES:return ""
+	var source=file.get_as_text()
+	if key!=OFFLINE_FOREST:return source
+	var doc=JSON.parse_string(source)
+	if not doc is Dictionary or not doc.get("props") is Array:return ""
+	doc.props.append(WEST_CONTAINER.duplicate())
+	return JSON.stringify(doc)
+
 func mission_map(key):
 	var result=prepare_mission_map(key)
 	report=result.error
@@ -51,14 +65,16 @@ func mission_map(key):
 
 # This preparation creates private data only. Scene nodes and rendering stay on the main thread.
 static func prepare_mission_map(key):
-	if not MISSION_MAPS.has(key):return {"layout":null,"error":"Không tìm thấy nhiệm vụ."}
-	var file=FileAccess.open(MISSION_MAPS[key],FileAccess.READ)
-	if not file or file.get_length()>Layout.MAX_BYTES:
-		return {"layout":null,"error":"Không đọc được dữ liệu nhiệm vụ."}
+	if not MISSION_MAPS.has(key) and key!=OFFLINE_FOREST:
+		return {"layout":null,"error":"Không tìm thấy nhiệm vụ."}
+	var source=mission_source(key)
+	if source.is_empty():return {"layout":null,"error":"Không đọc được dữ liệu nhiệm vụ."}
 	var data=Layout.new()
-	if key in ["pine_pass","forest_night"]:data.set_meta("forest_rocks",true)
-	var baked=MISSION_MAPS[key].get_basename()+".afnav" if key in ["pine_pass","forest_night"] else ""
-	var error=data.validate(file.get_as_text(),baked)
+	var forest=key in ["pine_pass","forest_night",OFFLINE_FOREST]
+	if forest:data.set_meta("forest_rocks",true)
+	if key==OFFLINE_FOREST:data.set_meta("west_container",true)
+	var baked="res://examples/"+key+".afnav" if forest else ""
+	var error=data.validate(source,baked)
 	return {"layout":data if error=="" else null,"error":error}
 
 static func prepare_mission_map_into(key,result):
