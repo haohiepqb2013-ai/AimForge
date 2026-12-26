@@ -420,7 +420,7 @@ func receive_state(p):
 				g.reticle.queue_redraw()
 
 
-func attack(source,gun,origin,axis,melee):
+func attack(source,gun,origin,axis,melee,hand_index=-1):
 	# Clients send a trigger, never a victim, pellet seed, firing origin or damage.
 	var miss=[-1,INF]
 	if not g.room.host or waiting or elapsed<0 or ended!="":return miss
@@ -436,7 +436,7 @@ func attack(source,gun,origin,axis,melee):
 		var lengths=PackedFloat32Array()
 		if seed_id>0:
 			for ray in rays:lengths.append(stop_distance(shooter,origin,ray,18.))
-		var msg=["blast",g.room.epoch,source,gun,floor_pos,origin,axis,seed_id,lengths,spread]
+		var msg=["blast",g.room.epoch,source,gun,floor_pos,origin,axis,seed_id,lengths,spread,hand_index]
 		g.room.broadcast(msg)
 		show_blast(msg)
 		sound_contact(source,"shot")
@@ -514,7 +514,11 @@ func show_blast(p):
 	c.actor_flash=.065
 	if id==g.room.uid:
 		g.radio.note_noise("shot")
-		g.shoot_fx()
+		if p.size()>10 and p[10] in [0,1]:
+			g.radio.shot(0)
+			g.gear.inspect_left=0.
+			workshop.pistol_flash(p[10])
+		else:g.shoot_fx()
 		if p[3]==5 and g.opt("Recoil"):g.cam.rotation.x=minf(1.4,g.cam.rotation.x+.074)
 	else:
 		g.radio.shot(p[3],p[5])

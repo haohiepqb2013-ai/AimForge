@@ -2,13 +2,14 @@ extends RefCounted
 # ENet channels: ordered room/actions and unreliable sequenced controls/state.
 const MatchScript=preload("res://net_match.gd")
 const LIMIT=5
-const VERSION=30
+const VERSION=31
 var solo=false
 var selecting=false
 const DEFAULT_KIT=[0,2,5]
 const KIT_FILE="user://mission_loadout.cfg"
 const MapLibrary=preload("res://map_library.gd")
 var kit=DEFAULT_KIT.duplicate()
+var kit_parts=[0,0,0,0,0,0]
 var prepare_id=-1
 var prepare_result={}
 var pending_trial=-1
@@ -19,7 +20,10 @@ var frame_loading=false
 
 func load_kit():
 	var file=ConfigFile.new()
+	for id in kit_parts.size():kit_parts[id]=ARM.encode(ARM.A.selected(g.cfg,id))
 	if file.load(KIT_FILE)==OK:
+		var saved_parts=file.get_value("loadout","parts",null)
+		if ARM.valid_parts(saved_parts):kit_parts=saved_parts.duplicate()
 		var saved=file.get_value("loadout","slots",null)
 		if ARM.valid(saved):return saved.duplicate()
 	return DEFAULT_KIT.duplicate()
@@ -27,6 +31,7 @@ func load_kit():
 func save_kit():
 	var file=ConfigFile.new()
 	file.set_value("loadout","slots",kit)
+	file.set_value("loadout","parts",kit_parts)
 	var temporary=KIT_FILE+".tmp"
 	if file.save(temporary)!=OK:return ERR_CANT_CREATE
 	return DirAccess.rename_absolute(temporary,KIT_FILE)
@@ -99,7 +104,7 @@ func solo_menu():
 	solo=true
 	host=true
 	uid=1
-	members[1]={"name":"Bạn","skin":g.visual("Skin"),"watch":false,"ready":true,"kit":kit.duplicate()}
+	members[1]={"name":"Bạn","skin":g.visual("Skin"),"watch":false,"ready":true,"kit":kit.duplicate(),"parts":kit_parts.duplicate()}
 	var index=g.mission.stages.size()
 	level=g.mission.level
 	if request_trial(index):return
@@ -108,18 +113,20 @@ func solo_menu():
 
 func edit_kit():
 	selecting=true
-	ARM.choose(self,kit.duplicate())
+	ARM.choose(self,kit.duplicate(),kit_parts.duplicate())
 
-func accept_kit(row):
-	if not ARM.valid(row):return
+func accept_kit(row,parts=null):
+	if not ARM.valid(row) or (parts!=null and not ARM.valid_parts(parts)):return
+	if parts!=null:kit_parts=parts.duplicate()
 	selecting=false
 	kit=row.duplicate()
 	var saved=OK if g.testing else save_kit()
 	if host:
 		members[uid].kit=kit
+		members[uid].parts=kit_parts
 		update_room()
 	else:
-		send(upstream,["kit",kit])
+		send(upstream,["kit",kit,kit_parts])
 		lobby()
 	if saved!=OK:g.show_hint("Không lưu được trang bị.")
 
@@ -284,7 +291,7 @@ func connect_room(as_host):
 			return
 		uid=1
 		serial=1
-		members[1]={"kit":kit.duplicate(),"name":nickname,"skin":g.visual("Skin"),"watch":false,"ready":true}
+		members[1]={"kit":kit.duplicate(),"parts":kit_parts.duplicate(),"name":nickname,"skin":g.visual("Skin"),"watch":false,"ready":true}
 		duration=int(g.opt("Seconds"))
 		select_map(int(g.opt("Scene")))
 	else:
@@ -499,7 +506,7 @@ func remove_peer(peer):
 
 func accept_join(peer,p):
 	if not pending.has(peer):return
-	if p.size()!=7 or not p[6] is int or p[0]!="join" or p[1]!=VERSION or not p[2] is String or not p[3] is PackedByteArray or not p[4] is String or not p[5] is bool:
+	if p.size()!=9 or not ARM.valid(p[7]) or not ARM.valid_parts(p[8]) or not p[6] is int or p[0]!="join" or p[1]!=VERSION or not p[2] is String or not p[3] is PackedByteArray or not p[4] is String or not p[5] is bool:
 		refuse(peer,"Cần cùng bản AimForge (giao thức %d)."%VERSION)
 		return
 	if p[2]!=tag or p[3].size()!=32 or not crypto.constant_time_compare(proof(pending[peer][0]),p[3]):
@@ -522,7 +529,7 @@ func accept_join(peer,p):
 	pending.erase(peer)
 	serial+=1
 	peers[peer]=serial
-	members[serial]={"name":nick,"skin":clampi(p[6],0,3),"watch":watch,"ready":false}
+	members[serial]={"name":nick,"skin":clampi(p[6],0,3),"watch":watch,"ready":false,"kit":p[7],"parts":p[8]}
 	send(peer,["ok",serial])
 	update_room()
 	if game:
@@ -547,8 +554,9 @@ func receive(peer,p):
 		elif not members[id].watch:
 			if game:
 				if p.size()>=2 and p[1]==epoch:game.receive_input(id,p)
-			elif p.size()==2 and p[0]=="kit" and ARM.valid(p[1]):
+			elif p.size()==3 and p[0]=="kit" and ARM.valid(p[1]) and ARM.valid_parts(p[2]):
 				members[id].kit=p[1]
+				members[id].parts=p[2]
 				members[id].ready=false
 				update_room()
 			elif p.size()==3 and p[0]=="ready" and p[1] is bool and p[2]==revision:
@@ -558,7 +566,7 @@ func receive(peer,p):
 	match p[0]:
 		"salt":
 			if uid==0 and p.size()==2 and p[1] is PackedByteArray:
-				send(upstream,["join",VERSION,tag,proof(p[1]),nickname,watching,g.visual("Skin")])
+				send(upstream,["join",VERSION,tag,proof(p[1]),nickname,watching,g.visual("Skin"),kit,kit_parts])
 				secret=""
 		"bye":open(p[1])
 		"ok":

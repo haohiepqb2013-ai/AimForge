@@ -15,7 +15,13 @@ static func valid(row):
 static func summary(row):
 	return "1  %s    /    2  %s    /    3  %s"%[NAMES[row[0]],NAMES[row[1]],NAMES[row[2]]]
 
-static func choose(r,row):
+static func valid_parts(values):
+	if not values is Array or values.size()!=6:return false
+	for value in values:
+		if not value is int or not legal(value):return false
+	return true
+
+static func choose(r,row,parts):
 	var g=r.g
 	g.shell(7,"")
 	g.label("TRANG BỊ    /    Ba vị trí",87,104,30,g.accent)
@@ -23,7 +29,7 @@ static func choose(r,row):
 	for i in 3:
 		var x=86+i*373
 		g.label("%d    •    %s"%[i+1,"Lục bắt buộc" if not i else "Vũ khí"],x,211,20)
-		var y=257
+		var y=246
 		for n in [0,6,1,2,3,4,5]:
 			if not i and n not in [0,6]:continue
 			if i and n in [0,6] and row[0]!=n:continue
@@ -33,11 +39,37 @@ static func choose(r,row):
 					if next[j]==row[0]:next[j]=n
 			elif n==row[3-i]:next[3-i]=row[i]
 			next[i]=n
-			g.btn(TYPES[n]+"   /   "+NAMES[n]+("   ×2" if i and n==row[0] else ""),x,y,345,choose.bind(r,next),row[i]==n,44)
-			y+=51
-	g.label(summary(row),89,605,22,g.accent)
-	g.btn("Xác nhận",831,597,345,r.accept_kit.bind(row),true)
+			g.btn(TYPES[n]+"   /   "+NAMES[n]+("   ×2" if i and n==row[0] else ""),x,y,345,choose.bind(r,next,parts),row[i]==n,36)
+			y+=43
+		g.btn("Phụ kiện  •  "+NAMES[row[i]],x,552,345,choose_parts.bind(r,row,parts,i),false,37)
+	g.label(summary(row),89,613,22,g.accent)
+	g.btn("Xác nhận",831,604,345,r.accept_kit.bind(row,parts),true)
 	g.hint_line.text="Đổi súng bằng 1 / 2 / 3   •   "+g.key_label(g.key(g.MOD_KEY))+" lắp phụ kiện trong trận"
+
+static func choose_parts(r,row,parts,slot):
+	var g=r.g
+	g.shell(7,"")
+	var id=int(row[slot])%6
+	var current=decode(parts[id])
+	g.label("Phụ kiện  /  "+NAMES[row[slot]],86,103,30,g.accent)
+	g.label("Ống ngắm",86,181,19,g.DIM)
+	for i in A.OPTICS.size():
+		g.btn(A.OPTICS[i],86+i%4*278,218+int(i/4.)*54,257,edit_parts.bind(r,row,parts,slot,0,i),current.x==i)
+	g.label("Nòng súng",86,340,19,g.DIM)
+	for i in A.BARRELS.size():
+		g.btn(A.BARRELS[i],86+i%5*222,374,206,edit_parts.bind(r,row,parts,slot,1,i),current.y==i)
+	g.btn("Đèn",86,464,205,edit_parts.bind(r,row,parts,slot,2,current.z^1),bool(current.z&1))
+	g.btn("Laser",308,464,205,edit_parts.bind(r,row,parts,slot,2,current.z^2),bool(current.z&2))
+	g.btn("← Trang bị",86,604,225,choose.bind(r,row,parts))
+	g.btn("Xác nhận",831,604,345,r.accept_kit.bind(row,parts),true)
+
+static func edit_parts(r,row,parts,slot,kind,value):
+	var next=parts.duplicate()
+	var id=int(row[slot])%6
+	var fit=decode(next[id])
+	fit[kind]=value
+	next[id]=encode(fit)
+	choose_parts(r,row,next,slot)
 
 static func encode(v):
 	return v.x+8*v.y+64*v.z
@@ -165,23 +197,18 @@ func handle(g,e,code):
 	return false
 
 
-var cached={}
 var warm_material
 var prev_rig
-var left_muzzle
 var lever
+var pistols=[]
 
 func sync(g,u):
-	if g.room.game.elapsed>=0 and not g.room.game.waiting and not cached.has(u.gun) and not u.busy():
-		var selected=A.selected(g.cfg,u.gun)
-		cached[u.gun]=selected
-		if selected!=Vector3i.ZERO:g.room.game.action("fit",(u.gun<<8)|encode(selected))
 	var key=u.gun*1024+encode(u.parts)+256*int(u.twin)
 	if built==key and is_instance_valid(prev_rig) and prev_rig==g.rig:return
 	built=key
 	g.gear.equip(u.gun,u.parts)
 	prev_rig=g.rig
-	second=null
+	pistols.clear()
 	laser=null
 	lever=null
 	if u.gun==0 and u.wheel:
@@ -192,15 +219,15 @@ func sync(g,u):
 		g.rig.mesh=pin
 		g.moving_part.mesh=pin
 	if u.twin:
-		second=Node3D.new()
-		g.weapon.add_child(second)
-		for item in [g.rig,g.moving_part,g.gear.mag,g.hands]:
-			second.add_child(item.duplicate())
-		second.scale.x=-1.
-		left_muzzle=g.burst.duplicate()
-		second.add_child(left_muzzle)
-		var optics=g.weapon.get_node_or_null("WeaponAttachments")
-		if optics and u.parts.x in [0,1,6]:second.add_child(optics.duplicate())
+		for hand_index in 2:
+			var holder=Node3D.new()
+			g.weapon.add_child(holder)
+			for item in [g.rig,g.moving_part,g.gear.mag,g.hands,g.gear.empty,g.burst]:
+				holder.add_child(item.duplicate())
+			var optics=g.weapon.get_node_or_null("WeaponAttachments")
+			if optics and u.parts.x in [1,6]:holder.add_child(optics.duplicate())
+			pistols.append(holder)
+		pistols[1].scale.x=-1.
 	if u.parts.z&2:
 		laser=g.mesh(g.weapon,Vector3.ZERO,Vector3.ONE,Color("ff3737"))
 		var mat=StandardMaterial3D.new()
@@ -248,7 +275,7 @@ func pose(g,u,dt):
 		if opened():finish(g,false)
 		installing=false
 		raised=0.
-	if u.parts.x==5 and g.ads>.35:thermal(g,dt)
+	if not u.twin and u.parts.x==5 and g.ads>.35:thermal(g,dt)
 	if u.parts.x>=2 and u.parts.x<=5 and g.ads>.85:
 		gear.tipline.text="Tâm chuẩn   %d m   •   %d×"%[g.Flight.ZERO[6 if u.wheel and u.gun==0 else u.gun],A.POWER[u.parts.x]]
 	if is_instance_valid(laser):
@@ -265,26 +292,15 @@ func pose(g,u,dt):
 			gear.empty.visible=false
 			lever.rotation.z=TAU*(float(u.clip[0])/6.+phase)
 			lever.position.x=-arch*.065
-		if is_instance_valid(second):
-			gear.support.visible=false
-			second.visible=g.rig.visible and u.body.heal<=0
-			var kick=exp(-g.fx_age*18.) if u.clip[0]%2==0 else 0.
-			second.position=Vector3(-.337+.088*g.ads,.02+arch*.055,-.03+kick*.065)
-			second.position+=Vector3(.055,-.22,-.025)*raised
-			second.rotation=Vector3(kick*.18+arch*.76,-.33+.33*g.ads,-arch*1.42)
-			g.weapon.rotation.z+=arch*.65
-			var off_mag=second.get_child(2)
-			off_mag.visible=not u.wheel
-			off_mag.position.y=-.32*sin(PI*smoothstep(.21,.91,phase))
-			if u.wheel:
-				var drum=second.get_child(0).get_node("Drum")
-				drum.rotation.z=-lever.rotation.z
-				drum.position.x=-.08*arch
-			left_muzzle.visible=g.burst.visible and u.clip[0]%2==0
-			if left_muzzle.visible:g.burst.visible=false
-		gear.title.text=("Song " if u.twin else "")+("R6" if u.wheel else "P9")+"   %02d / %02d"%[u.clip[0],u.capacity(0)]+("    Nạp đạn" if u.reload_time>0 else "")
-		gear.bar.size.x=gear.bar.get_meta("full_width")*float(u.clip[0])/u.capacity(0)
-	if g.ads<.85 or u.parts.x not in [2,3,4,5]:gear.tipline.text="1–3  Súng   •   %s  Lắp   •   %s  Dao"%[g.key_label(g.key(g.MOD_KEY)),"V" if g.key(15)==KEY_3 else g.key_label(g.key(15))]
+		if u.twin and not pistols.is_empty():
+			pose_pistols(g,u,dt)
+		else:
+			gear.title.text=("%s   %02d / %02d" % ["R6" if u.wheel else "P9",u.clip[0],u.capacity(0)])+("    Nạp đạn" if u.reload_time>0 else "")
+		gear.bar.size.x=gear.bar.get_meta("full_width")*float(u.clip[0]+(u.off_clip if u.twin else 0))/(u.capacity(0)*(2 if u.twin else 1))
+	if u.twin:
+		gear.tipline.text="%s  Tay trái   •   %s  Tay phải   •   %s  Nạp"%[g.key_label(g.key(9)),g.key_label(g.key(10)),g.key_label(g.key(12))]
+	elif g.ads<.85 or u.parts.x not in [2,3,4,5]:
+		gear.tipline.text="1–3  Súng   •   %s  Lắp   •   %s  Dao"%[g.key_label(g.key(g.MOD_KEY)),"V" if g.key(15)==KEY_3 else g.key_label(g.key(15))]
 	if installing:
 		elapsed+=dt
 		if elapsed>=.65:
@@ -300,3 +316,44 @@ func pose(g,u,dt):
 		gear.support.rotation.z+=.62*reach
 		var holder=g.weapon.get_node_or_null("WeaponAttachments")
 		if holder:holder.position.y=.05*reach
+
+
+var pistol_kick=Vector2.ZERO
+
+func pistol_flash(hand_index: int):
+	pistol_kick[hand_index]=1.
+
+func pose_pistols(g,u,dt):
+	var gear=g.gear
+	var shown=g.rig.visible and u.body.heal<=0
+	for node in [g.rig,g.moving_part,gear.mag,gear.empty,g.hands,gear.support,g.burst]:
+		node.hide()
+	var optic=g.weapon.get_node_or_null("WeaponAttachments")
+	if optic:optic.hide()
+	for side in 2:
+		var holder=pistols[side]
+		holder.visible=shown
+		var sign_x=1. if side==0 else -1.
+		var phase=u.pistol_reload_phase(side)
+		var arch=sin(PI*phase)
+		var kick=pistol_kick[side]
+		var recoil=kick*kick
+		holder.position=Vector3(-.34 if side else 0.,arch*.135,-arch*.024+recoil*.036)
+		holder.rotation=Vector3(recoil*.095+arch*.21,sign_x*arch*.17,-sign_x*arch*.67)
+		holder.get_child(5).visible=g.opt("Flash") and kick>.66
+		var magazine=holder.get_child(2)
+		var empty=holder.get_child(4)
+		magazine.visible=not u.wheel and (phase<.20 or phase>.47)
+		empty.visible=not u.wheel and phase>=.20 and phase<.49
+		if u.wheel:
+			var drum=holder.get_child(0).get_node("Drum")
+			drum.rotation.z=TAU*(float(u.pistol_rounds(side))/6.+phase)
+			drum.position.x=-arch*.074
+		else:
+			var eject=clampf((phase-.20)/.29,0.,1.)
+			empty.position=Vector3(-.026*eject,-.32*eject,.036*eject)
+			empty.rotation=Vector3(eject*.58,eject*.19,-eject*.26)
+			var seat=smoothstep(.49,.79,phase)
+			magazine.position=Vector3(.025,-.28,.038)*(1.-seat) if phase>.47 else Vector3.ZERO
+		pistol_kick[side]=move_toward(kick,0.,dt*8.)
+	gear.title.text="%s   Trái %02d/%02d   •   Phải %02d/%02d"%["R6" if u.wheel else "P9",u.off_clip,u.capacity(0),u.clip[0],u.capacity(0)]

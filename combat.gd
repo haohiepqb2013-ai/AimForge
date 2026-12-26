@@ -395,6 +395,8 @@ func animate_treatment(kit,phase: float,field_dressing: bool):
 	bandage.rotation.z=.45*sin((phase-.52)*TAU*3.)
 	for piece in kit.get_children():
 		if piece!=tool and piece!=bandage:piece.visible=not field_dressing
+var twin_holder: Node3D
+var twin_magazines=[]
 var model_variant=0
 func mirror_weapon(c,_scope=-1,attachments=Vector3i.ZERO,wheel=false,twin=false):
 	var requested=0 if enemy.backup or enemy.lost_gun(primary) else primary
@@ -411,6 +413,11 @@ func mirror_weapon(c,_scope=-1,attachments=Vector3i.ZERO,wheel=false,twin=false)
 	if is_instance_valid(gun_holder):
 		c.rifle.remove_child(gun_holder)
 		gun_holder.queue_free()
+	if is_instance_valid(twin_holder):
+		twin_holder.get_parent().remove_child(twin_holder)
+		twin_holder.queue_free()
+	twin_holder=null
+	twin_magazines.clear()
 	c.accessory=null
 	gun_holder=Node3D.new()
 	c.rifle.add_child(gun_holder)
@@ -424,12 +431,29 @@ func mirror_weapon(c,_scope=-1,attachments=Vector3i.ZERO,wheel=false,twin=false)
 			if piece is MeshInstance3D:piece.visible=false
 		g.room.ARM.revolver(g,gun_holder)
 	if twin:
-		var companion=gun_holder.duplicate()
-		gun_holder.add_child(companion)
-		companion.transform=Transform3D(Basis.IDENTITY,Vector3(-.29,0,.02))
+		twin_holder=gun_holder.duplicate()
+		c.rifle.add_child(twin_holder)
+		twin_magazines=[gun_holder.get_child(2),twin_holder.get_child(2)]
+		pose_twin_reload(0.,0.,wheel)
 	c.actor.set_meta("gun_id",active_id)
 	c.muzzle.position.z=(g.MUZZLES[active_id]+g.gear.Attachments.MUZZLE_EXTRA[bot_parts.y])*.9+.04
 	c.aim_dot.position.z=.12
+func pose_twin_reload(right: float,left: float,wheel: bool):
+	if not is_instance_valid(twin_holder):return
+	for i in 2:
+		var holder=gun_holder if i==0 else twin_holder
+		var phase=right if i==0 else left
+		var tilt=sin(PI*phase)
+		var side=1. if i==0 else -1.
+		holder.position=Vector3(.26 if i==1 else 0.,-.03*tilt,.024*tilt)
+		holder.rotation=Vector3(tilt*.20,PI+side*tilt*.14,-side*tilt*.39)
+		var magazine=twin_magazines[i]
+		if wheel:
+			holder.get_node("Drum").position.x=-.067*tilt
+		else:
+			magazine.visible=phase<.24 or phase>.48
+			magazine.position=Vector3(.014,-.204,.02)*(1.-smoothstep(.48,.8,phase)) if phase>.48 else Vector3.ZERO
+
 func reset_player():
 	if player.saved>=0:g.gear.equip(player.saved)
 	for slot in g.GUNS.size():g.remove_loose_weapon(0,slot)

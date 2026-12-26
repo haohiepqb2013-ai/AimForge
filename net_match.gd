@@ -207,6 +207,11 @@ func input(e,code):
 		return
 	for i in g.KEYS.size():
 		if code!=g.key(i):continue
+		if i==10 and me and me.twin and not me.c.blade.active():
+			g.actions[i]=false
+			g.locked[i]=false
+			if e.pressed and not e.is_echo():action("fire_right")
+			break
 		g.actions[i]=e.pressed
 		if e.pressed:
 			g.press_action(i)
@@ -277,10 +282,12 @@ func confirm_visual(id,c,zone,gun,points,force,hit):
 	if not g.room.host:return
 	var data=c.fight.confirmed(c,zone,gun,points,force,hit)
 	if points>0:g.radio.combat_audio.hurt(g.cam if id==g.room.uid else c.actor,points,bool(data[6]&4),bool(data[6]&8))
-	g.room.broadcast(["visual_hit",g.room.epoch,id]+data)
+	var packet=["visual_hit",g.room.epoch,id]+data
+	if zone==1 and c.fight.enemy.chest_contact.is_finite():packet.append(c.fight.enemy.chest_contact)
+	g.room.broadcast(packet)
 
 func receive_visual(p):
-	if p.size()!=11 or g.room.host:return
+	if p.size() not in [11,12] or g.room.host:return
 	var c=null
 	if p[2]>0 and units.has(p[2]):c=units[p[2]].c
 	elif p[2]<0 and g.room.coop:c=g.room.game.actor_for(p[2])
@@ -292,6 +299,7 @@ func receive_visual(p):
 	b.unpack_visual(bits)
 	b.mark_impact(p[3],p[6],c.fight.volumes(c,false),-c.actor.global_basis.x)
 	g.show_contact(c,p[3],p[5],p[6],p[7],p[8],p[9])
+	if p[3]==1 and p.size()==12 and p[11] is Vector3 and p[11].is_finite():b.chest_contact=p[11]
 	g.radio.combat_audio.hurt(g.cam if p[2]==g.room.uid else c.actor,int(p[5]),bool(p[9]&4),bool(p[9]&8))
 
 func record_drop(owner: int,id: int,origin: Vector3,direction: Vector3,rounds: int):
@@ -513,12 +521,12 @@ func first_person(dt):
 	if not me.kit.is_empty():workshop.sync(g,me)
 	elif g.active_weapon!=me.gun:gear.equip(me.gun)
 	gear.ammo=me.clip
-	gear.loading=me.reload_time
+	gear.loading=0. if me.twin else me.reload_time
 	gear.changing=me.swap_time
 	gear.target=me.target if me.swap_time>0 else -1
 	gear.duration=gear.CHANGE[me.target]
 	gear.refresh()
-	g.zoomed=not workshop.opened() and not workshop.installing and not g.blade.active() and me.travel.remaining<=0 and g.held(10) and not me.busy() and not g.held(14) and not me.fast
+	g.zoomed=not workshop.opened() and not workshop.installing and not me.twin and not g.blade.active() and me.travel.remaining<=0 and g.held(10) and not me.busy() and not g.held(14) and not me.fast
 	if g.held(14):g.lower_scope()
 	g.pose_weapon(dt)
 	me.c.fight.pose_player(me.body,dt)
