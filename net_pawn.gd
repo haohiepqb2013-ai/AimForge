@@ -228,7 +228,7 @@ func start_climb(direction: Vector3) -> bool:
 	if climb and climb.style and (body.arm_disabled(2) or body.arm_disabled(3)):climb=null
 	if not climb:return false
 	pending_jump=0.
-	prone.cancel_hold(down(15))
+	keys&=~(1<<15)
 	climb_pose=climb.pose_data()
 	run_up.remaining=0.
 	lean=Vector2.ZERO
@@ -349,14 +349,14 @@ func simulate(dt):
 	var medical_seat=body.requests_treatment_seat() and down(5) and not down(14) and not dragged
 	var staying_down=body.field_dressing and prone.weight>=.80 and not down(14)
 	var forced=dragged or ((staying_down or body.disabled_legs()) and not medical_seat)
-	if down(14) or medical_seat:prone.cancel_hold(down(15))
-	var lying=prone.hold_request(dt,down(15),grounded and not down(14) and not medical_seat)
+	var lying=down(15) and not medical_seat
 	prone.update(dt,lying,false,down(14) or medical_seat,grounded,forced)
 	if medical_seat:axes=Vector2.ZERO
 	var crawling=prone.weight>.02
 	var free_lean=down(8) and not down(14) and not crawling
 	var tilt=axes if free_lean else Vector2(int(down(7))-int(down(6)),0)
-	if low:tilt.y=g.Prone.peek_depth(tilt.y) if not medical_seat else 0.
+	if low:tilt.y=g.Prone.peek_depth(float(down(16))) if not medical_seat else 0.
+	elif free_lean:tilt.y=maxf(0.,tilt.y)
 	if crawling:tilt=Vector2.ZERO
 	if free_lean:axes=Vector2.ZERO
 	lean=lean.move_toward(tilt,dt*6.)

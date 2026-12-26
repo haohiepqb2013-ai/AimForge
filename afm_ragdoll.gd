@@ -1,7 +1,9 @@
 extends Node3D
 ## Cosmetic articulated bodies. The AFM animation remains the source for gameplay.
 const Head=preload("res://classic_head.gd")
-const CAPACITY=4
+const LIVE_SLOTS=4
+const TRAINING_CORPSES=10
+const MISSION_CORPSES=15
 const PARENT=[-1,0,0,2,0,4,0,6,0,8]
 const ZONE=[1,0,2,2,3,3,4,4,5,5]
 const LENGTH=[.46,.24,.27,.27,.27,.27,.33,.33,.33,.33]
@@ -32,6 +34,7 @@ class Puppet:
 	var owner: Node3D
 	var course
 	var local_copy=false
+	var corpse_id=0
 	var dead=false
 	var sleeping=false
 	var age=0.
@@ -45,10 +48,11 @@ var slots: Array[Puppet]=[]
 var local_actor: Node3D
 var local_parts: Array[MeshInstance3D]=[]
 var head_cache={}
+var corpse_seq=0
 
 func setup(g):
 	game=g
-	for i in CAPACITY:
+	for i in corpse_limit()+LIVE_SLOTS:
 		var row=Puppet.new()
 		for index in ZONE.size():
 			var link=Link.new()
@@ -116,8 +120,17 @@ func release(root: Node3D):
 	var row=find(root)
 	if row:retire(row)
 
+func corpse_limit() -> int:
+	return MISSION_CORPSES if game.mission.active or (game.online() and game.room.coop and game.room.drill<0) else TRAINING_CORPSES
+
 func revive(course):
-	release(course.actor)
+	var row=find(course.actor)
+	if row and row.corpse_id>0:
+		row.owner=null
+		row.course=null
+		row.sleeping=true
+		for link in row.links:link.original=null
+	elif row:retire(row)
 	if not course.actor.has_meta("afm_dead_pose"):return
 	course.actor.remove_meta("afm_dead_pose")
 	var parts=actor_parts(course)
@@ -133,14 +146,21 @@ func retire(row: Puppet):
 		link.original=null
 	row.owner=null
 	row.course=null
+	row.corpse_id=0
 	for band in row.bands:band.hide()
 
-func reserve(root: Node3D,course,parts: Array,full_mesh: ArrayMesh,bits: int,local_copy: bool):
+func reserve(root: Node3D,course,parts: Array,full_mesh: ArrayMesh,bits: int,local_copy: bool,lethal=false):
 	var row=find(root)
 	if row:retire(row)
 	if not row:
 		for candidate in slots:
-			if not is_instance_valid(candidate.owner) or (candidate.sleeping and not candidate.local_copy):
+			if candidate.corpse_id==0 and (not is_instance_valid(candidate.owner) or (candidate.sleeping and not candidate.local_copy)):
+				row=candidate
+				retire(row)
+				break
+	if not row and lethal:
+		for candidate in slots:
+			if not candidate.dead:
 				row=candidate
 				retire(row)
 				break
@@ -150,6 +170,7 @@ func reserve(root: Node3D,course,parts: Array,full_mesh: ArrayMesh,bits: int,loc
 	row.course=course
 	row.local_copy=local_copy
 	row.dead=false
+	row.corpse_id=0
 	row.sleeping=false
 	row.age=0.
 	row.remaining=.62
@@ -205,7 +226,7 @@ func apply_hit(course,zone: int,point: Vector3,direction: Vector3,power: float):
 
 func die(course,zone: int,point: Vector3,direction: Vector3,power: float) -> bool:
 	if course.visual_rig:return false
-	var row=reserve(course.actor,course,actor_parts(course),course.classic_full_mesh,course.detached_mask,false)
+	var row=reserve(course.actor,course,actor_parts(course),course.classic_full_mesh,course.detached_mask,false,true)
 	if not row:return false
 	start_death(row,zone,point,direction,power)
 	return true
@@ -236,10 +257,24 @@ func start_death(row: Puppet,zone: int,point: Vector3,direction: Vector3,power: 
 	row.dead=true
 	if not row.local_copy:row.owner.set_meta("afm_dead_pose",true)
 	row.remaining=[2.,4.,7.][game.visual("Debris")]
+	if game.squad and game.squad.units.has(row.course) and not row.local_copy:
+		corpse_seq+=1
+		row.corpse_id=corpse_seq
+		row.remaining=INF
+		trim_corpses()
 	kick(row,zone,point,direction,power)
 	var flat=Vector3(direction.x,0.,direction.z).normalized()
 	row.speed=flat*lerpf(.65,2.8,power)*impulse_scale
 	row.links[0].omega+=Vector3.UP.cross(flat)*lerpf(1.5,5.2,power)
+
+func trim_corpses():
+	var oldest: Puppet
+	var count=0
+	for candidate in slots:
+		if candidate.corpse_id==0:continue
+		count+=1
+		if not oldest or candidate.corpse_id<oldest.corpse_id:oldest=candidate
+	if count>corpse_limit():retire(oldest)
 
 func kick(row: Puppet,zone: int,point: Vector3,direction: Vector3,power: float):
 	var nearest=INF
@@ -269,6 +304,7 @@ func _physics_process(dt: float):
 			continue
 		if row.sleeping:continue
 		step(row,minf(dt,.023))
+		if row.dead and row.age>2.25:row.sleeping=true
 
 func bounded_rotation(parent: Quaternion,current: Quaternion,rest: Quaternion,limit: float) -> Quaternion:
 	var base=(parent*rest).normalized()
@@ -315,6 +351,7 @@ func step(row: Puppet,dt: float):
 		if parent>=0 and row.dead:
 			var driver=row.links[parent]
 			link.rotation=bounded_rotation(driver.rotation,link.rotation,link.rest,LIMIT[i])
+			if i>=6:link.rotation=limit_leg(driver.rotation,link.rotation,link.rest,i%2==0)
 		var tip=link.pivot+link.rotation*axis*LENGTH[i]
 		if row.dead and row.age>.025:
 			var stop=move_against_map(row,link.tip,tip,RADIUS[i],false)
@@ -329,6 +366,19 @@ func step(row: Puppet,dt: float):
 		motion+=link.omega.length_squared()
 	if row.dead and row.age>.90 and motion<.75 and row.speed.length_squared()<.08:
 		row.sleeping=true
+
+func limit_leg(parent: Quaternion,current: Quaternion,rest: Quaternion,upper: bool) -> Quaternion:
+	var base=(parent*rest).normalized()
+	var relative=(base.inverse()*current).normalized()
+	if relative.w<0.:relative=-relative
+	var axis=Vector3(relative.x,relative.y,relative.z)
+	if axis.length_squared()<.000001:return current
+	var angle=axis.normalized()*relative.get_angle()
+	angle.x=clampf(angle.x,-1.13 if upper else -.35,1.24)
+	angle.y=clampf(angle.y,-.29,.29)
+	angle.z=clampf(angle.z,-.22 if upper else -.13,.22 if upper else .13)
+	if angle.length_squared()<.000001:return base
+	return (base*Quaternion(angle.normalized(),angle.length())).normalized()
 
 func move_against_map(row: Puppet,start: Vector3,goal: Vector3,radius: float,root: bool) -> Vector3:
 	var result=goal

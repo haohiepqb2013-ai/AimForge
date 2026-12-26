@@ -229,7 +229,6 @@ func input(e,code):
 			if i==15:action("knife")
 			if i==16:action("quick")
 		else:
-			g.release_action(i)
 			if i==13:action("treat_release")
 		break
 
@@ -241,7 +240,8 @@ func controls(cmd="",arg=0):
 	if not menu and not g.gear.menu and not workshop.opened() and not workshop.installing:
 		for i in 15:
 			if g.raw_held(i):mask|=1<<i
-	if not menu and not g.gear.menu and not workshop.opened() and not workshop.installing and g.actions.get(5,false):mask|=1<<15
+	if not menu and not g.gear.menu and not workshop.opened() and not workshop.installing and g.raw_held(g.PRONE_KEY):mask|=1<<15
+	if not menu and not g.gear.menu and not workshop.opened() and not workshop.installing and g.peek_requested():mask|=1<<16
 	seq+=1
 	var p=["control",g.room.epoch,seq,mask,g.cam.rotation.y,g.cam.rotation.x,cmd,arg,bool(g.opt("Auto reload")),0,me.gun]
 	if g.room.coop:
@@ -256,7 +256,7 @@ func receive_input(id,p):
 		loaded[id]=true
 		return
 	if p[0]!="control" or p.size()!=(14 if g.room.coop else 11) or waiting or elapsed<0:return
-	if not p[2] is int or not p[3] is int or p[3]<0 or p[3]>65535:return
+	if not p[2] is int or not p[3] is int or p[3]<0 or p[3]>131071:return
 	if not p[4] is float or not p[5] is float or not is_finite(p[4]) or not is_finite(p[5]):return
 	if not p[6] is String or not p[7] is int or not p[8] is bool:return
 	if not p[9] is int or p[9]<0 or p[9]>=g.ZOOMS.size() or not p[10] is int:return

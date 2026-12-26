@@ -1104,6 +1104,10 @@ func enter():
 	muzzle.visible=false
 	alert=0
 	set_phase(Phase.OPEN,.87)
+	age=-g.squad.gate_wait(self)
+	if age<0.:
+		actor.hide()
+		marker.hide()
 
 const LEAN=.57
 # Project both front and back corners into the observer's view. Offset the feet
@@ -1451,7 +1455,7 @@ func follow(dt):
 		sprinting=g.fair() and fast and not low and glide.remaining<=0
 		stride_phase=fmod(stride_phase+displacement.length()*2.48,TAU)
 		walking=true
-		gait+=displacement.length()*(3.12 if not fight or not fight.enemy.limp() else 4.25)
+		gait+=displacement.length()*(4.25 if fight.enemy.limp() else (5.4 if low else 3.65))
 		if glide.remaining<=0 and visual_jump<=0 and field.jump_speed<=0:foot_sound+=displacement.length()
 		var spacing=1.27 if momentum>3.5 else .92
 		if foot_sound>=spacing and glide.remaining<=0 and visual_jump<=0 and field.jump_speed<=0:
@@ -1621,6 +1625,8 @@ func recorded_tick(dt,simulated_usec=-1,think: bool=true):
 		momentum=0.
 		moving_fire(now)
 	elif phase==Phase.OPEN:
+		if age<0.:return
+		actor.show()
 		door_progress=smoothstep(.1,.8,age)
 		doors[door].position.y=gate_y()+door_progress*2.98
 		if g.custom and door_progress>.62:
@@ -1737,7 +1743,7 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	var hurt=fight.enemy.limp()
 	var bad=0 if fight.enemy.damage[4]>=fight.enemy.damage[5] else 1
 	var limp=hurt and j==bad
-	var stance=(.31 if limp else .69) if hurt else .5
+	var stance=(.31 if limp else .69) if hurt else lerpf(.54,.64,crouched)
 	var cycle=fposmod(gait/TAU+(0. if j==0 else (.69 if hurt and bad==0 else (.31 if hurt else .5))),1.)
 	var airborne=smoothstep(stance,1.,cycle)
 	var reach=(.5-cycle/stance) if cycle<stance else (airborne-.5)
@@ -1746,7 +1752,11 @@ func footwork(chain,root,j,sign_x,feet,lean_axis,brace,fall):
 	var target=Vector3(feet.x,floor_y+.062+visual_jump,feet.y)+right*sign_x*(.179+.062*crouched)
 	target+=Vector3(last_step.x,0,last_step.y)*reach*stride_len
 	target+=climb_weight*(Vector3.UP*(.27+.07*sign_x)+forward*.16*sign_x)
-	target.y+=moving_weight*lift*(.115 if limp else .187)
+	target.y+=moving_weight*lift*(.115 if limp else lerpf(.187,.105,crouched))
+	if glide.remaining>0. and fall<=0. and prone_pose.weight<.02:
+		var slide_weight=smoothstep(0.,.70,glide.remaining/glide.SLIDE)
+		var planted=Vector3(feet.x,floor_y+.070,feet.y)+right*sign_x*.145+forward*(.37 if j==0 else -.21)
+		target=target.lerp(planted,slide_weight)
 	if not climb_pose.is_empty() and int(climb_pose[0])==Vault.WALL_STEP and j==0:
 		var t=Vault.phase(climb_pose)
 		var plant=smoothstep(.27,.43,t)*(1.-smoothstep(.62,.77,t))
@@ -1940,14 +1950,14 @@ func recorded_animate(dt):
 	root.position.y=floor_y+LOCK_HEIGHT+visual_jump-gravity.dip()-maxf(.47*crouched,maxf(.86*fight.enemy.fold(),.78 if glide.remaining>0 else 0.))+bounce-.184*shift.length_squared()/(LEAN*LEAN)
 	var peek_intent=0.
 	if crouched>.72 and not sprinting and visual_jump<=.02 and glide.remaining<=0. and prone_pose.weight<=.02 and not fight.enemy.busy():
-		if phase==Phase.HIDE:peek_intent=-1.
-		elif phase==Phase.AIM and (tracking or memory>0.) and not field.incoming:peek_intent=1.
+		if phase==Phase.AIM and (tracking or memory>0.) and not field.incoming:peek_intent=1.
 	crouch_peek=move_toward(crouch_peek,g.Prone.peek_depth(peek_intent)*g.Prone.EYE_LEAN_HEIGHT,dt*2.6)
 	if absf(crouch_peek)>.001:
 		var shift_y=Vector3.UP*crouch_peek
 		if g.terrain:root.position.y=g.terrain.lean(root.position,root.position+shift_y).y
 		else:root.position.y+=shift_y
-	root.rotation.x=.38*fight.enemy.fold()+(.16+.035*cos(2.*gait))*moving_weight
+	var slide_weight=clampf(glide.remaining/glide.SLIDE,0.,1.)
+	root.rotation.x=.38*fight.enemy.fold()+(.16+.035*cos(2.*gait))*moving_weight+.19*crouched*(1.-slide_weight)-.27*slide_weight
 	var prone=prone_pose.weight
 	root.position.y=lerpf(root.position.y,floor_y+.32+.012*sin(gait)*moving_weight,prone)
 	root.rotation.x=lerpf(root.rotation.x,1.42,prone)

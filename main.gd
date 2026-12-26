@@ -11,8 +11,8 @@ const YAW=[0.07,0.022,0.0066,0.01]
 const MAPS=["Băng nguyên","Hẻm đá đỏ","Bến cảng","Phố đêm","Nhà kính"]
 const GUNS=["Pistol • P9","SMG • V12","Carbine • ARC","DMR • L40","Sniper • S7","Shotgun • SG8"]
 const TABS=["Chuột","Bài tập","Hiển thị","Điều khiển","Vũ khí","Âm thanh","Duel"]
-const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Chữa trị","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội","Soi súng","Đèn gắn súng","Nhặt súng","Kênh đội","Lắp phụ kiện"]
-const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T,KEY_I,KEY_L,KEY_E,KEY_F9,KEY_Z]
+const BINDS=["Tiến","Lùi","Trái","Phải","Nhảy","Ngồi","Nghiêng trái","Nghiêng phải","Nghiêng tự do","Bắn","Ngắm","Chọn súng","Nạp đạn","Chữa trị","Chạy nhanh","Rút / cất dao","Chém nhanh","Cam đồng đội","Soi súng","Đèn gắn súng","Nhặt súng","Kênh đội","Lắp phụ kiện","Nằm / bò","Nhô đầu khi ngồi"]
+const KEYS=[KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,-MOUSE_BUTTON_XBUTTON2,-MOUSE_BUTTON_XBUTTON1,KEY_CTRL,-1,-2,KEY_QUOTELEFT,KEY_R,KEY_H,KEY_SHIFT,KEY_3,KEY_F,KEY_T,KEY_I,KEY_L,KEY_E,KEY_F9,KEY_Z,KEY_X,0]
 const MOD_KEY=22
 var bullets=preload("res://projectiles.gd").new()
 const Flight=preload("res://flight.gd")
@@ -20,6 +20,8 @@ const HELMET_KEY=17
 const INSPECT_KEY=18
 const LAMP_KEY=19
 const PICKUP_KEY=20
+const PRONE_KEY=23
+const PEEK_KEY=24
 const TEAM_RADIO_KEY=21
 
 const INTERVAL=[.23,.075,.105,.35,.82,.86]
@@ -56,12 +58,8 @@ func stop_climb():
 
 var fall=preload("res://fall.gd").new()
 
-var crouch_pressed_at=-1
-var crouch_tap_can_stand=false
 
 func reset_motion():
-	crouch_pressed_at=-1
-	crouch_tap_can_stand=false
 	climb_run_up.remaining=0.
 	pending_climb_jump=0.
 	if is_instance_valid(climb_arms):climb_arms.hide()
@@ -223,6 +221,8 @@ var course
 var squad
 var timer_strip
 var save_ok=true
+var settings_editing=false
+var settings_baseline=""
 var save_note
 var shade_cache={}
 var grain_map
@@ -524,6 +524,9 @@ func opt(k):
 		return cfg.get_value("options",k,false)
 	return cfg.get_value("options",k,defaults[k])
 func save():
+	if settings_editing:
+		if is_instance_valid(save_note):save_note.text="Chưa lưu thay đổi"
+		return
 	if not testing:
 		save_ok=cfg.save(SAVE)==OK
 		if is_instance_valid(save_note):
@@ -531,6 +534,15 @@ func save():
 			save_note.modulate=Color.WHITE if save_ok else Color("ff8471")
 		if not save_ok:
 			push_warning("Cannot save profile.cfg")
+func save_settings_and_done():
+	commit_numbers()
+	settings_editing=false
+	save()
+	if not save_ok:
+		settings_editing=true
+		return
+	home()
+
 func put(k,v):
 	if k=="Scope":
 		cfg.set_value("optics",str(opt("Weapon")),int(v))
@@ -572,7 +584,7 @@ func _ready():
 			cfg.set_value("optics",str(int(opt("Weapon"))),int(cfg.get_value("options","Scope")))
 			cfg.erase_section_key("options","Scope")
 		# Preserve older custom layouts that already use R or the backtick.
-		for i in [11,12,13,14,15,16,HELMET_KEY,INSPECT_KEY,LAMP_KEY,PICKUP_KEY,TEAM_RADIO_KEY,MOD_KEY]:
+		for i in [11,12,13,14,15,16,HELMET_KEY,INSPECT_KEY,LAMP_KEY,PICKUP_KEY,TEAM_RADIO_KEY,MOD_KEY,PRONE_KEY]:
 			if cfg.has_section_key("keys",str(i)):continue
 			var occupied=[]
 			for j in KEYS.size():
@@ -696,6 +708,14 @@ func shell(page,title):
 	if gear:gear.stop_scope()
 	if page!=7 and room and room.active():room.close()
 	commit_numbers()
+	if page==5 and not settings_editing:
+		settings_baseline=cfg.encode_to_text()
+		settings_editing=true
+	elif page!=5 and settings_editing:
+		cfg.clear()
+		cfg.parse(settings_baseline)
+		settings_baseline=""
+		settings_editing=false
 	if mission:mission.leave()
 	if training:training.end_run()
 	if review:review.active=false
@@ -742,7 +762,7 @@ func shell(page,title):
 		trim.z_index=2
 		ui.add_child(trim)
 		trim.set_process(false)
-	tip(btn("Thoát",1139,18,104,get_tree().quit,false,40),"Đóng AIM FORGE. Các cài đặt đã được lưu tự động.")
+	tip(btn("Thoát",1139,18,104,get_tree().quit,false,40),"Đóng AIM FORGE. Cài đặt được lưu bằng nút Xong và lưu.")
 	if page not in [0,5,6,7]:
 		panel(0,77,218,643,Color("101923"))
 		label("AIM   /   FORGE",26,115,15,accent)
@@ -1048,13 +1068,14 @@ func scroll_settings(first: int):
 func settings():
 	shell(5,"")
 	label("Cài đặt",78,98,31)
-	save_note=label("Tự động lưu   /   Hồ sơ cá nhân" if save_ok else "Không ghi được profile.cfg",928,117,16,DIM)
+	save_note=label("Thay đổi được lưu khi bấm Xong và lưu" if save_ok else "Không ghi được profile.cfg",928,117,16,DIM)
 	for i in TABS.size():
 		tip(btn(TABS[i],80+i*161,164,152,tab.bind(i),active_tab==i,47),["Độ nhạy, DPI và công cụ quy đổi.","Thời gian, bot và cách tính điểm.","Màn hình, tâm ngắm và hiệu năng.","Nhấn vào phím để gán lại. Tích để chuyển sang nhấn bật / tắt.","Chọn súng cơ bản và tùy chỉnh phản hồi.","Kho nhạc, loa trong sân và âm lượng.","Số đối thủ và cách tăng độ khó trong lượt chơi."][i])
 	var scroll_start=ui.get_child_count()
 	if active_tab==5:
 		radio.draw()
 		scroll_settings(scroll_start)
+		btn("Xong và lưu",1000,610,198,save_settings_and_done,true)
 		return
 	var groups=[
 		{"Game":GAMES,"Sensitivity":[0 if opt("Game")==4 else 0.001,200 if opt("Game")==4 else 100,0.001],"DPI":[100,32000,50],"Custom yaw":[0.0001,1,0.0001],"Invert Y":[]},
@@ -1062,7 +1083,7 @@ func settings():
 		{"Interface style":InterfaceStyle.NAMES,"FOV":[60,130,1],"Crosshair":[2,25,1],"FPS":[0,1000,10],"Fullscreen":[],"Quality":["Tốc độ","Cân bằng","Đẹp","Ultra  •  Chân thực"],"Atmosphere":[],"Enemy quality":["Thấp","Vừa   •   Sentinel","Cao","Ultra","Theo môi trường"]},
 		{},
 		{"Weapon":GUNS,"Gun":[],"Recoil":[],"Volume":[0,1,0.05],"Motion":[],"Flash":[],"Auto reload":[],"Laser scope":LENSES},{},
-		{"Bots":[1,5,1],"Waves":[],"Bot level":["Lv 1 • Tân binh","Lv 2 • Cân bằng","Lv 3 • Chiến thuật","Lv 4 • Tinh nhuệ","Lv 5 • Ác mộng"],"Damage":[],"Polite":[],"Bot profanity":[]}]
+		{"Bots":[1,10,1],"Waves":[],"Bot level":["Lv 1 • Tân binh","Lv 2 • Cân bằng","Lv 3 • Chiến thuật","Lv 4 • Tinh nhuệ","Lv 5 • Ác mộng"],"Damage":[],"Polite":[],"Bot profanity":[]}]
 	var group=groups[active_tab]
 	var i=0
 	for k in group:
@@ -1083,10 +1104,10 @@ func settings():
 		panel(683,236,515,294,Color("14202d"))
 		label("DUEL    /    QUÂN SỐ",711,262,17,accent)
 		label("Cố định",711,305,20)
-		label("Giữ 1–5 đối thủ. Bot bị hạ sẽ quay lại.",711,338,16,DIM)
+		label("Giữ 1–10 đối thủ. Bot bị hạ sẽ quay lại.",711,338,16,DIM)
 		label("Tăng dần   •   n + 1",711,388,20)
 		label("Ví dụ   2 bot → hạ 2 → 3 bot → hạ 3 → 4 bot",711,422,16,DIM)
-		label("Tối đa 5 bot. Đặt lại khi bắt đầu lượt mới.",711,456,16,DIM)
+		label("Tối đa 10 bot. Đặt lại khi bắt đầu lượt mới.",711,456,16,DIM)
 		label("Bot cơ bản %d ms   •   Gốc %d ms ở Bài tập."%[effective_ms(),opt("Bot ms")],711,494,15,accent)
 	if active_tab==2:
 		btn("Nhân vật & chiến đấu",80,546,392,show_visuals,true)
@@ -1101,7 +1122,6 @@ func settings():
 		ui.add_child(impact_toggle)
 	if active_tab==3:
 		binding_menu()
-		label("Giữ %s để bật/tắt nằm  •  Khi ngồi, %s + %s / %s để nhô / cúi đầu"%[key_label(key(5)),key_label(key(8)),key_label(key(0)),key_label(key(1))],96,705,15,DIM)
 	if active_tab==4:
 		label("Băng đạn    P9  15    •    V12  32    •    ARC  30    •    L40  12    •    S7  5    •    SG8  8",686,545,13,accent)
 		btn("Phụ kiện vũ khí",686,565,330,gear.attachments_menu.bind(int(opt("Weapon"))),true,38)
@@ -1110,7 +1130,7 @@ func settings():
 	hint_default="Cuộn để xem thêm cài đặt."
 	hint_line.text=hint_default
 	tip(btn("Đặt lại mục này",80,610,204,restore_tab.bind(group)),"Chỉ khôi phục nhóm cài đặt đang mở.")
-	tip(btn("Xong   →",1000,610,198,home,true),"Về màn Chơi. Các thay đổi được lưu ngay.")
+	tip(btn("Xong và lưu",1000,610,198,save_settings_and_done,true),"Lưu thay đổi vào hồ sơ rồi về màn Chơi.")
 func performance_settings():
 	shell(5,"")
 	label("Bảng hiệu năng",80,104,32)
@@ -1139,26 +1159,26 @@ func restore_tab(group):
 func key(i):
 	return int(cfg.get_value("keys",str(i),KEYS[i]))
 func latch(i):
-	return cfg.get_value("keys","tap"+str(i),false)
+	return cfg.get_value("keys","tap"+str(i),i==PRONE_KEY)
 func key_label(code):
 	if code==KEY_QUOTELEFT:return " `  /  ~"
 	if code>0:
 		return OS.get_keycode_string(code)
 	return {1:"Chuột trái",2:"Chuột phải",3:"Chuột giữa",8:"Chuột 4",9:"Chuột 5"}.get(-code,"Chuột")
 func binding_menu():
-	var columns=[[0,1,2,3,4,5,6,7,8,9,MOD_KEY],[10,11,12,13,14,15,16,17,18,19,PICKUP_KEY]]
+	var columns=[[0,1,2,3,4,5,PRONE_KEY,PEEK_KEY,6,7,8],[9,10,11,12,13,14,15,16,17,18,19,PICKUP_KEY,MOD_KEY]]
 	for column in columns.size():
 		var x=80+column*603
-		panel(x,225,515,462,Color(interface_style.card,.42))
+		panel(x,225,515,45+39*columns[column].size(),Color(interface_style.card,.42))
 		label(["DI CHUYỂN & TƯ THẾ","CHIẾN ĐẤU & TRANG BỊ"][column],x+16,233,13,accent)
 		for row in columns[column].size():
 			var i=columns[column][row]
 			var y=253+39*row
 			label(BINDS[i],x+16,y+4,16)
-			var binding=btn(key_label(key(i)),x+175,y,157,listen.bind(i),false,32)
+			var binding=btn((key_label(key(8))+" + "+key_label(key(0))) if i==PEEK_KEY and key(i)==0 else key_label(key(i)),x+175,y,157,listen.bind(i),false,32)
 			binding.add_theme_font_size_override("font_size",14)
 			tip(binding,"Bấm để đổi phím. Nếu trùng, hai phím sẽ đổi chỗ.")
-			if i in [5,6,7,8,10]:
+			if i in [5,6,7,8,10,PRONE_KEY]:
 				var toggle=CheckButton.new()
 				toggle.theme=interface_theme
 				toggle.text="Nhấn 1 lần"
@@ -1169,7 +1189,7 @@ func binding_menu():
 				toggle.toggled.connect(set_latch.bind(i))
 				ui.add_child(toggle)
 				tip(toggle,"Tích để nhấn bật/tắt. Bỏ tích để giữ phím.")
-	label("Bấm %s để tiêm nhanh. Giữ để xử lý vết thương."%key_label(key(13)),699,705,15,DIM)
+	tip(label("Chữa trị • Nhấn để tiêm, giữ để băng bó",699,767,15,DIM),"Đổi phím Chữa trị ở hàng phía trên.")
 
 func radio_key_hint(i):
 	return ("Bấm " if latch(i) else "Giữ ")+key_label(key(i))
@@ -1232,6 +1252,10 @@ func close_binding_capture():
 		radio_controls()
 	else:
 		settings()
+func peek_requested():
+	if key(PEEK_KEY)!=0:return raw_held(PEEK_KEY)
+	return raw_held(8) and raw_held(0)
+
 func raw_held(i):
 	return locked.get(i,false) if latch(i) else actions.get(i,false)
 
@@ -1241,24 +1265,13 @@ func held(i):
 	if i==8 and raw_held(14):return false
 	return raw_held(i)
 
-func release_action(i):
-	if i!=5 or crouch_pressed_at<0:return
-	var held_ms=Time.get_ticks_msec()-crouch_pressed_at
-	if crouch_tap_can_stand and held_ms<Prone.HOLD_SECONDS*1000.:
-		locked[5]=false
-	crouch_pressed_at=-1
-	crouch_tap_can_stand=false
-
 func press_action(i):
-	if i==5:
-		crouch_pressed_at=Time.get_ticks_msec()
-		crouch_tap_can_stand=latch(5) and raw_held(5)
-		if latch(5):locked[5]=true
-		return
 	if latch(i):
 		locked[i]=not raw_held(i)
 		if i in [6,7] and held(i):locked[13-i]=false
-	if i==14:locked[5]=false
+	if i==14:
+		locked[5]=false
+		locked[PRONE_KEY]=false
 func conversion_menu():
 	shell(4,"Quy đổi độ nhạy")
 	label("Cùng DPI và quãng xoay ngang 360°   /   %.2f cm"%cm(),260,150,22,accent)
@@ -2401,7 +2414,7 @@ func start_climb():
 	if not climb:return false
 	pending_climb_jump=0.
 	climb_run_up.remaining=0.
-	prone.cancel_hold(actions.get(5,false))
+	locked[PRONE_KEY]=false
 	fall=preload("res://fall.gd").new()
 	lower_scope()
 	lean=Vector2.ZERO
@@ -2486,8 +2499,7 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	var medical_seat=body and body.requests_treatment_seat() and requested_low and not run
 	var staying_down=body and body.field_dressing and prone.weight>=.80 and not run
 	var forced=(staying_down or (body and body.disabled_legs())) and not medical_seat
-	if run or medical_seat:prone.cancel_hold(actions.get(5,false))
-	var lying=prone.hold_request(dt,actions.get(5,false),grounded and not run and not medical_seat)
+	var lying=raw_held(PRONE_KEY) and not medical_seat
 	prone.update(dt,lying,false,run or medical_seat,grounded,forced)
 	var crawling=prone.weight>.02
 	if medical_seat or (crawling and (held(10) or (body and body.field_dressing))):axes=Vector2.ZERO
@@ -2496,7 +2508,8 @@ func move_player(dt,axes,ctrl,requested_low,mouse_side):
 	if crawling:ctrl=false
 	var aim=axes if ctrl else Vector2.ZERO
 	aim.x=clamp(aim.x+mouse_side,-1,1) if not crawling else 0.
-	if low:aim.y=Prone.peek_depth(aim.y) if not medical_seat else 0.
+	if low:aim.y=Prone.peek_depth(float(peek_requested())) if not medical_seat and not crawling else 0.
+	elif ctrl:aim.y=maxf(0.,aim.y)
 	lean=lean.move_toward(aim,dt*7)
 	var fold=body.fold() if body else 0.
 	if travel.step(dt,requested_low and not crawling,velocity,jump_y<=0 and vy<=0,not body or (not body.limp() and not body.busy())):
@@ -2641,6 +2654,9 @@ func _input(e):
 	if room and room.loading():return
 	if e is InputEventKey and e.echo:
 		return
+	if not playing and capture<0 and settings_editing and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+		home()
+		return
 	var code=0
 	if e is InputEventKey:
 		code=e.keycode
@@ -2700,7 +2716,6 @@ func _input(e):
 		if i==13 and not e.pressed and combat() and elapsed>=0:
 			course.fight.release_treatment()
 		if not e.pressed:
-			release_action(i)
 			return
 		press_action(i)
 		if fair() and (i==14 or (i==10 and held(14))):lower_scope()
@@ -3043,7 +3058,7 @@ func smoke():
 	var input=ui.find_child("DuelTime",true,false)
 	input.text="600"
 	input.text_changed.emit(input.text)
-	home()
+	save_settings_and_done()
 	assert(opt("Bot ms")==600)
 	put("Damage",false)
 	start(4)
@@ -3692,7 +3707,7 @@ func verify_preview():
 			doors[c.door]=true
 			c.fight.strike(c,false,0)
 		squad.tick(1.8)
-		assert(squad.units.size()==mini(n+1,5))
+		assert(squad.units.size()==n+1)
 	assert(first.fight.rounds[0]==14)
 	first.fight.strike(first,true,0)
 	squad.tick(1.8)
@@ -3862,7 +3877,7 @@ func verify_ten():
 	assert(maps.current!=null)
 	start(4)
 	elapsed=1.
-	assert(squad.units.size()==1 and squad.cap==1 and is_equal_approx(cam.rotation.y,-PI*.5))
+	assert(squad.units.size()==mini(int(opt("Bots")),10) and squad.cap==10 and is_equal_approx(cam.rotation.y,-PI*.5))
 	assert(course.actor.position.x>26.)
 	for i in 90:_process(.025)
 	assert(course.actor.position.x<26.)
@@ -3959,6 +3974,8 @@ func verify_stealth():
 	c.route=PackedVector2Array([c.anchor()+Vector2(0,2)])
 	c.momentum=5.
 	c.last_step=Vector2.DOWN
+	c.duck=true
+	c.dodge=.25
 	c.follow(.04)
 	assert(c.glide.remaining>0 and c.anchor().y>base_pos.z-3.)
 	c.glide.remaining=0.

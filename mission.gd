@@ -58,16 +58,14 @@ func valid(stage):
 	var objective=stage.get("objective")
 	if not objective is Dictionary or objective.get("type")!="eliminate_all":return false
 	var team=stage.get("enemies")
-	if not team is Dictionary or not integer(team.get("count"),1,5):return false
+	if not team is Dictionary or not integer(team.get("count"),1,15):return false
 	for key in ["weapons","opposing_gates"]:
 		if not team.get(key) is Array or team[key].size()!=team.count:return false
-	var used={}
 	for i in int(team.count):
 		var gate=team.opposing_gates[i]
-		if not integer(gate,0,4) or used.has(int(gate)):return false
+		if not integer(gate,0,4):return false
 		if not team.weapons[i] is String or not GUNS.has(team.weapons[i]):return false
 		if stage.map is String and int(gate)>=maps[stage.map].opposing_gates().size():return false
-		used[int(gate)]=true
 	return true
 
 func weapon(slot):

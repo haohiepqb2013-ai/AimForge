@@ -323,7 +323,7 @@ func posture(c,dt):
 		c.glide.quiet_jump=true
 		jump_cd=3.5 if c.skill==4 else 4.2
 	if c.visual_jump>0 or jump_speed>0:low=true
-	var slide_now=c.skill>=2 and not sneaking and not fake and not c.fight.recovering and (breach or cross_gap or (c.phase==c.Phase.RUN and c.route.size()<3) or (c.duck and c.dodge>0))
+	var slide_now=c.skill>=3 and not sneaking and not fake and not c.fight.recovering and (breach or (cross_gap and incoming) or (c.duck and c.dodge>0))
 	if c.skill>=2 and ((c.tracking and c.phase==c.Phase.STRAFE) or quick_cover):
 		fast=sidestep>0 or c.glide.remaining>0 or quick_cover
 		if not c.fight.recovering or quick_cover:

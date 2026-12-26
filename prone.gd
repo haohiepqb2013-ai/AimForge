@@ -8,9 +8,6 @@ var weight=0.
 var latched=false
 var previous=false
 var crawl_speed=0.
-var hold_time=0.
-var wait_for_release=false
-var hold_latched=false
 
 func crawl_stride(dt: float,moving: bool,scale: float,braced: bool):
 	if braced or not moving:
@@ -20,7 +17,6 @@ func crawl_stride(dt: float,moving: bool,scale: float,braced: bool):
 	return crawl_speed
 
 func reset():
-	cancel_hold(false)
 	weight=0.
 	latched=false
 	previous=false
@@ -34,21 +30,8 @@ func update(dt: float,request: bool,toggle: bool,stand: bool,grounded: bool,forc
 	weight=move_toward(weight,1. if down else 0.,dt*(2.55 if down else 1.85))
 	if weight<=.02:crawl_speed=0.
 
-func cancel_hold(pressed: bool):
-	hold_time=0.
-	wait_for_release=pressed
-	hold_latched=false
-
-func hold_request(dt: float,pressed: bool,allowed: bool) -> bool:
-	if not pressed:wait_for_release=false
-	hold_time=minf(HOLD_SECONDS,hold_time+dt) if pressed and allowed and not wait_for_release else 0.
-	if hold_time>=HOLD_SECONDS:
-		hold_latched=not hold_latched
-		wait_for_release=true
-	return hold_latched
-
 static func peek_depth(axis: float) -> float:
-	return axis*(.45 if axis>=0. else .61)
+	return maxf(0.,axis)*.45
 
 static func from_depth(depth: float) -> float:
 	return clampf((depth-.62)/(DEPTH-.62),0.,1.)

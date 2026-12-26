@@ -28,20 +28,13 @@ func checks(game,pawn):
 	key(game,0,false)
 	key(game,1,true)
 	pump(20)
-	assert(pawn.eye().y<normal-.16 and pawn.base.distance_to(origin)<.035 and pawn.prone.weight==0.)
+	assert(absf(pawn.eye().y-normal)<.06 and pawn.base.distance_to(origin)<.035 and pawn.prone.weight==0.)
 	key(game,1,false)
 	key(game,8,false)
-	key(game,5,true)
-	pump(12)
-	assert(pawn.prone.weight==0.)
+	tap(game,game.PRONE_KEY)
 	pump(49)
 	assert(pawn.prone.weight>.92 and pawn.crouch>1.25)
-	key(game,5,false)
-	pump(37)
-	assert(pawn.prone.weight>.92 and pawn.crouch>1.25)
-	key(game,5,true)
-	pump(30)
-	key(game,5,false)
+	tap(game,game.PRONE_KEY)
 	pump(37)
 	assert(pawn.crouch>.58 and pawn.crouch<.68 and pawn.prone.weight<.03)
 
@@ -81,7 +74,7 @@ func run():
 	bot.vault_check=0.
 	bot.field.jump_speed=0.
 	for i in 30:bot.animate(.02)
-	assert(bot.crouch_peek<-.16)
+	assert(absf(bot.crouch_peek)<.01)
 	bot.phase=bot.Phase.AIM
 	bot.tracking=true
 	bot.field.incoming=false

@@ -1,11 +1,12 @@
 extends RefCounted
 # One session clock, one shared player, independent AI, gates and ray samples.
-const MAX_UNITS=5
+const MAX_UNITS=10
+const MAX_MISSION_UNITS=15
 var g
 var units=[]
 var director=preload("res://tactics.gd").new()
 var cap=MAX_UNITS
-var enemy_gates=range(MAX_UNITS)
+var enemy_gates=range(5)
 var quota=0
 var progress=0
 var growing=false
@@ -35,7 +36,7 @@ func _init(game):
 	g=game
 	banter=preload("res://bot_taunts.gd").new(g)
 	if g.custom:enemy_gates=g.custom.opposing_gates()
-	cap=mini(MAX_UNITS,enemy_gates.size())
+	cap=(MAX_MISSION_UNITS if g.mission.active or (g.online() and g.room.coop and g.room.drill<0) else MAX_UNITS) if not enemy_gates.is_empty() else 0
 	quota=clampi(int(g.opt("Bots")),1,cap)
 	growing=bool(g.opt("Waves"))
 	g.hud_card(14,85,267,25)
@@ -167,8 +168,16 @@ func gate(c):
 	var free=enemy_gates.duplicate()
 	for other in units:
 		if other!=c:free.erase(other.door)
+	if free.is_empty():return enemy_gates[c.slot%enemy_gates.size()]
 	if free.size()>1:free.erase(c.previous_gate)
 	return free.pick_random()
+
+func gate_wait(c) -> float:
+	var delay=0.
+	for other in units:
+		if other==c or other.door!=c.door or other.phase!=other.Phase.OPEN:continue
+		delay=maxf(delay,other.limit-other.age+.26)
+	return delay
 
 func add_unit():
 	var lead=units[0]

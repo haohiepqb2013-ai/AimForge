@@ -43,7 +43,7 @@ func mount():
 		starting_spots[id]=units[id].base
 	g.squad=preload("res://squad.gd").new(g)
 	if g.room.drill>=0:
-		g.squad.quota=clampi(g.room.drill_players,1,g.squad.cap) if g.room.drill==3 and g.squad.cap>0 else 0
+		g.squad.quota=clampi(g.room.drill_bots,1,g.squad.cap) if g.room.drill==3 and g.squad.cap>0 else 0
 		if g.room.drill<3:practice=preload("res://room_practice.gd").new(self,home_gate)
 	if g.room.host:
 		if g.squad.quota>0:g.squad.begin(g.DuelCourse.new(g,g.course,g.make_actor()))
@@ -250,9 +250,11 @@ func replicate(c,s,dt):
 	c.taunt_pose=maxf(0.,c.taunt_pose-dt)
 	c.mercy_pose=maxf(0.,c.mercy_pose-dt)
 	var alpha=1.-exp(-dt*32.) if c.actor.visible else 1.
-	c.actor.visible=true
-	c.doors[c.door].position.y=s[33]
+	var waiting_at_gate=int(s[7])==c.Phase.OPEN and s[8]<0.
+	c.actor.visible=not waiting_at_gate
+	if not waiting_at_gate:c.doors[c.door].position.y=s[33]
 	c.door_progress=s[35]
+	if waiting_at_gate:return
 	var pos=Vector3(s[0],s[1],s[2])
 	var phase=int(s[7])
 	var b=c.fight.enemy

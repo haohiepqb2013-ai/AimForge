@@ -101,7 +101,7 @@ func run():
 	a.g.actions[14]=true
 	pump(34)
 	a.g.actions.clear()
-	assert(u.crouch<.1 and not u.prone.hold_latched)
+	assert(u.crouch<.1 and u.prone.weight<.03)
 	a.game.action("gun",1)
 	pump(29)
 	assert(u.gun==1 and a.g.active_weapon==1)

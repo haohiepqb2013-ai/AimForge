@@ -752,5 +752,4 @@ func draw():
 	g.label("%d / %d"%[page+1,ceili(count/5.)],1081,555,13,g.INK)
 	if (page+1)*5<count:g.btn("›",1138,549,36,turn.bind(page+1),false,30)
 	message=g.label(status,81,624,16,g.DIM)
-	g.btn("Xong   →",1000,610,198,g.home,true)
 	g.hint_line.text="Nhạc nhỏ lại khi có tiếng súng. Shift + F7 / F8 giảm hoặc tăng nhạc trong sân."
