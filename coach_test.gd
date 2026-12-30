@@ -21,7 +21,7 @@ func run():
 	g=Station.new()
 	root.add_child(g)
 	g.set_process(false)
-	var opts={"Quality":0,"Enemy quality":0,"Volume":0.,"Weapon":2,"Damage":true,"Bot level":4,"Bots":1,"Waves":false,"Zone":1,"Seconds":30,"Scene":0}
+	var opts={"Quality":1,"Enemy quality":1,"Volume":0.,"Weapon":2,"Damage":true,"Bot level":4,"Bots":1,"Waves":false,"Zone":1,"Seconds":30,"Scene":0}
 	for key in opts:g.put(key,opts[key])
 	var t=g.training
 	var r=g.review
@@ -116,6 +116,7 @@ func check_duel():
 	g.cam.look_at(u.actor.position)
 	r.tick(.02)
 	g.fire()
+	g.bullets.tick(g,.12)
 	assert(g.shots==1 and g.hits==1 and r.data.shots==1 and r.data.hits==1)
 	assert(r.data.range[0]==[1,1] and r.data.kill.size()==1)
 	u.enter()
@@ -126,7 +127,7 @@ func check_duel():
 	r.tick(.02)
 	u.fight.strike(u,true,0)
 	assert(r.data.deaths.size()==1 and r.data.deaths[0].side=="sau lưng")
-	assert(r.data.deaths[0].noise==2 and r.card_left==4. and is_instance_valid(r.card))
+	assert(r.data.deaths[0].noise==2 and is_equal_approx(r.card_left,3.2) and is_instance_valid(r.card))
 	r.fade_card(4.1)
 	assert(r.card.is_queued_for_deletion())
 	g.finish()
@@ -142,15 +143,20 @@ func check_duel():
 	shooter.actor.position=g.cam.position+Vector3.FORWARD*2.
 	shooter.fight.player.hp=1
 	shooter.fight.volley(shooter,true,shooter.actor.position,shooter.actor.position.direction_to(g.cam.position))
+	g.bullets.tick(g,.12)
 	assert(r.data.deaths.size()==1 and r.data.deaths[0].gun==g.GUNS[5])
 	g.home()
 	r.open_last()
-	assert(r.last_report().shots==1)
+	assert(r.last_report().shots==1 and g.cfg.get_value("coach","reports").size()==1)
 	print("COACH_PRESETS_SHOT_DEATH_REVIEW_OK")
 
 func check_plan():
+	var prior_reports=g.cfg.get_value("coach","reports",[]).size()
 	var t=g.training
 	t.rebuild()
+	assert(t.plan().steps.size()==5)
+	# Exercise resume of a pre-personalization plan without migrating its steps.
+	g.cfg.set_value("coach","plan",{"date":t.today(),"index":0,"steps":[{"type":"lab","key":"medium","secs":180},{"type":"lab","key":"wide","secs":120},{"type":"move","key":"stop","secs":120},{"type":"duel","key":"duel","secs":180}]})
 	var p=t.plan()
 	assert(p.steps[0].secs+p.steps[1].secs+p.steps[2].secs+p.steps[3].secs==600)
 	t.run_step()
@@ -166,7 +172,7 @@ func check_plan():
 		g._process(.02)
 		assert(g.lab.measured and g.lab.running)
 		g.lab.engaged=true
-		t.block_t0-=200000
+		t.spent=200.
 		for j in 100:
 			if not g.lab.running:break
 			g.lab._finish_trial(true)
@@ -185,6 +191,7 @@ func check_plan():
 	for i in 5:
 		g.cooldown=0.
 		g.fire()
+		g.bullets.tick(g,.25)
 	g.finish()
 	assert(t.plan().index==4)
 	var rows=t.weekly()
@@ -192,7 +199,7 @@ func check_plan():
 	t.screen()
 	var saved=ConfigFile.new()
 	assert(saved.parse(g.cfg.encode_to_text())==OK)
-	assert(saved.get_value("coach","plan").index==4 and saved.get_value("coach","reports").size()==2)
+	assert(saved.get_value("coach","plan").index==4 and saved.get_value("coach","reports").size()==prior_reports+1)
 	g.lab.intro()
 	assert(not g.lab.solo.is_valid())
 	print("COACH_PLAN_PAUSE_WEEKLY_SAVE_OK")

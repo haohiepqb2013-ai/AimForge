@@ -43,7 +43,7 @@ func parse(source):
 	return data if report=="" else null
 
 # Built-in missions use a fixed asset list, never a path supplied by JSON.
-const MISSION_MAPS={"forest_night":"res://examples/forest_night.json","pine_pass":"res://examples/pine_pass.json","garage":"res://examples/garage.json"}
+const MISSION_MAPS={"forest_night":"res://examples/forest_night.json","pine_pass":"res://examples/pine_pass.json","garage":"res://examples/garage.json","depot_east":"res://examples/depot_east.json"}
 
 static func mission_source(key: String) -> String:
 	if not MISSION_MAPS.has(key):return ""
@@ -66,7 +66,8 @@ static func prepare_mission_map(key):
 	var forest=key in ["pine_pass","forest_night"]
 	if forest:data.set_meta("forest_rocks",true)
 	if key=="forest_night":data.set_meta("west_container",true)
-	var baked="res://examples/"+key+".afnav" if forest else ""
+	if key=="depot_east":data.set_meta("depot_east",true)
+	var baked="res://examples/"+key+".afnav" if forest or key=="depot_east" else ""
 	var error=data.validate(source,baked)
 	return {"layout":data if error=="" else null,"error":error}
 
@@ -147,6 +148,7 @@ func commit():
 	update_report(ok)
 
 func play():
+	if g.room.grouped() and not g.room.leader():return
 	var data=check()
 	if not data:return
 	if data.opposing_gates().is_empty():
@@ -159,6 +161,11 @@ func play():
 			update_report(false)
 			return
 	else:select_map(data,key)
+	if g.room.grouped():
+		for i in entries.size():
+			if entries[i].file==selected:
+				g.room.select_map(g.MAPS.size()+1+i,maxi(0,g.room.drill))
+				break
 	g.home()
 
 func forget():

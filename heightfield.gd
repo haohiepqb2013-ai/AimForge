@@ -17,6 +17,19 @@ var bounds_rect := Rect2()
 var peak := -INF
 var origin := Vector2.ZERO
 var h := PackedFloat32Array()
+var peaks:=PackedFloat32Array()
+var pitch:=0
+
+# Each tile includes the far edge vertices of all its triangles.
+func rebuild_peaks():
+	pitch=(cols+3)>>2
+	peaks.resize(pitch*((rows+3)>>2))
+	peaks.fill(-INF)
+	for j in rows-1:
+		for i in cols-1:
+			var id:=(j>>2)*pitch+(i>>2)
+			var k:=j*cols+i
+			peaks[id]=maxf(peaks[id],maxf(maxf(h[k],h[k+1]),maxf(h[k+cols],h[k+cols+1])))
 
 static func _num(v) -> bool:
 	return (v is float or v is int) and is_finite(float(v)) and absf(float(v)) <= 10000.0
@@ -31,6 +44,7 @@ static func _nums(v, n: int) -> bool:
 
 # Trả về "" nếu hợp lệ, ngược lại là thông báo lỗi.
 func parse(cfg, bounds: Rect2) -> String:
+	peaks.clear()
 	if not cfg is Dictionary:
 		return "terrain cần là đối tượng."
 	for key in cfg:
@@ -155,10 +169,13 @@ func ground_y(x: float, z: float) -> float:
 	var j := clampi(floori(v), 0, rows - 2)
 	var fx := clampf(u - i, 0.0, 1.0)
 	var fz := clampf(v - j, 0.0, 1.0)
+	# i and j already identify a complete cell, including at map boundaries.
+	var k:int=j*cols+i
 	if fx + fz <= 1.0:
-		return at(i, j) + (at(i + 1, j) - at(i, j)) * fx + (at(i, j + 1) - at(i, j)) * fz
-	return at(i + 1, j + 1) + (at(i, j + 1) - at(i + 1, j + 1)) * (1.0 - fx) \
-		+ (at(i + 1, j) - at(i + 1, j + 1)) * (1.0 - fz)
+		var a:float=h[k]
+		return a+(h[k+1]-a)*fx+(h[k+cols]-a)*fz
+	var b:float=h[k+cols+1]
+	return b+(h[k+cols]-b)*(1.0-fx)+(h[k+1]-b)*(1.0-fz)
 
 func normal(x: float, z: float) -> Vector3:
 	var e := cell * 0.5
@@ -172,6 +189,7 @@ func ray(a: Vector3, b: Vector3, ordered: bool = false) -> float:
 	# an edge into a phantom wall behind a gate.
 	if minf(a.y, b.y) > peak:
 		return -1.0
+	if ordered and not peaks.is_empty() and above_tiles(a,b):return -1.
 	var first := 0.0
 	var last := 1.0
 	var start := Vector2(a.x, a.z)
@@ -192,6 +210,18 @@ func ray(a: Vector3, b: Vector3, ordered: bool = false) -> float:
 	var to := a.lerp(b, last)
 	var t := _ray_inside(from, to, ordered)
 	return lerpf(first, last, t) if t >= 0.0 else -1.0
+
+func above_tiles(a:Vector3,b:Vector3)->bool:
+	var x0:=clampi(floori((minf(a.x,b.x)-origin.x)/cell),0,cols-2)>>2
+	var x1:=clampi(floori((maxf(a.x,b.x)-origin.x)/cell),0,cols-2)>>2
+	var z0:=clampi(floori((minf(a.z,b.z)-origin.y)/cell),0,rows-2)>>2
+	var z1:=clampi(floori((maxf(a.z,b.z)-origin.y)/cell),0,rows-2)>>2
+	if (x1-x0+1)*(z1-z0+1)>12:return false
+	var y:=minf(a.y,b.y)-.001
+	for j in range(z0,z1+1):
+		for i in range(x0,x1+1):
+			if peaks[j*pitch+i]>=y:return false
+	return true
 
 func _ray_inside(a: Vector3, b: Vector3, ordered: bool) -> float:
 	var sample_started=Recorder.clock()
@@ -289,6 +319,7 @@ func build_mesh(ci: int, cj: int, chunk := 16) -> ArrayMesh:
 # about the height of a shared triangle. Work on the original lattice.
 var lowest=0.
 func grade_gates(gates):
+	peaks.clear()
 	var pads=[]
 	for gate in gates:
 		if not _nums(gate,3) or gate[2] not in [0.,90.,-90.,180.]:continue
@@ -345,6 +376,7 @@ func grade_gates(gates):
 	for y in h:
 		peak=maxf(peak,y)
 		lowest=minf(lowest,y)
+	rebuild_peaks()
 
 # Use the corners of every intersected grid cell as a conservative lower
 # bound. This includes internal dips and rotated footprints.

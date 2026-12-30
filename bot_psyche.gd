@@ -51,7 +51,11 @@ func pace():
 func step(c,dt):
 	if kind<0 or c.phase in [c.Phase.OPEN,c.Phase.DOWN]:return
 	clock+=dt
-	for key in ["frozen","guard","decision","cooldown","push"]:set(key,maxf(0.,get(key)-dt))
+	frozen=maxf(0.,frozen-dt)
+	guard=maxf(0.,guard-dt)
+	decision=maxf(0.,decision-dt)
+	cooldown=maxf(0.,cooldown-dt)
+	push=maxf(0.,push-dt)
 	confidence=maxf(0.,confidence-dt*.085)
 	pressure=maxf(0.,pressure-dt*(.09+.018*c.skill+(.075 if cautious() else 0.)))
 	if c.field.incoming and not previous_incoming:pressure=minf(1.,pressure+.23)

@@ -1,17 +1,11 @@
-# AimForge Classic • Gói 1
+# AimForge Classic — Bản thử co-op 41 cho Windows x64
 
-[**Tải bản Windows x64**](https://github.com/haohiepqb2013-ai/AimForge/releases/download/pack1/AimForge-Pack1-Win64.zip)
+Giải nén toàn bộ AimForge-Coop41-Win64.zip vào thư mục mới có quyền ghi rồi mở AimForge/AimForge.exe. Đã kèm Godot 4.8. Không cần Gói 1 hay patch. Không cài patch cũ vào đây.
 
-Giải nén toàn bộ ZIP vào thư mục có quyền ghi. Mở AimForge/AimForge.exe. Đã kèm Godot 4.8, dùng OpenGL Compatibility.
+1. Hai máy dùng cùng bản thử và cùng mạng LAN hoặc Radmin VPN. Kiểm tra cả hai đang trực tuyến.
+2. Chủ vào Nhóm → Tạo máy chủ riêng hoặc Tạo phòng Radmin cũ. Gửi bạn IPv4 của máy chủ trên mạng chung, ID phòng, cổng UDP (mặc định 27711) và mật khẩu nếu có.
+3. Khách vào Nhóm → Tham gia phòng. Điền thông tin của chủ. Không dùng 127.0.0.1 khi chơi trên hai máy.
+4. Khi đủ người, chủ chọn chế độ và bắt đầu. Thử chạy đổi hướng, leo thang, chat, bộ đàm, xin tạm dừng và chơi lại.
+5. Khi báo lỗi, ghi kiểu phòng, bản đồ, vai trò chủ/khách và thời điểm. Không gửi mật khẩu hoặc hồ sơ cá nhân.
 
-Để chơi Rừng Đêm, hai người dùng cùng phiên bản, kết nối cùng mạng LAN hoặc Radmin VPN. Vào Chơi Online, tạo hoặc vào phòng, chọn Vượt ải và Rừng Đêm. Hạ hết địch và lấy hồ sơ tại cả hai lều.
-
-## Cập nhật
-
-1. Thoát game.
-2. Tải [trình cài Patch 1](https://github.com/haohiepqb2013-ai/AimForge/releases/download/pack1-patch1/AimForge-Pack1-Patch1-Setup.exe).
-3. Chạy trình cài và chọn tệp `AimForge.exe` trong thư mục Gói 1 đã giải nén. Khi cài xong, mở lại game.
-
-Chỉ cần cài patch mới nhất của Gói 1. Trình cài giữ hồ sơ, bản đồ riêng và kho nhạc. Cả hai người cần chạy cùng phiên bản để vào phòng.
-
-Mục URL YouTube dùng công cụ trên máy `yt-dlp`, `ffmpeg`/`ffprobe` và `Deno`. Đặt chúng trong `tools` ở cạnh `AimForge.exe` hoặc trong PATH. Dùng nội dung đại ka có quyền tải và chia sẻ.
+Huấn luyện viên và Học viện Peek là phần luyện cá nhân. Thoát nhóm trước khi thử. Chưa kiểm tra bản này qua Radmin hai máy.

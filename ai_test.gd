@@ -160,6 +160,9 @@ func run():
 	slider.last_step=Vector2.RIGHT
 	slider.solids=[AABB(Vector3(-4.6,0,2.8),Vector3(1,2,.3))]
 	slider.plan(Vector2(4,5))
+	assert(not slider.try_bot_slide())
+	slider.bot_ground_velocity=Vector2.RIGHT*5.
+	assert(slider.try_bot_slide())
 	slider.follow(.02)
 	assert(slider.glide.remaining>0)
 	var scout=arena(4)
@@ -172,6 +175,7 @@ func run():
 	assert(g.squad.director.audible(g,"sprint",Vector3(0,0,4))<32.)
 	scout.known=Vector3(-4,1.6,1)
 	scout.memory=2.
+	scout.fight.enemy.quiet_time=.75
 	scout.solids=[AABB(Vector3(-4.6,0,2.8),Vector3(1,2,.3))]
 	scout.follow(.02)
 	assert(scout.field.jump_speed>0 and scout.field.low)

@@ -422,3 +422,118 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - Dựng ZIP đầy đủ và payload theo package_classic.py và pack_patch.py như quy trình đầu. Biên dịch tools/PatchInstaller.cs bằng csc Windows, target winexe, tham chiếu System.Windows.Forms.dll, System.IO.Compression.dll và System.IO.Compression.FileSystem.dll, nhúng ZIP patch với tên resource PatchPayload. Trình cài lấy version đích từ payload, dùng tiếp cho các patch tích lũy thuộc Gói 1. Nguồn game và mã trình cài ở nhánh bàn giao. SHA-256 Setup: 7508db7523ba95c2fd6302d6bbe65bff731ec5538a43550987540fd3a542472a.
 - Đã cài trên bản giải nén Gói 1 đúng SHA-256, cài lại cùng bản, so nội dung từng tệp trong payload và kiểm tra giữ nguyên dữ liệu mẫu local, maps, music, profile.cfg. Đã thử lỗi ghi để xác nhận hoàn tác, từ chối Gói 2 và bản mới hơn.
 - Bản đã cài qua AIMFORGE_TEST_OK, RADIO_LOCAL_ID_3D_OK, TWO_PLAYERS_INTEL_WIN_OK, ONLINE_LOOPBACK_OK và COOP_WIN_SCORE_RECORD_OK bằng Godot 4.8. Bài YouTube dùng tiến trình giả, xác nhận xử lý lỗi nền. Chưa kiểm tra tải YouTube thật hoặc LAN trên hai máy. Công cụ yt-dlp, ffmpeg/ffprobe và Deno do người chơi cài riêng nếu dùng URL YouTube.
+
+
+## Sửa sơ cứu bụng, phụ kiện sảnh và song lục sau Patch 1
+- Nhiệm vụ offline và co-op chiếu vết trên mặt trước áo AFM tại độ cao điểm va chạm, dùng tọa độ thân do host xác nhận. Băng bám vào mặt bụng, góc máy và cổ tay lùi khỏi áo. Tay cầm cuộn đi về một bên để thấy vùng băng. Đã dựng thử ba vị trí thân qua cả 4 mức đồ họa Compatibility, gồm bụng dưới hai bên và vết trên ngực.
+- Trang bị trong sảnh cho chọn phụ kiện theo từng mẫu súng gồm ống ngắm, nòng, đèn và laser. Hồ sơ loadout cũ vẫn đọc được, lấy cấu hình phụ kiện trước đây làm mặc định. Cấu hình đã chọn vào trận cùng bộ súng và có thể đổi qua xưởng trong trận. Hai khẩu lục ghép cặp cùng mẫu dùng cùng bộ phụ kiện.
+- Song P9 có 15 viên mỗi bên, song R6 có 6 viên mỗi bên. Phím bắn ngắm mặc định chuột trái/phải lần lượt bắn tay trái/phải, không dùng ADS khi cầm cặp. Cả hai khẩu vẫn cầm khi nạp. Bên đầy không nạp, nếu thiếu cả hai thì nạp phải rồi trái. P9 tách băng cũ và gài băng mới, R6 mở ổ quay. Host xác thực số viên và đồng bộ trạng thái nạp từng tay.
+- Godot 4.8 đã qua kiểm tra song lục offline, LAN loopback, trang bị gửi lên host, tọa độ bụng chủ/khách, Nhiệm vụ Rừng Đêm hai người, và 42 cấu hình ADS súng đơn trên host/khách. Đã render băng bụng và nạp từng tay. Chưa chơi tay giữa hai máy thật.
+- Bản sửa địa phương dùng giao thức 31. Bản tải Patch 1 trên GitHub vẫn dùng giao thức 30. Hai người cần cùng bản để vào phòng. Chưa công bố bản tải mới.
+- Hồi quy Online chạy riêng qua COOP_FIVE_PLAYERS_LATE_WATCH_RETURN_OK. Lượt chạy song song trước đó trượt kiểm tra ngồi của máy khách; lần chạy riêng không tái hiện.
+
+
+## Nhiệm vụ Bãi Tiếp Vận Đông
+- Bản đồ mới dùng nền phẳng 48 × 50 m, phong cách sân kho ngoài trời với container, hàng rào, cây ven sân và bê tông. Sàn bốc dỡ cao 2,59 m có hai cầu thang 2,7 m từ hai phía. Thang đứng ở mặt nam, áp sát nhìn vào thang rồi nhấn phím Nhảy để leo. Trên sàn, áp sát miệng thang và nhìn ra ngoài để xuống. Bot dùng hai cầu thang.
+- Dời hộp ở chân cầu thang nam tới X/Z (-8,8; 2,8). Mép hộp còn cách cầu thang 2,7 m, đủ để tách lối ngang khỏi dòng đi cầu thang. Đồ thị từ examples/depot_east.json nướng lại thành depot_east.afnav có 7.723 điểm và 21.560 cạnh.
+- Gộp cây cỏ theo ô 16 m, giảm mật độ cỏ ở mức Tốc độ, cắt tầm vẽ cỏ theo cấp đồ họa và giới hạn bóng ở 43 m (Cao), 55 m (Ultra). Tách pha AI theo lịch có sẵn, dùng nạp nền và làm nóng vật liệu cho bản đồ này ở cả offline/co-op. Nguồn map hiện có giữ nguyên.
+- Godot 4.8 qua kiểm tra khoảng hở hộp, đi cả hai cầu thang và tìm đường từ đủ 5 cổng lên sàn, leo xuống/lên trực tiếp và đồng bộ leo co-op trên một máy. Rừng Đêm vẫn qua TWO_PLAYERS_INTEL_WIN_OK. Ca cũ check_ceiling của vault_test vẫn trượt ở dòng 78, tái hiện trên ổ E trước khi chép map mới. Các ca trèo khác chạy tiếp và qua.
+- Đã triển khai vào bản chơi ổ E. Vào Chơi → Nhiệm vụ → Bãi Tiếp Vận Đông. Với co-op, chủ phòng chọn Nhiệm vụ rồi chọn cùng map. Chưa phát hành bản tải mới và chưa thử qua hai máy vật lý.
+- Bản sau dời hộp render ở 1440×900 mức Cao, RTX 4050 Laptop, Godot 4.8 Compatibility. Mẫu 150 khung sau làm nóng đạt trung bình 13,81 ms, trung vị 12,75 ms, P99 19,52 ms, max 109,25 ms. Có một khung trên 100 ms, lượt đo chạy cùng bài kiểm tra headless. Chưa kết luận 60 FPS ổn định.
+
+
+## Thang đứng và leo mép cao ở Bãi Tiếp Vận Đông
+- Thang bắt được người đứng lệch tối đa gần 1 m, từ sát chân lên tới khoảng 1,82 m. Nhìn về thang rồi nhấn Nhảy. Trên sàn, nhìn ra miệng thang và nhấn Nhảy để xuống. Vẫn kiểm tra từ vị trí thật đến cả hai mặt sàn. Đã thử tiếp cận lệch và đứng sát.
+- Leo bệ từ khoảng 0,90 m bằng hai tay. Mép trên 1,78 m tới 2,08 m cần chạy tới trước khi nhấn Nhảy. Lấy đà đo vận tốc dịch chuyển thực, tối thiểu 2,8 m/s về phía mép. Dạng cao có pha bật lên, bám mép, chân đạp thân vật cản, kéo và chống người qua mép. Chỉ nhận bệ đứng được, có chỗ cho hai tay và khoảng không cho cơ thể. Khoá bắn trong lúc trèo.
+- Người chơi và bot dùng chung dò mép và kiểm tra va chạm. Bot có thể chọn thang khi đổi tầng, chạy lấy đà lên bệ cao và hiện hai tay bám. Co-op truyền tư thế leo của người và bot khi đang leo. Giao thức 32, chưa phát hành bản tải mới.
+- Giữ mục tiêu của Bãi Tiếp Vận Đông. Thêm hộp cao 1,97 m tại X/Z (12,8; 12,6) để thử, bệ 1,02 m đã có để thử đứng kéo. Nướng lại depot_east.afnav với 7.667 điểm và 21.366 cạnh.
+- Godot 4.8 xác nhận leo thang lên/xuống offline và co-op, leo dưới mức đầu và chạy leo hộp cao, chọn đường thang và leo hộp của bot, đồng bộ tư thế người chơi khi chạy leo. Đã dựng ảnh hai tay bám và bot đạp vách. Bài Rừng Đêm và trang bị co-op qua. Test trèo cũ vẫn còn lỗi check_ceiling dòng 78 như bản trước, các ca trèo hộp qua với thời lượng mới. Chưa kiểm co-op qua hai máy thực.
+- Chạy lại từ thư mục ổ E. Qua DEPOT_SOLO_LADDER_UP_DOWN_OK, BOT_LADDER_AND_RUNNING_MANTLE_OK, DEPOT_COOP_LADDER_OK, COOP_SPRINT_SPACE_MANTLE_POSE_OK và COOP_BOT_CLIMB_POSE_OK. Hồ sơ cá nhân giữ nguyên SHA-256 sau khi chép.
+
+
+## Sửa hụt leo khi bấm phím sớm
+- Tái hiện ở bản ổ E bằng đường InputEventKey. Khi chạy về hộp 1,97 m và nhấn Space từ khoảng 2,1 m, bản trước nhảy thường rồi dừng ở chân hộp. Tiếp cận lệch hướng khoảng 29 độ cũng hụt, dù bám được khi đứng thẳng ở đúng tầm.
+- Chỉ khi đang giữ chạy tiến về một mép cao có thể leo, giữ lệnh nhảy tối đa 0,42 giây và thử bám lại trong lúc tiến. Nhảy trên nền trống vẫn phản hồi ngay. Bám khi có đà dùng tầm rộng hơn và thử sửa hướng nhẹ, vẫn kiểm tra hai bên mép, toàn bộ quỹ đạo, chỗ đứng và giới hạn cao. Dùng chung quy tắc bám với bot. Thêm biển Bục tập leo trên hộp 1,97 m của Bãi Tiếp Vận Đông.
+- Cập nhật bản ở ổ E. AimForge.exe trỏ Godot vào thư mục game hiện hành. Giao thức vẫn là 32 vì định dạng gói mạng giữ nguyên.
+- Kiểm lại trực tiếp từ ổ E qua DEPOT_EARLY_SPACE_AND_OBLIQUE_APPROACH_OK, COOP_SPRINT_SPACE_MANTLE_POSE_OK và COOP_BOT_CLIMB_POSE_OK. Bài nhảy dưới trần cũ check_ceiling vẫn báo lỗi dòng 78.
+
+## Điều khiển tư thế, HUD và hiệu ứng giao tranh
+
+- Nhấn nhanh phím Ngồi (C mặc định) vẫn dùng tùy chọn phím hiện tại. Giữ khoảng 0,36 giây để nằm. Nhả phím trở về tư thế trước khi nằm nếu chân cho phép. Khi ngồi, giữ Ctrl + W để nhô đầu, Ctrl + S để cúi. Các tổ hợp này không làm nhân vật tiến lùi lúc nhô/cúi. Bot chọn chiều nhô/cúi theo trạng thái nấp hoặc ngắm. Khi bám mép hay lên thang, đặt lại tư thế để tay và thân theo hoạt ảnh leo.
+- Cài đặt có vùng cuộn dưới hàng tab và trên các nút cuối trang. Thanh trận và bảng hiệu năng gọn hơn. Nhận xét huấn luyện khi bị hạ thu gọn trong chế độ tập, ẩn ở Nhiệm vụ và Vượt ải. Phụ đề bot vẫn dùng vị trí riêng.
+- Khi bị hạ trong giao tranh, camera thử góc ngang, cao hoặc gần trục người bắn–người ngã. Chỉ dùng góc thấy được cả hai vị trí theo kiểm tra vật cản và nằm trong khung hình. Nếu không có góc phù hợp, giữ camera thường. Pha ngã thay đổi theo hướng, lực trúng và vật cản sau lưng. Co-op giữ cảnh hạ gục khoảng 2 giây trước khi hiện kết quả thua.
+- Quỹ đạo hiển thị dùng dữ liệu tốc độ, độ rơi và gió của Flight. Vệt và đầu đạn, vỏ đạn và dấu bề mặt đều tái sử dụng đối tượng. Dấu kim loại có mặt tối hoặc đầu đạn kẹt trên bề mặt. Vết lỗ là hiệu ứng hình ảnh, giữ nguyên luật chặn đạn. Tracking vẫn dùng tia bám, chấm điểm Flick và Peek theo luật bài tập.
+- Giao thức phòng hiện hành là 34. Co-op đồng bộ phím giữ, tư thế và sự kiện hiệu ứng do host quyết định. Cả hai máy cần bản cùng giao thức. Chưa phát hành gói tải mới.
+- Đã chạy Godot 4.8: smoke AIMFORGE_TEST_OK, flight LEAD_WIND_OK và FLIGHT_OK, bài tư thế offline/bot/co-op loopback, bài Bãi Tiếp Vận Đông với thang và trèo có đà offline/co-op. Đã mở renderer Compatibility ở 1280×720 trên RTX 4050 để kiểm cuộn Cài đặt, đầu đạn đi theo Flight, vỏ đạn, dấu kim loại và góc thấy hai điểm của camera.
+- Smoke chạy trực tiếp tại E:/đại ka test/AimForge đạt AIMFORGE_TEST_OK. Bài online_test đạt hồi quy loopback, gồm phòng, giao tranh, ngắm cam đồng đội, chờ cảnh hạ gục trước khi kết thúc và bắn nhầm đồng đội.
+- Bài vault_test còn lỗi assertion tại check_ceiling khi thử nhảy liên tiếp dưới trần thấp, các ca khác trong bài đó có marker thành công. Chưa nghiệm thu camera, vết đạn và kiểu ngã trên tất cả map, chưa thử qua hai máy vật lý.
+
+## Giữ tư thế nằm, camera hạ gục và vết đạn
+
+- Giữ phím Ngồi khoảng 0,36 giây để bật tư thế nằm, thả phím vẫn nằm. Giữ lần nữa để thoát nằm, hoặc dùng Chạy nhanh để đứng dậy nếu chân còn hoạt động. Nhấn nhanh vẫn theo cấu hình Ngồi. Ctrl + W/S khi ngồi vẫn nhô/cúi đầu.
+- Camera hạ gục chọn một góc cố định, ưu tiên thử phía sau người bắn rồi đến các góc ngang hoặc cao. Offline và nhiệm vụ chơi một mình giữ cảnh tới Space để xem kết quả. Mô phỏng tiếp tục trong lúc chờ. Co-op giữ góc tới khi người xem điều khiển bằng chuột hoặc phím quan sát, hồi sinh hay hết trận. Space trong co-op vẫn là phím bay lên khi quan sát tự do.
+- Vết đạn nhỏ hơn, mép mẻ và vành tối tùy bề mặt. Các phát sát nhau trên cùng vật liệu, cùng mặt phẳng và hướng pháp tuyến dùng lại dấu cũ. Hai mặt đối diện vẫn có dấu riêng. Giao thức phòng lên 35 do thay đổi hành vi phím giữ.
+- Bài Godot 4.8 kiểm nhóm tám phát sát nhau, phát xa và mặt đối diện. Đã kiểm Duel offline và nhiệm vụ solo giữ góc trên ba giây mà mô phỏng vẫn chạy, Space mở kết quả. Hai cửa sổ logic ENet trên cùng máy kiểm khách co-op giữ góc rồi dùng chuột và Space để bay quan sát. Bài tư thế qua offline, bot và co-op. OpenGL Compatibility trên RTX 4050 hiển thị dấu kim loại và góc camera có cả hai điểm. Smoke tại ổ E đạt AIMFORGE_TEST_OK. Chưa kiểm tra trên hai máy vật lý.
+
+## Active ragdoll AFM, camera hạ gục và bot rà khu vực
+
+- Camera thử góc sau người bắn, góc chéo và góc cao. Kiểm tra khoảng trống quanh máy, vật cản tính cả mảnh bản đồ chỉ có phần hiển thị, và nhiều điểm trên hai nhân vật. Rừng dùng thêm kiểm tra lá, cỏ. Nếu chỉ thấy người bị hạ thì ưu tiên góc đó. Nếu bị chắn hết thì dùng bảng thông báo. Offline Space xem kết quả. Co-op có thể tiếp quản camera như trước.
+- afm_ragdoll.gd dùng lò xo xoay PD cho các mảnh AFM đang hiển thị, xung lực ngắn ở vùng trúng và giải phóng lực giữ khi bị hạ. Tư thế hoạt ảnh và hitbox gốc không nhận lực từ mô phỏng hình ảnh. Dùng thông tin điểm, vùng và hướng trúng đã được host xác nhận. Pool tối đa bốn nhân vật, dùng lại hình thân, mũ, tay, chân và băng tay từ bản cổ điển. Khi pool kín vẫn dùng động tác ngã cũ. Mẫu mesh được vẽ trong màn tải để giảm lỗi biên dịch vật liệu khi trúng lần đầu.
+- Bot dừng ngắm và hủy phần loạt bắn chưa phát khi mục tiêu gục, kiểm tra điểm cuối và các góc xung quanh. Chỉ rút về hướng cửa khi đã kiểm được khu vực. Bot chuyển sang người còn sống theo tầm nhìn, hoặc dời điểm rà theo tiếng nghe được. Trong co-op, host chịu trách nhiệm các quyết định này. Nếu cả đội gục, màn kết quả chờ xác nhận khu vực trong giới hạn thời gian.
+- Năm cấp AI dùng cùng va chạm và giới hạn nhân vật. Chiều cao tối đa bot chọn để trèo lần lượt là 0,94 / 1,30 / 1,66 / 2,08 / 2,08 m. Cấp 4–5 phải có đà thật để lên mép cao, cân nhắc thang với chi phí khác nhau và tránh nhảy chỗ trần thấp. Giao thức mạng 36, hai máy dùng cùng bản.
+- Godot 4.8 đã chạy bài camera ở Bãi Tiếp Vận Đông, ca bị che kín và ca vật thể chỉ có phần hiển thị. Qua bài AFM xung lực đúng vùng, hitbox giữ nguyên, rơi sàn, ngã vào tường và thu hồi pool. Qua bài xác nhận khu vực offline và co-op, ca người còn sống đứng khuất rồi đi vào tầm nhìn, bài leo đủ năm cấp và bài leo offline và co-op ở Bãi Tiếp Vận Đông. Bài Online/Co-op ENet trên cùng máy qua màn sảnh, bắn, nạp, leo, quan sát đồng đội và kết quả. Chạy lại từ thư mục ổ E đạt AIMFORGE_TEST_OK, bài camera, ragdoll và đủ năm cấp leo.
+- Đo kiểm trên RTX 4050, Godot 4.8 Compatibility ở cửa sổ 1280×720, ba lần trúng đầu tổng hợp sau làm nóng. Khoảng khung đến lần vẽ tiếp theo là 6,19 / 8,70 / 52,56 ms. Bốn nhân vật đổ đồng thời trong 24 khoảng khung có trung vị 5,96 ms, max 9,58 ms. Bài headless đo riêng bước mô phỏng với bốn nhân vật có trung vị 2,24 ms, max 5,33 ms. Đây là ca ngắn tại bãi tập. Còn khung trúng đầu trên 33 ms. Chưa đo lại FPS toàn trận Rừng Đêm, chưa kiểm mọi góc camera trên mọi map hoặc thử qua hai máy vật lý.
+
+## Gói 1 • Patch 2
+
+- Cài đặt → Điều khiển có phím Nằm / bò (mặc định X), Nhô đầu khi ngồi (Ctrl + W cho đến khi gán phím riêng) và Chữa trị (H mặc định, nhấn để tiêm và giữ để băng). Nằm có tùy chọn Nhấn 1 lần, bỏ chọn thì giữ phím để nằm. C dành cho Ngồi. Bỏ thao tác cúi đầu Ctrl + S và cúi tự động tương ứng của bot. Cài đặt ghi hồ sơ bằng Xong và lưu. Thoát bằng Esc bỏ bản chỉnh chưa lưu.
+- Điều chỉnh nhịp bước khi đi thấp, ngả thân và vị trí hai chân khi trượt. Bot cấp cao chỉ trượt khi có lý do chiến thuật. Giới hạn góc xoay hông và gối khi ngã. Giữ xác AFM theo thứ tự bị hạ, tối đa 10 trong bài tập hoặc 15 trong vượt ải và nhiệm vụ. Giảm chi phí sau khi xác nằm yên. Bài tập Duel hỗ trợ 10 bot, nhiệm vụ hỗ trợ cấu hình tới 15. Bot dùng chung cửa ra sẽ vào lần lượt. Kịch bản nhiệm vụ có sẵn giữ quân số do bản đồ đặt.
+- Giao thức 37. Đã chạy Godot 4.8 với bài tự lưu/cancel, X và bỏ nhô xuống trong offline/ENet, leo thang ở Bãi Tiếp Vận Đông, hồi quy tổng, phòng online, 10 bot và 10 xác ở máy khách, giới hạn 10/15 xác và xóa xác cũ nhất ở offline. Chưa đo FPS ở trận 15 bot hoặc thử qua hai máy vật lý.
+- Patch 2 tích lũy cho Gói 1, cài được trực tiếp từ Gói 1 hoặc Patch 1. Thoát game, chạy AimForge-Pack1-Patch2-Setup.exe và chọn AimForge.exe. Đã thử hai đường cài với hồ sơ thử nghiệm giữ nguyên. SHA-256 Setup a7b563e01a436f4ed07ae33f0e4fbadf55d49007b70d64f75d04b892ddfe4352, ZIP a9883032bce8d189c9ab1c20311bb5f009dccd37e078cebf9b75fd04abac3c7a.
+
+## Sửa Patch 2 đang chờ nghiệm thu ở ổ E
+
+- Thay ô Số bot ban đầu bằng danh sách 1–10. Đã kiểm chọn 7, bấm Xong và lưu, đọc lại hồ sơ và vào Duel có đúng bảy bot.
+- Khôi phục Ctrl + S để cúi đầu tại chỗ khi đứng. Khi đang ngồi, Ctrl + S không đổi độ cao đầu. Đã kiểm ca đứng và ngồi trong nhiệm vụ solo và ENet loopback.
+- Tăng dần / n + 1 áp dụng cho Duel offline và phòng bài tập Duel. Host truyền tùy chọn, quân số và cửa ra cho khách. Hạ đủ ba bot thì cả host và khách tăng lên bốn. Vượt ải và nhiệm vụ vẫn dùng quân số của kịch bản.
+- Bản thử ở ổ E dùng giao thức 38 do đổi cấu hình phòng và gói trạng thái bot. Giữ nguyên bản GitHub Patch 2 công khai, chờ đại ka thử thêm trước khi phát hành bản sửa.
+
+### Bot trúng đạn và trượt
+
+- Bỏ phản xạ tự nằm do báo trúng đạn hay có đạn gần ở mức máu thấp. Bot nằm khi chân mất khả năng chống đỡ hoặc đang được kéo. Khi đủ điều kiện băng chân, bot dùng tư thế sơ cứu.
+- Bot cấp 4–5 chỉ trượt nếu bước vừa rồi có vận tốc đủ lớn và hướng chạy khớp đường đi. Kiểm khoảng trống trước khi trượt, dùng vận tốc thật, giảm tốc theo thời gian và dừng khi vướng vật cản. Thân hạ theo tiến độ, một chân duỗi trước, một chân co sau. Host mô phỏng vị trí, máy khách dựng tư thế từ trạng thái nhận được.
+- Godot 4.8 đạt smoke tổng, ca bot máu thấp bị báo trúng nhiều lần, nằm khi liệt chân, thử vận tốc giảm dần và tường trước mặt. Co-op loopback xác nhận host di chuyển và khách hiển thị, thoát tư thế trượt. Chờ đại ka chơi thử hình ảnh trong trận thật. Giữ nguyên bản công khai.
+
+### Thoại Gen Z và vật lý trượt dùng chung
+
+- Từ bộ câu tiếng Việt đại ka gửi, thêm 71 câu thường cho 20 tình huống đang có và 6 biến thể lời gắt dành riêng cho tùy chọn lời tục. Mỗi câu đi theo điều kiện nhận biết sẵn có, gồm nghe tiếng chân, thấy hoặc mất dấu, bắn hụt, cất người vào chỗ nấp, thay đạn và sơ cứu. Dùng phụ đề và tiếng mô phỏng lời nói 3D hiện có. Không đưa tệp nguồn đính kèm vào repo.
+- Bot có thể cúi đầu khi nấp hoặc đang kê góc mà có đạn tới, và nhô đầu khi quan sát. Trúng đạn thông thường vẫn không tự chuyển bot sang nằm. Khi cầu thang hoặc vật cản hạn chế khoảng trống, độ dịch đầu đi qua kiểm tra va chạm hiện có.
+- Người chơi offline, người chơi trên host và bot dùng cùng bộ tính quãng trượt. Chỉ bắt đầu từ vận tốc ngang đo được, khóa hướng khi vào trượt, giảm tốc trong bước vật lý và dừng khi bị chặn. AI cấp cao chủ động chọn lúc trượt. Co-op hiển thị tư thế từ trạng thái của host.
+- Godot 4.8 qua smoke, chạy rồi bấm C kiểm quãng đi qua 18 bước liên tiếp, hồi quy Online/Co-op loopback, cúi/nhô và leo, bài bot bị bắn nhiều lần, giảm tốc và tường, kiểm túi chọn câu và lọc lời tục. Chưa đo frame time hoặc nghe thử mọi câu trong trận thật. Bản thử ở ổ E dùng giao thức 39. Giữ nguyên Patch 2 công khai.
+
+### Bot ló góc trái/phải
+
+- Khi đã vào vị trí nép tường, phát hiện mục tiêu không còn chuyển ngay sang đi ngang. Bot nghiêng ra ở mép có góc nhìn, kiểm tra tầm nhìn và đường súng theo hình học hiện có. Gặp đạn gần hoặc kết thúc loạt bắn thì thu người về, chờ một nhịp rồi có thể ló lại. Giới hạn số lần ló theo cấp AI và đổi vị trí nếu góc cũ mất tác dụng.
+- Đã kiểm hai phía của vật cản trong Godot 4.8: ló ra có hướng bắn, thu người thì bị tường che, ló lại được và dừng khi đã đủ số lần. Bản thử ở ổ E dùng giao thức 39. Giữ nguyên Patch 2 công khai để đại ka chơi thử thêm.
+
+### Sửa bot thấy người chơi khi di chuyển nhưng không bắn
+
+- Khôi phục kiểm tra khai hỏa khi bot chạy, áp sát, đi ngang hoặc tiến tới mép nấp. Tư thế nép tường chỉ giữ bot lại ở mép che thực sự. Bot kiểm tra lại đường từ mắt và nòng súng trước khi khai hỏa, và chuyển qua nhịp thu người kể cả khi súng còn hồi sau phát bắn.
+- Godot 4.8 xác nhận bot còn đang bước tới mép ở đúng nhịp tạo đạn, và cũng tạo đạn khi ló từ mép. Bài tổng và hai phía ló góc đã qua. Bản sửa nằm ở ổ E, giao thức 39. Giữ nguyên Patch 2 công khai.
+
+### Patch 2 cập nhật: phản ứng trúng đạn, tìm chỗ hồi máu và dọn vệt nòng
+
+- Bỏ phản xạ nhảy khi trúng đạn. Bot chỉ nhảy qua vật cản khi có khoảng trống và không đang chịu áp lực giao tranh. Khi còn trên không, hoạt ảnh không chuyển sang dáng ngồi.
+- Bot bị thương ưu tiên rút vào chỗ che thân khỏi hướng địch đã xác định. Bot phải đứng yên và được che liên tục 0,42 giây mới bắt đầu hồi máu. Nếu tiếp tục bị lộ, bot ngắt hồi máu để rút. Khi còn khỏe, bot vẫn có thể bắn lúc di chuyển và ló trái/phải ở mép nấp.
+- Tắt chớp nòng và các vệt ngắm cũ khi bot chuyển sang rà sau hạ gục. Đạn đã bay vẫn tiếp tục theo quỹ đạo. Host co-op chạy cùng logic với offline và máy khách xóa hiệu ứng khi nhận trạng thái đã tắt.
+- Godot 4.8 qua smoke AIMFORGE_TEST_OK, ca trúng đạn không nhảy, kiểm hồi máu chỗ trống và sau vật cản, hết vệt khi rà, bot tạo đạn khi di chuyển và ló góc hai phía. Bài ENet loopback qua sảnh, vũ khí, tư thế, leo, giao tranh, nhiệm vụ và hồi quy dọn hiệu ứng ở máy khách. Chưa thử hai máy vật lý qua Radmin.
+- Giao thức 39. Hai người dùng cùng bản cập nhật. Bộ cài tích lũy áp dụng trực tiếp lên Gói 1, Gói 1 có Patch 1 hoặc Patch 2 cũ. Chọn AimForge.exe trong bộ cài AimForge-Pack1-Patch2-Update-Setup.exe.
+- SHA-256 Setup 2a36314bb4c9ba32a3b4ab429dd9215bf0f8d02a931512580fd716e18b51cfb5. ZIP 22a3d053a43cdb042aaad84b505b2c782fe4041e8b3b43b96ee501b232d8149b.
+
+- Đã chạy bộ cài trên cả ba bản xuất Windows và đối chiếu đủ 360 tệp với bản đầy đủ. Tệp hồ sơ thử nghiệm được giữ nguyên.
+
+## Classic Co-op 41 — coop41-test1
+- Nhánh release/coop41 dựa trên pack1-patch2. Bản Windows độc lập AimForge-Coop41-Win64.zip, 403 tệp, 89 886 930 byte. SHA-256 6c84e07d0dacb8ca984e4427cd49270e98cb5deae8ac3fd52602660025a6a81c.
+- Cập nhật phòng nhóm, máy chủ riêng và kiểu phòng cũ, chat, thoại, tạm dừng, đồng bộ chuyển động, HUD, vật lý, hoạt ảnh, bản đồ và AI. Hai máy phải dùng cùng giao thức 41.
+- Huấn luyện 1–7 gồm quy đổi theo hồ sơ, dò vùng độ nhạy, so FOV, đối chứng nhiều ngày, học viện Peek, lịch cá nhân và biểu đồ tám kỹ năng. Bốn giai đoạn tương lai nằm cuối KE_HOACH_AIMFORGE.md, chưa triển khai.
+- Trên ZIP đã giải nén, AimForge.exe --test đạt AIMFORGE_TEST_OK. dedicated_test.gd với cả máy chủ riêng và --legacy đạt tạo nhóm, vào trận, chat và âm thanh mẫu trong sảnh/trận/khi dừng, tiếp tục, reset, đóng. Thử nội bộ, chưa xác minh đường truyền Radmin hai máy, mic thực hay Ultra. Không kèm hồ sơ cá nhân, nhạc người chơi hay cache.

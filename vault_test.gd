@@ -94,8 +94,9 @@ func check_player():
 		assert(g.climb and g.climb.mantle==mantle,str([g.climb,start,g.elapsed]))
 		var shots=g.shots
 		var end=g.climb.finish
+		var expected_frames=ceili(g.climb.duration/.01)
 		var frames=0
-		while g.climb and frames<55:
+		while g.climb and frames<=expected_frames+2:
 			g.fire()
 			g.squad.trigger()
 			g.move_player(.01,Vector2.DOWN,false,false,0)
@@ -104,7 +105,7 @@ func check_player():
 			assert(g.cam.position.y>=g.base_pos.y+1.0299)
 			if frames==21:assert(absf(g.cam.rotation.z)>.05 and g.weapon.rotation.x<-.2)
 			frames+=1
-		assert(not g.climb and g.base_pos.is_equal_approx(end) and g.jump_y==0. and frames in range(44,51))
+		assert(not g.climb and g.base_pos.is_equal_approx(end) and g.jump_y==0. and abs(frames-expected_frames)<=1)
 		if mantle:assert(is_equal_approx(end.y,1.1))
 		else:assert((jersey.affine_inverse()*end).z<-.7 and end.y==0.)
 	print("PLAYER_SPACE_VAULT_MANTLE_NO_FIRE_OK")
@@ -228,7 +229,8 @@ func check_cargo():
 			g.cam.rotation.y=yaw+PI*(i%2)
 			space()
 			assert(g.climb and g.climb.mantle,str([box,i,g.base_pos]))
-			for k in 51:g.move_player(.01,Vector2.ZERO,false,false,0)
+			var steps=ceili(g.climb.duration/.01)+2
+			for k in steps:g.move_player(.01,Vector2.ZERO,false,false,0)
 			assert(absf(g.base_pos.y-box[3])<.001 and g.jump_y==0.)
 			for k in 100:
 				g.move_player(.01,Vector2.DOWN,false,false,0)

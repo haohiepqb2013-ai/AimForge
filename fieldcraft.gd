@@ -114,16 +114,7 @@ func escape(c):
 	if c.route.is_empty():return
 	escaping=true
 	if c.fight.enemy.limp() or c.fight.enemy.busy() or c.visual_jump>0 or c.glide.remaining>0:return
-	var toward=(c.route[mini(2,c.route.size()-1)]-c.anchor()).normalized()
-	if c.momentum>3.5 and c.glide.delay<=0 and toward.dot(c.last_step)>.45:
-		c.glide.low_before=false
-		if c.glide.step(0.,true,Vector3(toward.x,0,toward.y)*c.momentum,true,true):
-			c.bot_sound("skid",.92)
-			return
-	if jump_cd<=0:
-		jump_speed=5.6
-		jump_cd=2.
-		c.glide.quiet_jump=true
+	c.try_bot_slide()
 
 func hear(kind,distance):
 	var rank=1
@@ -179,11 +170,15 @@ func handle(c,dt):
 		if (c.known-c.actor.position).normalized().dot(c.target_forward())>.6:
 			if punish<=0:strafe_time=0.
 			punish=maxf(punish,.28)
-		if c.fight.recovering and not quick_cover and c.fight.enemy.drop<=0 and c.fight.recover_time>.36:
+		if c.fight.recovering and not c.fight.needs_shelter() and not quick_cover and c.fight.enemy.drop<=0 and c.fight.recover_time>.36:
 			c.fight.recovering=false
 			c.fight.backoff=1.5
 			escaping=false
 
+	if incoming and c.at_cover_edge() and c.phase in [c.Phase.AIM,c.Phase.HIDE,c.Phase.RETURN] and not c.fight.recovering:
+		incoming=false
+		escape_cd=.48
+		if c.phase==c.Phase.AIM:c.withdraw()
 	if incoming:
 		if c.tracking:
 			incoming=false
@@ -303,6 +298,7 @@ func posture(c,dt):
 	low=c.skill>=2 and not fake and (sneaking or (blind and not c.fight.recovering) or (c.duck and c.dodge>0))
 	var fast=c.fight.recovering or c.pursuing or c.phase in [c.Phase.RUN,c.Phase.CLOSE] or (c.skill>=2 and c.phase==c.Phase.STRAFE)
 	if c.skill==1 and near:fast=false
+	if c.skill==1 and (sneaking or c.phase==c.Phase.HIDE):low=true
 	if role==DECOY or fake:fast=true
 	var breach=c.skill>=2 and c.fight.active_id==5 and c.phase==c.Phase.CLOSE and near and not sneaking
 	if check_gap<=0:
@@ -313,22 +309,23 @@ func posture(c,dt):
 			gap=c.blocked(c.known,c.eye(c.anchor())) and not c.blocked(c.known,ahead)
 	var cross_gap=gap and not sneaking and not fake and not c.fight.recovering
 	var fit=not c.fight.enemy.limp() and not c.fight.enemy.busy()
-	if c.skill>=3 and fit and jump_cd<=0 and cross_gap and c.visual_jump<=0 and c.glide.remaining<=0 and (c.momentum<3.5 or blind):
+	var enough_headroom=true
+	if c.g.terrain and cross_gap:
+		var feet=c.actor.position-Vector3.UP*c.LOCK_HEIGHT
+		enough_headroom=c.g.terrain.clear_body(feet,2.14,.35) and not c.g.terrain.forced_low(feet)
+	if c.skill>=3 and fit and enough_headroom and jump_cd<=0 and cross_gap and not incoming and c.fight.enemy.flinch<=0. and c.fight.enemy.quiet_time>.6 and c.visual_jump<=0 and c.glide.remaining<=0 and (c.momentum<3.5 or blind):
 		jump_speed=5.6
 		c.glide.quiet_jump=true
-		jump_cd=4.
-	if c.visual_jump>0 or jump_speed>0:low=true
-	var slide_now=c.skill>=2 and not sneaking and not fake and not c.fight.recovering and (breach or cross_gap or (c.phase==c.Phase.RUN and c.route.size()<3) or (c.duck and c.dodge>0))
+		jump_cd=3.5 if c.skill==4 else 4.2
+	var slide_now=c.skill>=3 and not sneaking and not fake and not c.fight.recovering and (breach or (cross_gap and incoming) or (c.duck and c.dodge>0))
 	if c.skill>=2 and ((c.tracking and c.phase==c.Phase.STRAFE) or quick_cover):
 		fast=sidestep>0 or c.glide.remaining>0 or quick_cover
 		if not c.fight.recovering or quick_cover:
 			low=((stalk or crouch_time>0) and not fast) or c.visual_jump>0 or jump_speed>0
-		slide_now=sidestep>0 and c.momentum>3.5 and c.glide.delay<=0 and c.glide.remaining<=0
+		slide_now=c.skill>=3 and sidestep>0 and not sneaking and not fake
 		if slide_now and not c.route.is_empty():
 			slide_now=(c.route[-1]-c.anchor()).normalized().dot(c.last_step)>.65
-	var velocity=Vector3(c.last_step.x,0,c.last_step.y)*c.momentum
-	if c.glide.step(dt,slide_now,velocity,c.visual_jump<=0 and jump_speed<=0,fit and fast):
-		c.bot_sound("skid",.92)
+	if slide_now and fit and fast:c.try_bot_slide()
 	return fast and not low
 
 func leg_point(c):
@@ -397,6 +394,7 @@ func repeek(c):
 	if end.distance_to(slot[0])>.8:return false
 	c.pick=cover_id
 	c.corner=true
+	c.corner_peeks=0
 	c.tuck=slot[0]
 	c.lean_out=slot[1]
 	c.route.append(c.tuck)

@@ -9,9 +9,11 @@ const MAX_PARTS=4096
 var bins={}
 var targets=[]
 var ray_cells={}
+var ray_list:Array[RayCell]=[]
 var batches={}
 var cargo_batches={}
 var assets=[]
+var camera_occluders=[]
 var count=0
 var error=""
 
@@ -39,28 +41,29 @@ class Piece:
 		material=tag
 		support=can_stand
 
-	func contains(p,pad=0.):
-		var q=inverse*p
+	func contains(p:Vector3,pad:float=0.) -> bool:
+		var q:=inverse*p
 		if pad>0.:
 			var dx=maxf(0.,absf(q.x)-local.end.x)
 			var dz=maxf(0.,absf(q.z)-local.end.z)
 			return dx*dx+dz*dz<=pad*pad
 		return absf(q.x)<=local.end.x+pad+.00001 and absf(q.z)<=local.end.z+pad+.00001
 
-	func hit(a,b):
+	func hit(a:Vector3,b:Vector3) -> Array:
 		if bounds.intersects_segment(a,b)==null:return []
 		var local_hit=local.intersects_segment(inverse*a,inverse*b)
 		if local_hit==null:return []
 		var axis=(local_hit/local.size).abs().max_axis_index()
 		var n=Vector3.ZERO
 		n[axis]=1. if local_hit[axis]>0. else -1.
-		return [frame*local_hit,(frame.basis*n).normalized()]
+		return [frame*local_hit,(frame.basis*n).normalized(),material]
 
-static func bin_at(p):
+static func bin_at(p:Vector3) -> Vector2i:
 	return Vector2i(floori(p.x/BIN),floori(p.z/BIN))
 
-func nearby(p):
-	return bins.get(bin_at(p),[])
+const EMPTY_BIN=[]
+func nearby(p:Vector3) -> Array:
+	return bins.get(bin_at(p),EMPTY_BIN)
 
 var foundation
 func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
@@ -82,12 +85,16 @@ func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
 		var key=bin_at(frame.origin)/4
 		if not batches.has(key):batches[key]=[]
 		batches[key].append([Transform3D(frame.basis * Basis.from_scale(size),frame.origin),color])
+	if flags & DRAW and not (flags & SHOT) and size.length_squared()>.64:
+		camera_occluders.append(Piece.new(frame,size,tag,false))
 	if not (flags & (WALK|SHOT)):return
 	var part=Piece.new(frame,size,tag,support)
 	if flags & SHOT:
 		targets.append(part)
 		var key=bin_at(frame.origin)
-		if not ray_cells.has(key):ray_cells[key]=RayCell.new()
+		if not ray_cells.has(key):
+			ray_cells[key]=RayCell.new()
+			ray_list.append(ray_cells[key])
 		ray_cells[key].add(part)
 	if flags & WALK:
 		# One metre overlap covers the largest standing radius and entry probe.
@@ -102,10 +109,10 @@ func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
 				if not bins.has(key):bins[key]=[]
 				bins[key].append(part)
 
-func hit(a,b):
+func hit(a:Vector3,b:Vector3) -> Array:
 	var result=[]
 	var stop=b
-	for cell in ray_cells.values():
+	for cell in ray_list:
 		if cell.bounds.intersects_segment(a,stop)==null:continue
 		for part in cell.pieces:
 			var contact=part.hit(a,stop)
@@ -175,19 +182,52 @@ func cargo(t,center,size,ink,tag,wood):
 	box(t,center,size,ink,tag,WALK|SHOT)
 	preload("res://cargo.gd").new().draw(cargo_batches,t.translated_local(center),size,ink,wood)
 
-func build(g):
+func build(g,compact_foliage=false):
 	for key in cargo_batches:
 		render_batch(g,cargo_batches[key],.39 if key else .91)
 	for entries in batches.values():
 		render_batch(g,entries,.79)
 
+	var foliage={}
 	for item in assets:
-		var node=g.art(g.arena,item[0])
-		var bounds=node.mesh.get_aabb()
-		var scale_by=item[2]/bounds.size
-		var anchor=bounds.get_center()
-		anchor.y=bounds.position.y
-		node.transform=item[1]*Transform3D(Basis.IDENTITY.scaled(scale_by),-anchor*scale_by)
+		if compact_foliage and item[0] in ["oak","spruce1","grass","weeds"]:
+			var offset=item[1].origin
+			var sector=Vector2i(floori(offset.x/16.),floori(offset.z/16.))
+			var key=[item[0],sector]
+			if not foliage.has(key):foliage[key]=[]
+			foliage[key].append(item)
+		else:
+			var node=g.art(g.arena,item[0])
+			node.transform=asset_frame(item,node.mesh.get_aabb())
+	for entries in foliage.values():
+		batch_foliage(g,entries)
+
+func asset_frame(item,bounds: AABB) -> Transform3D:
+	var scale_by=item[2]/bounds.size
+	var anchor=bounds.get_center()
+	anchor.y=bounds.position.y
+	return item[1]*Transform3D(Basis.IDENTITY.scaled(scale_by),-anchor*scale_by)
+
+func batch_foliage(g,entries):
+	var asset=g.art(g.arena,entries[0][0])
+	var batch=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.mesh=asset.mesh
+	var small=entries[0][0] in ["grass","weeds"]
+	var quality=int(g.opt("Quality"))
+	var stride=2 if small and quality==0 else 1
+	batch.instance_count=ceili(float(entries.size())/stride)
+	var bounds=asset.mesh.get_aabb()
+	for i in batch.instance_count:
+		batch.set_instance_transform(i,asset_frame(entries[i*stride],bounds))
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=batch
+	node.material_override=asset.material_override
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else asset.cast_shadow
+	if small:node.visibility_range_end=[17.,25.,32.,40.][quality]
+	g.arena.remove_child(asset)
+	asset.queue_free()
+	g.arena.add_child(node)
 
 func render_batch(g,entries,roughness):
 	var batch=MultiMesh.new()
@@ -205,3 +245,19 @@ func render_batch(g,entries,roughness):
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=batch
 	g.arena.add_child(node)
+
+# Visibility needs only existence. Preserve both broad and oriented tests.
+var recent_blocker:Piece
+
+func blocks_segment(a:Vector3,b:Vector3) -> bool:
+	# Re-test the last static blocker, never cache a visibility decision.
+	var prev:=recent_blocker
+	if prev and prev.bounds.intersects_segment(a,b)!=null and prev.local.intersects_segment(prev.inverse*a,prev.inverse*b)!=null:
+		return true
+	for cell:RayCell in ray_list:
+		if cell.bounds.intersects_segment(a,b)==null:continue
+		for part:Piece in cell.pieces:
+			if part.bounds.intersects_segment(a,b)!=null and part.local.intersects_segment(part.inverse*a,part.inverse*b)!=null:
+				recent_blocker=part
+				return true
+	return false

@@ -84,7 +84,8 @@ func check_clearance():
 	assert(t.walk_clear(Vector3(0,0,2.9),1.86,.38) and t.forced_low(Vector3(0,0,2.9)))
 	assert(not t.walk_clear(Vector3(0,0,5),1.24,.38))
 	place(Vector3(-9,0,9))
-	for i in 24:g.move_player(.02,Vector2.DOWN,false,false,0)
+	# Include acceleration from rest before checking the low passage.
+	for i in 28:g.move_player(.02,Vector2.DOWN,false,false,0)
 	assert(g.base_pos.z<8. and g.crouch>=.62 and g.cue.text=="Trần thấp" and not g.sprinting,str([g.base_pos,g.cue.text,g.sprinting]))
 	for i in 255:g.move_player(.02,Vector2.DOWN,false,false,0)
 	assert(g.base_pos.z<3. and g.crouch==0. and g.cue.text!="Trần thấp",str(g.base_pos))

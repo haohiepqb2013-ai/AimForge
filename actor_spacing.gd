@@ -11,6 +11,10 @@ static func clear_step(from: Vector3,to: Vector3,height: float,bodies: Array) ->
 		var start=Vector2(from.x-center.x,from.z-center.z)
 		var end=Vector2(to.x-center.x,to.z-center.z)
 		if end.length_squared()>=DIAMETER*DIAMETER:continue
+		# Recover from an overlap introduced by a spawn on the same rung.
+		# Only move vertically away from the other body, never through it.
+		if start==end and from.y+height>center.y+.06 and from.y<center.y+body[1]-.06:
+			if (from.y+height*.5-center.y-body[1]*.5)*(to.y-from.y)>0.:continue
 		# Allow a body that spawned in contact to walk outward.
 		if end.length_squared()>start.length_squared() and start.dot(end-start)>=0.:continue
 		return false

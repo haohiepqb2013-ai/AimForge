@@ -28,6 +28,17 @@ func _init(match_game,spawn: Vector3):
 			if g.terrain:floor.y=g.ground_y(floor)
 			var center=floor+Vector3.UP*1.42
 			if not g.course.blocked(home+Vector3.UP*1.50,center):choices.append(center)
+	if g.room.around:
+		for angle in [PI*.5,-PI*.5,PI]:
+			for depth in [4.,8.,12.]:
+				var point=home+facing*Vector3(0,0,-depth).rotated(Vector3.UP,angle)
+				if g.custom:
+					if not g.custom.bounds.grow(-.6).has_point(Vector2(point.x,point.z)):continue
+				elif absf(point.x)>19. or point.z>5. or point.z< -36.:continue
+				if not g.course.player_safe(point,.28):continue
+				if g.terrain:point.y=g.ground_y(point)
+				var center=point+Vector3.UP*1.42
+				if not g.course.blocked(home+Vector3.UP*1.5,center):choices.append(center)
 	for i in g.room.LIMIT:
 		if choices.is_empty():break
 		var node: MeshInstance3D=g.mesh(g.arena,Vector3.ZERO,Vector3.ONE,Color("fcb85c"),true,true)
@@ -38,7 +49,8 @@ func _init(match_game,spawn: Vector3):
 		node.mesh=sphere
 		node.visible=false
 		targets.append(node)
-		lanes.append(choices[mini(i,choices.size()-1)])
+		var lane_index=floori(i*choices.size()/maxf(1.,game.units.size())) if g.room.around else i
+		lanes.append(choices[mini(lane_index,choices.size()-1)])
 		next_move.append(0.)
 
 func simulate(dt: float):

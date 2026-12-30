@@ -24,7 +24,6 @@ func run():
 				g.cfg.set_value("attachments",str(id),Vector3i(optic,2,1))
 				r.game.me.gun=id
 				r.game.me.parts=Vector3i(optic,2,1)
-				r.game.workshop.cached[id]=r.game.me.parts
 				g.actions[10]=true
 				g.locked[10]=true
 				for f in 20:r.game.first_person(.02)

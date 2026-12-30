@@ -17,7 +17,7 @@ func run():
 	root.add_child(g)
 	g.set_process(false)
 	g.put("Volume",0.)
-	g.put("Quality",0)
+	g.put("Quality",1)
 	g.put("Enemy quality",0)
 	g.put("Zone",1)
 	g.put("Bots",3)
@@ -64,6 +64,8 @@ func run():
 	assert(is_equal_approx(g.course.doors[4].position.y,.6))
 	print("HEIGHTFIELD_CHUNKS_GATES_SPEAKER_OK")
 	check_rays()
+	# Remove the ray target from the walking lane, even if check_rays failed.
+	g.squad.units[0].actor.position=Vector3(-8,2.25,-12)
 	check_walk()
 	check_bot()
 	check_layers()
@@ -110,8 +112,16 @@ func check_rays():
 	c.floor_y=.6
 	g.cam.position=a
 	g.fire_dir=Vector3.FORWARD
-	c.impact()
+	c.impact(a,g.fire_dir,-1)
 	assert(absf(c.shot_stop-a.distance_to(p))<.001)
+	# The first ballistic chord is not horizontal even with zero wind.
+	var end=g.Flight.point(a,g.fire_dir,g.active_weapon,g.Flight.STEP)
+	var f=field.ray(a,end,false)
+	assert(f>0. and f<1.)
+	c.shot_stop=INF
+	c.impact()
+	assert(absf(c.shot_stop-f*g.Flight.STEP)<.001)
+	assert(absf(t.soil(a.lerp(end,f))-a.lerp(end,f).y)<.0001)
 	assert(c.fight.ray(c,false,a,g.fire_dir)[0]==-1)
 	assert(c.fight.ray(c,false,b+Vector3.BACK*2,g.fire_dir)[0]>=0)
 	g.cam.position=Vector3(12,1,0)
@@ -122,14 +132,18 @@ func check_rays():
 	print("HEIGHTFIELD_BALLISTICS_OK ",p)
 
 func check_walk():
+	g.put("Motion",true)
 	g.actions[14]=true
 	g.cam.rotation=Vector3.ZERO
 	for x in [0.,12.]:
 		g.base_pos=Vector3(x,.6,16)
 		var extreme=.6
 		for i in 335:
+			var phase=g.run_phase
 			g.move_player(.02,Vector2.DOWN,false,false,0)
-			assert(g.jump_y==0. and absf(g.cam.position.y-t.soil(g.base_pos)-1.65)<.001)
+			assert(g.jump_y==0. and absf(g.base_pos.y-t.soil(g.base_pos))<.001)
+			var dip=.012*(1.-cos(phase*2.))
+			assert(absf(g.cam.position.y-g.base_pos.y-1.65+dip)<.001,str([i,g.base_pos,g.cam.position,dip]))
 			extreme=maxf(extreme,g.base_pos.y) if x==0. else minf(extreme,g.base_pos.y)
 		if x==0.:
 			assert(g.base_pos.z< -15. and extreme>4.15,str([g.base_pos,extreme]))

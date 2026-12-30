@@ -10,7 +10,8 @@ const LEVELS=["Tân binh","Cân bằng","Chiến thuật","Tinh nhuệ","Ác m�
 var g
 var stages=[]
 var trials=[]
-const NIGHT=[{"id":"forest_night","name":"Rừng Đêm","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"forest_night","enemies":{"count":5,"weapons":["ARC","SG8","L40","ARC","SG8"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":240},{"id":"pine_pass","name":"Đèo Thông Đen","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"pine_pass","enemies":{"count":5,"weapons":["S7","L40","ARC","SG8","ARC"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":280}]
+const FIELD_TRIALS=[{"id":"forest_night","name":"Rừng Đêm","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"forest_night","enemies":{"count":5,"weapons":["ARC","SG8","L40","ARC","SG8"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":240},{"id":"pine_pass","name":"Đèo Thông Đen","description":"Tiến vào trại. Thu cả hai hồ sơ trong lều và hạ toàn bộ địch.","map":"pine_pass","enemies":{"count":5,"weapons":["S7","L40","ARC","SG8","ARC"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"intel"},"par_time":280},
+	{"id":"depot_east","name":"Bãi Tiếp Vận Đông","description":"Qua sân kho và kiểm soát tầng bốc dỡ. Hai cầu thang và thang đứng nối các đường tiến công.","map":"depot_east","enemies":{"count":5,"weapons":["SG8","ARC","L40","ARC","SG8"],"opposing_gates":[0,1,2,3,4]},"objective":{"type":"eliminate_all"},"par_time":160}]
 var selected=0
 var level=2
 var active=false
@@ -37,7 +38,7 @@ func _init(game):
 		if valid(stage) and not ids.has(stage.id):
 			stages.append(stage)
 			ids[stage.id]=true
-	trials=stages+NIGHT
+	trials=stages+FIELD_TRIALS
 
 func integer(n,lo,hi):
 	return (n is int or n is float) and n>=lo and n<=hi and n==floor(n)
@@ -57,16 +58,18 @@ func valid(stage):
 	var objective=stage.get("objective")
 	if not objective is Dictionary or objective.get("type")!="eliminate_all":return false
 	var team=stage.get("enemies")
-	if not team is Dictionary or not integer(team.get("count"),1,5):return false
+	if not team is Dictionary or not integer(team.get("count"),1,15):return false
 	for key in ["weapons","opposing_gates"]:
 		if not team.get(key) is Array or team[key].size()!=team.count:return false
-	var used={}
+	var capacity=mini(5,maps[stage.map].opposing_gates().size()) if stage.map is String else 5
+	var used_gates={}
 	for i in int(team.count):
 		var gate=team.opposing_gates[i]
-		if not integer(gate,0,4) or used.has(int(gate)):return false
+		if not integer(gate,0,4):return false
+		if team.count<=capacity and used_gates.has(int(gate)):return false
+		used_gates[int(gate)]=true
 		if not team.weapons[i] is String or not GUNS.has(team.weapons[i]):return false
-		if stage.map is String and int(gate)>=maps[stage.map].opposing_gates().size():return false
-		used[int(gate)]=true
+		if int(gate)>=capacity:return false
 	return true
 
 func weapon(slot):
@@ -114,7 +117,7 @@ func hud_text():
 
 # Evaluate after a complete shot (including its noise and all SG8 pellets).
 func check_end():
-	if not active or not g.squad:return false
+	if not active or not g.squad or g.death_view.waiting(g):return false
 	var dead=g.squad.units[0].fight.player.hp<=0
 	if not dead and g.squad.progress<g.squad.quota:return false
 	var stage=stages[selected]

@@ -54,15 +54,15 @@ func stop_guest():
 	if is_instance_valid(room.g.radio):room.g.radio.stop_room_music()
 
 func set_preference(on: bool):
-	var key="share_room" if room.host else "listen_room"
+	var key="share_room" if room.leader() else "listen_room"
 	room.g.cfg.set_value("music",key,on)
 	room.g.save()
-	if not room.host:
+	if not room.leader():
 		announce()
 		if not on:stop_guest()
 
 func announce():
-	if room.upstream and room.uid:
+	if room.upstream and room.uid and not room.leader():
 		room.send(room.upstream,["music_pref",room.g.cfg.get_value("music","listen_room",true)])
 
 func preference(peer,msg):
@@ -70,8 +70,17 @@ func preference(peer,msg):
 	if msg[1]:subscriptions[peer]=0
 	else:subscriptions.erase(peer)
 
+# Only the dedicated owner needs the relay. Send each slice once per cursor.
+func distribute(targets:Array,msg:Array,flags=ENetPacketPeer.FLAG_RELIABLE):
+	if targets.is_empty():return
+	if not room.host:
+		room.upstream.send(2,var_to_bytes(["dj",targets,msg]),flags)
+		return
+	var payload=var_to_bytes(msg)
+	for peer in targets:peer.send(2,payload,flags)
+
 func send(peer,msg):
-	peer.send(2,var_to_bytes(msg),ENetPacketPeer.FLAG_RELIABLE)
+	distribute([peer],msg)
 
 func update_track():
 	var radio=room.g.radio
@@ -93,7 +102,7 @@ func update_track():
 		send(peer,["music_stop"])
 
 func tick(dt: float):
-	if not room.host:return
+	if room.server_only or not room.leader():return
 	update_track()
 	if live_source:
 		tick_live()
@@ -107,19 +116,26 @@ func tick(dt: float):
 	var publish_chunk=send_timer<=0.
 	if publish_state:state_timer=STATE_PERIOD
 	if publish_chunk:send_timer=TRANSFER_PERIOD
+	if not publish_state and not publish_chunk:return
+	var groups={}
 	for peer in subscriptions:
-		var offset: int=subscriptions[peer]
+		var cursor=subscriptions[peer]
+		if not groups.has(cursor):groups[cursor]=[]
+		groups[cursor].append(peer)
+	for cursor in groups:
+		var targets=groups[cursor]
+		var offset: int=cursor
 		if publish_chunk and offset<total:
-			if offset==0:send(peer,["music_offer",token,total])
+			if offset==0:distribute(targets,["music_offer",token,total])
 			source_file.seek(offset)
 			for i in range(CHUNKS_PER_TICK):
 				if offset>=total:break
 				var data=source_file.get_buffer(mini(CHUNK_BYTES,total-offset))
 				if data.is_empty():break
-				send(peer,["music_data",token,offset,data])
+				distribute(targets,["music_data",token,offset,data])
 				offset+=data.size()
-			subscriptions[peer]=offset
-		if offset==total and publish_state:send(peer,["music_state",token,radio.stereo.get_playback_position(),radio.paused])
+			for peer in targets:subscriptions[peer]=offset
+		if offset==total and publish_state:distribute(targets,["music_state",token,radio.stereo.get_playback_position(),radio.paused])
 
 func start_tap(radio):
 	if not is_instance_valid(tap):
@@ -195,8 +211,7 @@ func tick_live():
 		live_packet.append(value&255)
 		live_packet.append((value>>8)&255)
 		if live_packet.size()!=LIVE_FRAMES*2:continue
-		var packet=var_to_bytes(["music_pcm",token,live_sequence,live_packet])
-		for peer in subscriptions:peer.send(2,packet,0)
+		distribute(subscriptions.keys(),["music_pcm",token,live_sequence,live_packet],0)
 		live_sequence+=1
 		live_packet=PackedByteArray()
 

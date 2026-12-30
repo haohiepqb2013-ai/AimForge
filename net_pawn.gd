@@ -8,6 +8,14 @@ var death_clock=0.
 var entry
 var base=Vector3.ZERO
 var dest=Vector3.ZERO
+var render_motion=preload("res://net_motion.gd").new()
+var camera_base=Vector3.ZERO
+var camera_height=0.
+var camera_ready=false
+var remote_eye_offset=Vector3.ZERO
+var remote_yaw=0.
+var remote_roll=0.
+var remote_pose_ready=false
 var yaw=0.
 var pitch=0.
 var lean=Vector2.ZERO
@@ -16,11 +24,16 @@ var prone=preload("res://prone.gd").new()
 var jump=0.
 var climb
 var climb_weight=0.
+var climb_pose=PackedFloat32Array()
+const Vault=preload("res://vault.gd")
+var run_up=Vault.RunUp.new()
+var pending_jump=0.
 var vy=0.
 var fall=preload("res://fall.gd").new()
 const Travel=preload("res://stealth.gd")
 var travel=Travel.new()
 var velocity=Vector3.ZERO
+var move_speed=0.
 var quick=false
 var fast=false
 var ads=false
@@ -34,10 +47,28 @@ var fittings=[0,0,0,0,0,0]
 var parts=Vector3i.ZERO
 var twin=false
 var wheel=false
+var off_clip=0
+var off_cooldown=0.
+var trigger_right=false
+var pistol_reload_mask=0
+
+func pistol_rounds(side: int) -> int:
+	return clip[0] if side==0 else off_clip
+
+func pistol_reload_phase(side: int) -> float:
+	if reload_time<=0. or not (pistol_reload_mask&(1<<side)):return 0.
+	var seconds=g.gear.SECS[0]
+	var two=pistol_reload_mask==3
+	var count=2 if two else 1
+	return clampf(count-reload_time/seconds-(side if two else 0),0.,1.)
+
+func cancel_reload():
+	reload_time=0.
+	pistol_reload_mask=0
 
 func capacity(index):
 	if index!=0 or kit.is_empty():return g.gear.CAP[index]
-	return (6 if wheel else 15)*(2 if kit.count(kit[0])==2 else 1)
+	return 6 if wheel else 15
 
 func sync_parts():
 	if kit.is_empty():return
@@ -79,10 +110,12 @@ func _init(owner,number,pos):
 	clip=g.gear.CAP.duplicate()
 	if g.room.coop and g.room.drill<0:
 		kit=g.room.members[number].get("kit",[0,2,5]).duplicate()
+		fittings=g.room.members[number].get("parts",fittings).duplicate()
 		wheel=kit[0]==6
 		gun=kit[1]%6
 		target=gun
 		clip[0]=capacity(0)
+		if kit.count(kit[0])==2:off_clip=capacity(0)
 		sync_parts()
 	base=pos
 	last_pos=pos
@@ -99,9 +132,24 @@ func _init(owner,number,pos):
 	c.actor.visible=false
 
 func eye():
-	var shift=Vector3(lean.x*.67,1.65+jump-crouch+.43*lean.y,0).rotated(Vector3.UP,yaw)
-	if g.terrain:return g.terrain.eye_position(base,jump,crouch,shift-Vector3.UP*(1.65+jump-crouch))
-	return c.slide(base,base+shift,.20)
+	return eye_at(base,jump,crouch,yaw)
+
+func eye_at(at: Vector3,lift: float,lower: float,heading: float):
+	var shift=Vector3(lean.x*.67,1.65+lift-lower+g.Prone.EYE_LEAN_HEIGHT*lean.y,0).rotated(Vector3.UP,heading)
+	if g.terrain:return g.terrain.eye_position(at,lift,lower,shift-Vector3.UP*(1.65+lift-lower))
+	return c.slide(at,at+shift,.20)
+
+func client_eye(dt: float):
+	var heading: float=g.cam.rotation.y
+	var height=jump-crouch
+	if not camera_ready or camera_base.distance_squared_to(base)>4.:
+		camera_base=base
+		camera_height=height
+		camera_ready=true
+	else:
+		camera_base=camera_base.lerp(base,1.-exp(-dt*28.))
+		camera_height=lerpf(camera_height,height,1.-exp(-dt*26.))
+	return eye_at(camera_base,maxf(0.,camera_height),maxf(0.,-camera_height),heading)
 
 func view():
 	return Vector3(pitch,yaw,-.078*climb_weight-lean.x*.19-.12*travel.remaining/travel.SLIDE-.16*body.fold())
@@ -130,23 +178,17 @@ func command(cmd,arg):
 		arg=kit[arg]%6
 	if cmd=="gun" and not kit.is_empty() and arg!=0 and arg not in kit:return
 	if cmd=="fire":trigger=true
-	if cmd=="jump" and prone.weight<=.02 and jump<=0 and not body.busy() and vy<=0 and not body.limp() and travel.remaining<=0:
-		if g.terrain and g.custom and not busy() and c.blade.time<=0.:
-			climb=preload("res://vault.gd").try_vault(g.terrain,g.custom.bounds,base,Vector3.FORWARD.rotated(Vector3.UP,yaw))
-			if climb:
-				lean=Vector2.ZERO
-				fast=false
-				ads=false
-				vy=0.
-				quick=false
-				trigger=false
-				g.room.game.emit_sound(id,"swing")
-				return
-		travel.quiet_jump=wants_low()
-		vy=5.6
+	if cmd=="fire_right" and twin:trigger_right=true
+	if cmd=="jump" and can_jump():
+		var direction=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+		if start_climb(direction):return
+		if g.terrain and down(14) and down(0) and Vault.run_ledge_ahead(g.terrain,base,direction):
+			pending_jump=Vault.INPUT_BUFFER
+			return
+		regular_jump()
 	if cmd in ["knife","quick"] and body.can_attack() and c.blade.time<=0:
 		if cmd=="quick" and cooldown>0:return
-		reload_time=0.
+		cancel_reload()
 		swap_time=0.
 		if cmd=="knife":c.blade.drawn=not c.blade.drawn
 		else:quick=true
@@ -186,17 +228,64 @@ func command(cmd,arg):
 		if not kit.is_empty():next_slot=slot_for(arg)
 		swap_time=g.gear.CHANGE[arg]
 		g.room.game.emit_sound(id,"switch")
-	if cmd=="reload" and not body.lost_gun(gun) and clip[gun]<capacity(gun):
-		reload_time=g.gear.SECS[gun]
+	if cmd=="reload" and not body.lost_gun(gun):
+		if twin:
+			pistol_reload_mask=int(clip[0]<capacity(0))|int(off_clip<capacity(0))<<1
+			if not pistol_reload_mask:return
+			reload_time=g.gear.SECS[0]*(2 if pistol_reload_mask==3 else 1)
+		elif clip[gun]<capacity(gun):
+			reload_time=g.gear.SECS[gun]
+		else:return
 		g.room.game.emit_sound(id,"out")
+
+func can_jump() -> bool:
+	return prone.weight<=.02 and jump<=0. and not body.busy() and vy<=0. and not body.limp() and travel.remaining<=0.
+
+func regular_jump():
+	pending_jump=0.
+	travel.quiet_jump=wants_low()
+	vy=5.6
+
+func start_climb(direction: Vector3) -> bool:
+	if not g.terrain or not g.custom or busy() or c.blade.time>0.:return false
+	climb=g.terrain.try_climb(g.custom.bounds,base,direction,run_up.speed(direction) if down(14) else 0.)
+	if climb and climb.style and (body.arm_disabled(2) or body.arm_disabled(3)):climb=null
+	if not climb:return false
+	pending_jump=0.
+	keys&=~(1<<15)
+	climb_pose=climb.pose_data()
+	run_up.remaining=0.
+	lean=Vector2.ZERO
+	fast=false
+	ads=false
+	vy=0.
+	quick=false
+	trigger=false
+	trigger_right=false
+	g.room.game.emit_sound(id,"swing")
+	return true
+
+func step_jump_buffer(dt: float):
+	if pending_jump<=0.:return
+	if not can_jump():
+		pending_jump=0.
+		return
+	var direction=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+	pending_jump=maxf(0.,pending_jump-dt)
+	if down(14) and down(0):
+		if start_climb(direction):return
+		if pending_jump>0.:return
+	regular_jump()
 
 var drag_target
 var dragged=false
 
 func simulate(dt):
 	fall.tick(dt)
+	if body.hp<=0 or climb:move_speed=0.
 	if body.hp<=0:
 		climb=null
+		climb_pose=PackedFloat32Array()
 		climb_weight=0.
 		return
 	noise_time=maxf(0.,noise_time-dt)
@@ -208,7 +297,7 @@ func simulate(dt):
 		body.release_treatment()
 	if body.drop>0:
 		c.blade.drawn=false
-		reload_time=0.
+		cancel_reload()
 		swap_time=0.
 		if body.saved<0:body.saved=gun
 	if body.drop_pending:
@@ -220,7 +309,7 @@ func simulate(dt):
 	var grounded=not climb and climb_weight<=0. and jump<=0. and vy<=0. and travel.remaining<=0.
 	var seated=grounded and not down(14) and ((down(5) and crouch>=.56 and prone.weight<=.08) or (prone.weight>=.80 and not down(5)))
 	if not drag_target and body.update_treatment(dt,grounded,seated):
-		reload_time=0.
+		cancel_reload()
 		swap_time=0.
 		c.blade.drawn=false
 		g.room.game.emit_sound(id,"wrap")
@@ -229,6 +318,7 @@ func simulate(dt):
 		g.room.game.emit_sound(id,"heal")
 	if body.backup and not body.lost_gun(0):gun=0
 	cooldown=maxf(0.,cooldown-dt)
+	off_cooldown=maxf(0.,off_cooldown-dt)
 	if swap_time>0:
 		swap_time=maxf(0.,swap_time-dt)
 		if swap_time<=0:
@@ -237,13 +327,24 @@ func simulate(dt):
 	if not kit.is_empty():
 		if body.backup:slot=0
 		sync_parts()
-	if reload_time>0:
-		var prev=reload_time
+	if pistol_reload_mask and not twin:cancel_reload()
+	if reload_time>0.:
+		var previous=reload_time
 		reload_time=maxf(0.,reload_time-dt)
-		for t in [.32,.15]:
-			var mark=t*g.gear.SECS[gun]
-			if prev>mark and reload_time<=mark:g.room.game.emit_sound(id,"seat" if t>.2 else "rack")
-		if reload_time<=0:clip[gun]=capacity(gun)
+		var seconds=g.gear.SECS[gun]
+		var second=pistol_reload_mask==3
+		for offset in [0.,seconds] if second else [0.]:
+			for fraction in [.32,.15]:
+				var mark=offset+seconds*fraction
+				if previous>mark and reload_time<=mark:g.room.game.emit_sound(id,"seat" if fraction>.2 else "rack")
+		if second and previous>seconds and reload_time<=seconds:
+			clip[0]=capacity(0)
+			g.room.game.emit_sound(id,"out")
+		if reload_time<=0.:
+			if not pistol_reload_mask or pistol_reload_mask&1:clip[gun]=capacity(gun)
+			if pistol_reload_mask&2:off_clip=capacity(0)
+			pistol_reload_mask=0
+	step_jump_buffer(dt)
 	if climb:
 		fall.fall_peak_y=-INF
 		var previous=climb.elapsed
@@ -255,6 +356,7 @@ func simulate(dt):
 		base=climb.support(g.terrain,feet)
 		jump=maxf(0.,feet.y-base.y)
 		climb_weight=climb.weight()
+		climb_pose=climb.pose_data()
 		crouch=.44*climb_weight
 		velocity=Vector3.ZERO
 		if climb.progress()>=1.:
@@ -262,29 +364,29 @@ func simulate(dt):
 			jump=0.
 			crouch=0.
 			climb=null
+			climb_pose=PackedFloat32Array()
 			climb_weight=0.
 			if not down(5):g.room.game.emit_sound(id,"land")
 		return
-	if clip[gun]==0 and auto_load and cooldown<=0:command("reload",0)
+	if clip[gun]==0 and (not twin or off_clip==0) and auto_load and cooldown<=0:command("reload",0)
 	var axes=Vector2(int(down(3))-int(down(2)),int(down(0))-int(down(1))).normalized()
 	var low=wants_low()
-	var request=down(8) and down(1) and (down(5) or crouch>=.50 or prone.latched)
 	var medical_seat=body.requests_treatment_seat() and down(5) and not down(14) and not dragged
 	var staying_down=body.field_dressing and prone.weight>=.80 and not down(14)
 	var forced=dragged or ((staying_down or body.disabled_legs()) and not medical_seat)
-	prone.update(dt,request and not medical_seat,down(15),down(14) or medical_seat,grounded,forced)
+	var lying=down(15) and not medical_seat
+	prone.update(dt,lying,false,down(14) or medical_seat,grounded,forced)
 	if medical_seat:axes=Vector2.ZERO
 	var crawling=prone.weight>.02
-	if request:axes.y=maxf(0.,axes.y)
-	var free_lean=down(8) and not down(14) and not crawling and not request
+	var free_lean=down(8) and not down(14) and not crawling
 	var tilt=axes if free_lean else Vector2(int(down(7))-int(down(6)),0)
-	if low:tilt.y=0.
+	if low:tilt.y=g.Prone.peek_depth(float(down(16))) if not medical_seat else 0.
 	if crawling:tilt=Vector2.ZERO
 	if free_lean:axes=Vector2.ZERO
 	lean=lean.move_toward(tilt,dt*6.)
-	if travel.step(dt,down(5) and not crawling and not request,velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
+	if travel.step(dt,down(5) and not crawling,velocity,jump<=0 and vy<=0,not body.limp() and not body.busy()):
 		g.room.game.emit_sound(id,"skid")
-	var sliding=travel.remaining>0
+	var sliding=not travel.slide_motion.is_zero_approx()
 	crouch=move_toward(crouch,maxf(.86*body.fold(),.78 if sliding else (.62 if low else 0.)),dt*7.)
 	if crawling:crouch=maxf(crouch,lerpf(.62,g.Prone.DEPTH,prone.weight))
 	var airborne=jump>0 or vy>0
@@ -294,13 +396,20 @@ func simulate(dt):
 		vy=state[1]
 		if state[2] and travel.landed(low):g.room.game.emit_sound(id,"land")
 	fast=not sliding and not crawling and down(14) and axes!=Vector2.ZERO and not low and not body.busy()
-	ads=not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
-	var speed=c.fight.walk_speed(body,fast)*(.5 if low else 1.)
+	ads=not twin and not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
+	var limit=c.fight.walk_speed(body,fast)
+	var speed=limit*(.5 if low else 1.)
+	if Travel.integrated:
+		if sliding:move_speed=travel.slide_speed
+		elif axes==Vector2.ZERO or dragged:move_speed=0.
+		else:
+			speed=Travel.stride(move_speed,limit,dt)/maxf(dt,.000001)*(.5 if low else 1.)
+			move_speed=c.fight.accelerate(move_speed,limit,dt)
 	if crawling:speed=prone.crawl_stride(dt,axes!=Vector2.ZERO,body.speed_scale(),ads or body.field_dressing)
 	if drag_target:speed=minf(speed,1.10)
 	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
 	if dragged or (crawling and (ads or body.field_dressing)):goal=base
-	if sliding:goal=base+travel.velocity()*dt
+	if sliding:goal=base+travel.slide_motion
 	goal=fall.steer(base,goal,velocity,airborne,dt)
 	var bounds=g.custom.bounds.grow(-.46) if g.custom else Rect2(-19.4,-36.4,38.8,42.1)
 	goal.x=clampf(goal.x,bounds.position.x,bounds.end.x)
@@ -329,13 +438,16 @@ func simulate(dt):
 			if body.hp<=0:
 				keys=0
 				trigger=false
+				trigger_right=false
 				quick=false
 				return
 	else:
 		var safe=c.slide(base,goal,.40)
 		if g.actor_motion(feet,safe+Vector3.UP*jump,height,c).is_equal_approx(safe+Vector3.UP*jump):base=safe
+	if sliding:travel.stop_if_blocked(before,base)
 	if g.casings.crossed(id,before,base,jump<=0 and (sliding or fast)):g.room.game.emit_sound(id,"casing")
 	velocity=(base-before)/maxf(.0001,dt)
+	run_up.tick(velocity,fast,dt)
 	velocity.y=0.
 	stride=fmod(stride+before.distance_to(base)*2.48,TAU)
 	if g.room.coop and jump<=0 and not sliding:
@@ -350,8 +462,15 @@ func simulate(dt):
 func shoot(others):
 	var melee=quick or c.blade.drawn
 	var request=quick or trigger or (not melee and down(9) and gun in [1,2])
+	var right=trigger_right
+	trigger_right=false
 	trigger=false
 	quick=false
+	if twin and not melee:
+		if busy() or not body.can_attack() or body.lost_gun(gun):return
+		if right:fire_pistol(0)
+		if request:fire_pistol(1)
+		return
 	if not request or busy() or not body.can_attack() or cooldown>0:return
 	if not melee and body.lost_gun(gun):return
 	body.mark_combat()
@@ -362,7 +481,7 @@ func shoot(others):
 	else:
 		if clip[gun]<=0:return
 		clip[gun]-=1
-		cooldown=(.37 if wheel else .23)*(.55 if twin else 1.) if gun==0 else g.INTERVAL[gun]
+		cooldown=(.37 if wheel else .23) if gun==0 else g.INTERVAL[gun]
 	var o=eye()
 	var angles=view()
 	if fast and not melee:
@@ -390,12 +509,34 @@ func shoot(others):
 		if melee and best>c.blade.REACH:return
 		var back=dir.dot(victim.c.actor.global_basis.z)>.45
 		var dealt=victim.body.hurt(zone,gun,c.blade.power(zone,best,back) if melee else 0)
-		g.room.game.confirm_visual(victim.id,victim.c,zone,-1 if melee else gun,dealt,0,g.Flight.hit(o,dir,-1 if melee else gun,best))
+		var hit=g.Flight.hit(o,dir,-1 if melee else gun,best)
+		g.room.game.confirm_visual(victim.id,victim.c,zone,-1 if melee else gun,dealt,0,hit)
+		if victim.body.hp<=0:g.room.game.death_visual(id,victim.id,victim.c,dealt,hit,zone)
 		if melee:g.room.game.emit_sound(victim.id,"slash")
 		if victim.body.hp==0:kills+=1
 	if not melee:g.room.game.emit_sound(id,"shot",gun,victim.id if victim else 0,zone)
 
+func fire_pistol(side: int):
+	if pistol_rounds(side)<=0 or (cooldown if side==0 else off_cooldown)>0.:return
+	var delay=.37 if wheel else .23
+	if side==0:
+		clip[0]-=1
+		cooldown=delay
+	else:
+		off_clip-=1
+		off_cooldown=delay
+	body.mark_combat()
+	var angles=view()
+	if fast:
+		var err=c.fight.run_error(stride)
+		angles+=Vector3(-err.y,-err.x,0)
+	var aim=Basis.from_euler(angles)
+	var origin=eye()
+	var offset=origin+aim.x*(.105 if side==0 else -.105)
+	g.room.game.attack(id,0,origin if c.blocked(origin,offset) else offset,-aim.z,false,side)
+
 func rejoin_practice(point: Vector3):
+	c.reset_death_pose()
 	for node in c.actor.find_children("*","MeshInstance3D",true,false):
 		if node.has_meta("combat_wound"):node.queue_free()
 	var skin_id=body.skin
@@ -410,6 +551,7 @@ func rejoin_practice(point: Vector3):
 	c.last_visual=previous_version
 	c.mask_classic_parts()
 	base=point
+	move_speed=0.
 	dest=point
 	last_pos=point
 	jump=0.
@@ -453,7 +595,18 @@ func pose(dt):
 	if body.hp<=0:
 		c.actor.visible=false
 		return
-	if not g.room.host:base=base.lerp(dest,1.-exp(-dt*38.))
+	if not g.room.host:
+		if g.room.coop and not render_motion.times.is_empty():
+			var local: bool=id==g.room.uid
+			var running: bool=local and (g.raw_held(0) or g.raw_held(1) or g.raw_held(2) or g.raw_held(3))
+			var predict: bool=running and jump<=.01 and climb_weight<=.01 and not busy() and travel.remaining<=0.
+			var next=render_motion.sample(dt,.035,.055 if predict else 0.) if local else render_motion.sample_remote(dt,climb_weight<=.01 and jump<=.01 and travel.remaining<=0.,c,dest.y,maxf(.38,1.65-crouch),climb_weight>.01)
+			if predict and render_motion.cursor>render_motion.times.back():
+				next.y=dest.y
+				next=c.slide(dest,next,.42)
+				next=g.actor_motion(dest,next,1.65-crouch,c)
+			base=next
+		else:base=base.lerp(dest,1.-exp(-dt*38.))
 	var motion=base-last_pos
 	if g.room.game.elapsed<0.:
 		var k=smoothstep(.29,1.,1.+g.room.game.elapsed/3.)
@@ -470,20 +623,55 @@ func pose(dt):
 	c.moving_weight=move_toward(c.moving_weight,minf(1.,motion.length()/maxf(.0001,dt)*.32),dt*9.)
 	c.fight.primary=gun
 	c.fight.mirror_weapon(c,scope,parts,wheel and gun==0,twin)
-	c.fight.bot_reload=reload_time
+	c.fight.bot_reload=0. if twin else reload_time
+	if twin:c.fight.pose_twin_reload(pistol_reload_phase(0),pistol_reload_phase(1),wheel)
 	c.actor_flash=maxf(0.,c.actor_flash-dt)
 	c.muzzle.visible=c.actor_flash>.024 and g.opt("Flash")
-	c.actor.position=eye()
-	c.actor.rotation=Vector3(.38*body.fold(),yaw+PI,-view().z)
-	c.prone_pose.weight=g.Prone.from_depth(crouch)
+	var shown_eye: Vector3=eye()
+	var shown_yaw=yaw
+	var shown_roll: float=-view().z
+	var remote: bool=g.room.coop and not g.room.host and id!=g.room.uid
+	var shown_depth=crouch
+	var shown_jump=jump
+	var shown_stride=stride
+	var depth_alpha=1.
+	var pose_alpha=1.
+	if remote and render_motion.trial:
+		shown_depth=render_motion.visual(8,crouch)
+		shown_jump=render_motion.visual(9,jump)
+		shown_stride=render_motion.visual(11,stride,true)
+		shown_yaw=render_motion.visual(4,yaw,true)
+		shown_eye=eye_at(base,shown_jump,shown_depth,shown_yaw)
+	if remote:
+		pose_alpha=1.-exp(-dt*12.) if remote_pose_ready else 1.
+		depth_alpha=pose_alpha
+		if remote_pose_ready and climb_pose.is_empty() and jump<=.01 and travel.remaining<=0. and crouch<=.621 and shown_depth<=.621 and c.crouched<=1.001:
+			depth_alpha=1.
+			shown_depth=.62*render_motion.seat_step(c.crouched,crouch/.62,dt)
+			shown_eye=eye_at(base,shown_jump,shown_depth,shown_yaw)
+			remote_eye_offset.y+=.62*c.crouched-shown_depth
+		else:render_motion.seat_speed=0.
+		remote_eye_offset=remote_eye_offset.lerp(shown_eye-base,pose_alpha)
+		remote_yaw=lerp_angle(remote_yaw,shown_yaw,pose_alpha)
+		remote_roll=lerpf(remote_roll,shown_roll,pose_alpha)
+		shown_eye=c.slide(base,base+remote_eye_offset,.20)
+		shown_yaw=remote_yaw
+		shown_roll=remote_roll
+		remote_pose_ready=true
+	c.actor.position=shown_eye
+	c.actor.rotation=Vector3(.38*body.fold(),shown_yaw+PI,shown_roll)
+	c.prone_pose.weight=lerpf(c.prone_pose.weight,g.Prone.from_depth(shown_depth),pose_alpha)
 	c.actor.rotation.x=lerpf(c.actor.rotation.x,1.42,c.prone_pose.weight)
 	c.sprinting=fast
-	c.stride_phase=stride
-	c.crouched=crouch/.62
+	c.stride_phase=lerp_angle(c.stride_phase,shown_stride,pose_alpha)
+	c.crouched=lerpf(c.crouched,shown_depth/.62,depth_alpha if remote else pose_alpha)
 	c.floor_y=base.y
-	c.visual_jump=jump
+	c.visual_jump=lerpf(c.visual_jump,shown_jump,pose_alpha)
+	c.climb_pose=climb_pose
+	if not climb_pose.is_empty():c.actor.rotation.y=climb_pose[4]+PI
 	c.climb_weight=climb_weight
 	c.glide.remaining=travel.remaining
+	c.update_bot_slide_pose(dt)
 	if climb:c.rig_mantle=climb.mantle
 	c.actor.rotation.x+=.48*climb_weight
 	c.load_pose=move_toward(c.load_pose,0. if swap_time>0 else (1. if ads else (.32 if fast else .78)),dt*8.)
@@ -498,21 +686,38 @@ func snapshot():
 	# Bits 15..22 fit exactly in a float32, even for five peers.
 	flags|=fall.tier<<15 | roundi(fall.remaining*80.)<<17 | int(body.fell)<<22
 	flags|=int(body.field_dressing)<<23
-	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,g.room.ARM.encode(parts)+(int(twin)<<8)+(slot<<9) if not kit.is_empty() else scope,
+	return PackedFloat32Array([id,base.x,base.y,base.z,yaw,pitch,lean.x,lean.y,crouch,jump,flags,stride,gun,g.room.ARM.encode(parts)+(int(twin)<<8)+(slot<<9)+(off_clip<<11)+(pistol_reload_mask<<15) if not kit.is_empty() else scope,
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
-		body.flinch,body.wrapped | body.treatment_zone<<3,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])
+		body.flinch,body.wrapped | body.treatment_zone<<3,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])+climb_pose
 
-func apply(s):
+func apply(s,tick=-1):
+	climb_pose=s.slice(44)
 	dest=Vector3(s[1],s[2],s[3])
 	var respawned=g.room.drill>=0 and body.hp<=0 and s[18]>0
 	if respawned:
+		c.reset_death_pose()
 		death_clock=0.
 		for node in c.actor.find_children("*","MeshInstance3D",true,false):
 			if node.has_meta("combat_wound"):node.queue_free()
 	if not synced or respawned:
+		camera_ready=false
+		remote_pose_ready=false
+		render_motion.clear()
 		base=dest
 		last_pos=base
 		synced=true
+	if g.room.coop and tick>=0:
+		# Local prediction consumes the raw authoritative destination.
+		render_motion.smooth_clock=id!=g.room.uid
+		# The support surface jumps at the lip while the feet move continuously.
+		# Filter the combined height and remove only the baked-in jump channel.
+		if id!=g.room.uid and not climb_pose.is_empty():
+			var feet=dest+Vector3.UP*s[9]
+			s=s.duplicate()
+			s[9]=0.
+			render_motion.push(tick,feet,Time.get_ticks_msec()*.001,s)
+		else:
+			render_motion.push(tick,dest,Time.get_ticks_msec()*.001,s)
 	yaw=s[4]
 	pitch=s[5]
 	lean=Vector2(s[6],s[7])
@@ -543,7 +748,9 @@ func apply(s):
 		var packed=int(s[13])
 		parts=g.room.ARM.decode(packed&255)
 		twin=bool(packed&256)
-		slot=clampi(packed>>9,0,2)
+		slot=(packed>>9)&3
+		off_clip=(packed>>11)&15
+		pistol_reload_mask=(packed>>15)&3
 	reload_time=s[14]
 	swap_time=s[15]
 	target=int(s[16])

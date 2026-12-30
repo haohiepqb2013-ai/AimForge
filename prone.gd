@@ -2,6 +2,8 @@ extends RefCounted
 
 const DEPTH=1.35
 const SPEED=.77
+const HOLD_SECONDS=.36
+const EYE_LEAN_HEIGHT=.43
 var weight=0.
 var latched=false
 var previous=false
@@ -27,6 +29,12 @@ func update(dt: float,request: bool,toggle: bool,stand: bool,grounded: bool,forc
 	var down=grounded and (forced or (not stand and (latched if toggle else request)))
 	weight=move_toward(weight,1. if down else 0.,dt*(2.55 if down else 1.85))
 	if weight<=.02:crawl_speed=0.
+
+static func head_depth(axis: float) -> float:
+	return axis*(.45 if axis>=0. else .48)
+
+static func peek_depth(axis: float) -> float:
+	return head_depth(maxf(0.,axis))
 
 static func from_depth(depth: float) -> float:
 	return clampf((depth-.62)/(DEPTH-.62),0.,1.)

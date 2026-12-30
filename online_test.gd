@@ -98,6 +98,10 @@ func run():
 	assert(not a.g.blade.active() and u.clip[2]==30)
 	print("ONLINE_SLIDE_KNIFE_OK")
 	a.g.actions.clear()
+	a.g.actions[14]=true
+	pump(34)
+	a.g.actions.clear()
+	assert(u.crouch<.1 and u.prone.weight<.03)
 	a.game.action("gun",1)
 	pump(29)
 	assert(u.gun==1 and a.g.active_weapon==1)
@@ -382,6 +386,10 @@ func coop_checks(h,a,b,others):
 	host.pose(.01)
 	h.game.attack(-1,2,Vector3(0,1.6,4),Vector3.FORWARD,false)
 	pump(54)
+	assert(h.game, "Giữ cảnh hạ gục và thời gian xác nhận trước khi hiện kết quả")
+	for i in 520:
+		pump(1)
+		if not h.game and not a.game and not b.game:break
 	assert(not h.game and not a.game and not b.game)
 	assert(not h.result.won and not a.result.won and not b.result.won and h.best()==0)
 	print("COOP_OCCLUSION_SPECTATE_WIPE_OK")
