@@ -119,11 +119,11 @@ static func hand_target(data,feet: Vector3,side: int) -> Vector3:
 		reach-=outward*.12*let_go
 	return reach
 
-static func top_at(world,p,max_height=MAX_VAULT_H):
+static func top_at(world,p:Vector3,max_height=MAX_VAULT_H) -> float:
 	var high=p+Vector3.UP*max_height
 	# Sample solid supports only. A ramp, railing or painted line is not a ledge.
 	var y=-INF
-	for b in world.boxes:
+	for b:AABB in world.boxes:
 		if b.end.y<=high.y+.0001 and world.inside(b,p):y=maxf(y,b.end.y)
 	for part in world.geo.nearby(p):
 		if part.support and part.bounds.end.y<=high.y+.0001 and part.contains(p):
@@ -156,7 +156,30 @@ static func run_ledge_ahead(world,feet: Vector3,look: Vector3) -> bool:
 		if y>feet.y+STANDING_REACH:return true
 	return false
 
+# A grab must have a supporting top within the sampled cylinder.
+# Include neighbouring bins for the maximum run-up radius and rotated ledges.
+static func candidate(world,feet:Vector3,run_speed:float) -> bool:
+	var reach:float=(RUN_GRAB if run_speed>=RUN_SPEED else REACH)+SAMPLE+.002
+	var low:=feet.y+MIN_VAULT_H-.001
+	var high:=feet.y+RUN_REACH+.001
+	for b:AABB in world.boxes:
+		if b.end.y>=low and b.end.y<=high and world.inside(b,feet,reach):return true
+	var geo=world.geo
+	var margin:=Vector3(reach,0,reach)
+	var a:Vector2i=geo.bin_at(feet-margin)
+	var b:Vector2i=geo.bin_at(feet+margin)
+	for x in range(a.x,b.x+1):
+		for z in range(a.y,b.y+1):
+			var pieces=geo.bins.get(Vector2i(x,z))
+			if pieces==null:continue
+			for part in pieces:
+				if not part.support:continue
+				var box:AABB=part.bounds
+				if box.end.y>=low and box.end.y<=high and world.inside(box,feet,reach):return true
+	return false
+
 static func try_vault(world,bounds,feet,forward,run_speed=0.):
+	if world and not candidate(world,feet,run_speed):return null
 	var arc=find_arc(world,bounds,feet,forward,run_speed)
 	if arc or not world or run_speed<RUN_SPEED or not run_ledge_ahead(world,feet,forward):return arc
 	for angle in [.28,-.28,.55,-.55]:

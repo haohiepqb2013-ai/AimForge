@@ -10,7 +10,6 @@ var enemy_gates=range(5)
 var quota=0
 var progress=0
 var growing=false
-var badge
 var loss_timer=0.
 var banter
 var talker:
@@ -29,6 +28,7 @@ func cancel_taunt(c):
 func joke_tick(dt):
 	banter.tick(dt,true)
 
+var focus_delay=0.
 var selected
 var linger=0.
 
@@ -39,11 +39,6 @@ func _init(game):
 	cap=(MAX_MISSION_UNITS if g.mission.active or (g.online() and g.room.coop and g.room.drill<0) else MAX_UNITS) if not enemy_gates.is_empty() else 0
 	quota=clampi(int(g.opt("Bots")),1,cap)
 	growing=bool(g.opt("Waves"))
-	g.hud_card(14,85,267,25)
-	badge=g.label("",23,89,12,g.accent)
-	badge.size.x=249
-	badge.clip_text=true
-	badge.z_index=3
 
 func assign_rescue():
 	for unit in units:
@@ -90,12 +85,13 @@ func noise(kind,origin,source=null):
 	if not g.playing or g.elapsed<0:return
 	if g.mission.active and source==null and director.LOUD.get(kind,0)==2:
 		g.mission.loud+=1
+	var radius=preload("res://tactics.gd").audible(g,kind,origin)
 	for c in units:
 		if source!=null:
 			# A friendly footfall can turn a head, never create a player contact.
-			if c.actor!=source:director.friendly_cue(c,kind,origin)
+			if c.actor!=source:director.friendly_cue(c,kind,origin,radius)
 			continue
-		if director.hear(c,kind,origin):
+		if director.hear(c,kind,origin,radius):
 			if kind=="shot":
 				if c.can_see():c.evade()
 				else:banter.heard_gunfire(c)
@@ -184,7 +180,7 @@ func add_unit():
 	var node=g.make_actor()
 	var c=g.DuelCourse.new(g,lead,node)
 	units.append(c)
-	for key in ["player","rounds","total_damage","hp_panels","life_text","small","tint"]:
+	for key in ["player","rounds","total_damage","tint"]:
 		c.fight.set(key,lead.fight.get(key))
 	c.enter()
 
@@ -224,7 +220,12 @@ func pick(firing=false):
 		if dir.dot(d)>-1. and (firing or d.cross(dir).length_squared()<4.):
 			surface=c.fight.bullet(c,false,origin,dir,g.active_weapon)[1] if firing else c.fight.ray(c,false,origin,dir)[1]
 		# A direct hit always wins, then prioritize visible close threats near the crosshair.
-		var score=surface if surface<INF else 10000.+d.length()+(1.-dir.dot(d.normalized()))*24.+(0. if c.visible_to_player() else 60.)
+		var score=surface
+		if surface==INF:
+			score=10000.+d.length()+(1.-dir.dot(d.normalized()))*24.
+			var preferred=not firing and c==selected and linger>0.
+			if score-(140. if preferred else 0.)>=best:continue
+			if not c.visible_to_player():score+=60.
 		if not firing and surface==INF and c==selected and linger>0.:score-=140.
 		if score<best:
 			best=score
@@ -292,18 +293,19 @@ func tick(dt):
 	linger=maxf(0.,linger-dt)
 	while units.size()<quota:add_unit()
 	coordinate()
-	var target=pick()
-	if target:focus(target)
-	var living=0
+	# Only stagger passive focus. Shots still pick immediately.
+	focus_delay-=dt
+	if focus_delay<=0. or not g.course or g.course.phase==g.course.Phase.DOWN:
+		var target=pick()
+		if target:focus(target)
+		focus_delay=.05
+	var scheduled=g.shared_combat_path()
 	for c in units:
-		if g.shared_combat_path():c.tick_scheduled(dt)
+		if scheduled:c.tick_scheduled(dt)
 		else:c.tick(dt)
 		if loss_timer>0:
 			c.fight.render(c)
 			break
-		if c.phase!=c.Phase.DOWN:living+=1
-	badge.text="Địch   %d / %d"%[living,quota]
-	if growing:badge.text+=("    •    Đợt sau   %d / %d"%[progress,quota]) if quota<cap else "    •    Tối đa"
 
 func total(key):
 	var n=0

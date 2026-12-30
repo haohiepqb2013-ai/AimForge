@@ -101,7 +101,7 @@ func local():
 	g.put("Damage",false)
 	drop(5.)
 	g.course.fight.render(g.course)
-	assert(body.hp==100 and g.course.fight.small[0].text=="Rơi -27 HP (miễn)")
+	assert(body.hp==100 and g.course.fight.last_notice=="Rơi -27 HP (miễn)")
 	g.move_player(.06,Vector2.ZERO,false,false,0)
 	assert(g.cam.position.y<1.5 and absf(g.cam.rotation.z)>.001)
 	g.put("Damage",true)

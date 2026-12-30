@@ -20,9 +20,10 @@ var watching=false
 var menu=false
 var keys={}
 var host_tick=0
+var measure_server=false
+var slow_steps=[]
 var last_tick=-1
-var status
-var exit_panel=[]
+var context_hint=""
 var received=false
 
 func _init(owner):
@@ -118,17 +119,9 @@ func mount():
 	g.cue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	g.cue.add_theme_constant_override("outline_size",5)
 	g.cue.add_theme_color_override("font_outline_color",g.BG)
-	g.hud_card(775,667,491,39)
-	status=g.label("",786,676,13,g.accent)
-	status.size.x=467
-	status.clip_text=true
-	status.z_index=3
-	exit_panel=[g.panel(393,241,494,279,g.PANEL),g.label("Trận đấu vẫn tiếp tục",428,264,23),g.btn("Tiếp tục",429,315,422,resume,true),g.btn("Về menu" if r.solo else ("Đóng phòng" if r.host else "Rời trận"),429,379,422,g.home),g.btn("Bảng hiệu năng",429,443,422,g.performance_hud.show_options.bind(g.performance_hud.close_options))]
-	for item in exit_panel:
-		item.z_index=14
-		item.visible=false
 	g.weapon.visible=false
 	g.reticle.visible=false
+	if r.server_only:loaded.erase(1)
 	if r.host:received=true
 
 func add_armband(character,color: Color):
@@ -147,20 +140,10 @@ func depart(id):
 	units.erase(id)
 
 func blur():
-	workshop.close()
-	keys.clear()
-	g.actions.clear()
-	g.locked.clear()
-	if g.gear.menu:g.gear.show_menu(false)
-	menu=true
-	for item in exit_panel:item.visible=true
-	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	g.pause_game.show_menu(true)
 
 func resume():
-	g.performance_hud.close_options()
-	menu=false
-	for item in exit_panel:item.visible=false
-	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	if not g.pause_game.frozen:g.pause_game.show_menu(false)
 
 func living():
 	var ids=[]
@@ -248,7 +231,7 @@ func controls(cmd="",arg=0):
 		var pose=int(me.crouch>.25) | int(me.jump>0)<<1 | int(me.travel.remaining>0)<<2
 		p.append_array([me.base+Vector3.UP*me.jump,pose,me.noise])
 	if g.room.host:receive_input(1,p)
-	else:g.room.send(g.room.upstream,p,cmd=="")
+	else:g.room.send(g.room.upstream,["play_control",g.room.epoch,g.pause_game.serial,p],cmd=="")
 
 func receive_input(id,p):
 	if not units.has(id) or ended!="":return
@@ -290,7 +273,7 @@ func emit_sound(id,sound,gun=0,target=0,zone=-1):
 func confirm_visual(id,c,zone,gun,points,force,hit):
 	if not g.room.host:return
 	var data=c.fight.confirmed(c,zone,gun,points,force,hit)
-	if points>0:g.radio.combat_audio.hurt(g.cam if id==g.room.uid else c.actor,points,bool(data[6]&4),bool(data[6]&8))
+	if points>0 and not g.room.server_only:g.radio.combat_audio.hurt(g.cam if id==g.room.uid else c.actor,points,bool(data[6]&4),bool(data[6]&8))
 	var packet=["visual_hit",g.room.epoch,id]+data
 	if zone==1 and c.fight.enemy.chest_contact.is_finite():packet.append(c.fight.enemy.chest_contact)
 	g.room.broadcast(packet)
@@ -399,7 +382,7 @@ func receive_state(p):
 		for row in p[5]:
 			if not row is PackedFloat32Array or row.size() not in [44,49] or not units.has(int(row[0])):continue
 			var u=units[int(row[0])]
-			u.apply(row)
+			u.apply(row,last_tick)
 			if not received and u==me:g.cam.rotation=me.view()
 		received=true
 		return
@@ -450,8 +433,15 @@ func server(dt):
 	if g.room.coop:move_rescues(dt)
 	for u in units.values():u.pose(dt)
 	g.elapsed=elapsed
+	var t0=Time.get_ticks_usec() if measure_server else 0
+	var cold=measure_server and not is_instance_valid(g.effects_pool)
 	g.bullets.tick(g,dt)
+	var t1=Time.get_ticks_usec() if measure_server else 0
 	resolve_combat(dt)
+	if measure_server:
+		var t2=Time.get_ticks_usec()
+		if t1-t0>15000 or t2-t1>22000 or (cold and is_instance_valid(g.effects_pool)):
+			slow_steps.append([host_tick,t1-t0,t2-t1,cold and is_instance_valid(g.effects_pool)])
 
 func update_rescue():
 	for pawn in units.values():pawn.dragged=false
@@ -515,29 +505,23 @@ func spectator(dt):
 	if follow not in living() and not fly:cycle(1)
 	g.weapon.visible=false
 	g.reticle.visible=false
-	g.gear.tipline.text="Q / E   Đổi người     •     V   Chuyển góc nhìn"
-	g.gear.bar.size.x=0
 	if fly:
 		g.cam.rotation.z=0
 		g.cam.fov=g.hip_fov()
 		var dir=g.cam.basis*Vector3(fly_axis(KEY_D,KEY_A),0,fly_axis(KEY_S,KEY_W))
 		dir.y+=fly_axis(KEY_SPACE,KEY_C)
 		g.cam.position+=dir.normalized()*dt*(17. if keys.get(KEY_SHIFT,false) else 6.)
-		g.gear.title.text="QUAN SÁT    /    Bay tự do"
-		status.text="WASD   Bay     •     Space / C   Lên / xuống     •     Shift   Tăng tốc"
 	else:
 		var u=units[follow]
 		u.c.actor.visible=false
 		g.cam.position=u.c.actor.position if elapsed<0 else u.eye()
 		g.cam.rotation=u.view()
 		g.cam.fov=rad_to_deg(2.*atan(tan(deg_to_rad(g.hip_fov())*.5)/g.ZOOMS[u.scope])) if u.ads else g.hip_fov()
-		g.gear.title.text="THEO DÕI    /    "+g.room.members[follow].name
-		status.text="%d HP    •    %s    •    %d viên    •    %d hạ gục"%[u.body.hp,g.GUNS[u.gun],u.clip[u.gun],u.kills]
 
 func first_person(dt):
 	if not me.climb_pose.is_empty() and int(me.climb_pose[0])==g.Vault.LADDER:
 		g.cam.rotation.y=lerp_angle(g.cam.rotation.y,me.climb_pose[4],1.-exp(-dt*9.))
-	g.cam.position=me.eye()
+	g.cam.position=me.client_eye(dt) if g.room.coop and not g.room.host else me.eye()
 	g.cam.rotation.z=me.view().z+me.fall.shake()
 	if me.fall.remaining>0.:g.cam.position.y=maxf(me.base.y+1.03,g.cam.position.y-me.fall.dip())
 	g.base_pos=me.base
@@ -561,7 +545,6 @@ func first_person(dt):
 	gear.changing=me.swap_time
 	gear.target=me.target if me.swap_time>0 else -1
 	gear.duration=gear.CHANGE[me.target]
-	gear.refresh()
 	g.zoomed=not workshop.opened() and not workshop.installing and not me.twin and not g.blade.active() and me.travel.remaining<=0 and g.held(10) and not me.busy() and not g.held(14) and not me.fast
 	if g.held(14):g.lower_scope()
 	g.pose_weapon(dt)
@@ -581,7 +564,7 @@ func first_person(dt):
 	if note=="" and g.terrain and not g.terrain.ladders.is_empty() and not me.climb and me.jump<=.01:
 		var access=g.terrain.ladder_at(me.base,-g.cam.global_basis.z)
 		if not access.is_empty():note="[%s] %s thang"%[g.key_label(g.key(4)),"Leo" if access[1]>0 else "Xuống"]
-	status.text="%d HP  •  %d ống [%s]  •  %d hạ gục  %s"%[b.hp,b.meds,g.key_label(g.key(13)),me.kills,note]
+	context_hint=note
 
 func send_snapshot():
 	g.room.broadcast(frame(),true)
@@ -589,15 +572,22 @@ func send_snapshot():
 func tick(dt):
 	dt=minf(dt,.1)
 	next_send-=dt
-	if me and not watching and not waiting and elapsed>=0 and ended=="" and (g.room.host or next_send<=0):controls()
+	if not g.room.server_only and me and not watching and not waiting and elapsed>=0 and ended=="" and (g.room.host or next_send<=0):controls()
 	if g.room.host:
 		server(dt)
 		if not g.room.game:return
 		if next_send<=0:send_snapshot()
-	if next_send<=0:next_send=1./30.
+	if next_send<=0:
+		next_send=preload("res://net_motion.gd").schedule(next_send,g.room.coop and not g.room.solo)
 	g.elapsed=elapsed
 	g.clock=maxf(0.,g.room.duration-maxf(0.,elapsed))
+	if g.room.server_only:return
 	g.cue.text=ended if ended!="" else ("Đang tải sân…" if waiting or not received else (str(ceili(-elapsed)) if elapsed<0 else ""))
+	if waiting and g.room.host and ended=="":
+		var missing=PackedStringArray()
+		for id in units:
+			if not loaded.has(id) and g.room.members.has(id):missing.append(g.room.members[id].name)
+		if not missing.is_empty():g.cue.text="Chờ tải • "+", ".join(missing).left(55)
 	if not received:return
 	if not g.room.host:g.bullets.recorded_tick(g,dt)
 	g.casings.tick(dt)
@@ -623,5 +613,4 @@ func tick(dt):
 	else:
 		if g.death_view.seen_network_down:g.death_view.stop(g)
 		first_person(dt)
-	if g.room.solo:return
-	g.hud.text="ONLINE     /     %02d s      •      %d còn sống      •      Esc   Tùy chọn"%[ceili(g.clock),living().size()]
+	if g.room.solo or g.room.coop:return

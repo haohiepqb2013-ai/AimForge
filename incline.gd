@@ -39,8 +39,8 @@ func _init(t,w,d,dir,a,b,n=0,rest=0.,open=false):
 		area.size.y+=tread
 	box=AABB(Vector3(-w*.5,0,-d*.5),Vector3(w,b,area.size.y))
 
-func contains(p,pad=0.):
-	var local=inverse*p
+func contains(p:Vector3,pad:float=0.) -> bool:
+	var local:=inverse*p
 	return absf(local.x)<=area.size.x*.5+pad+.00001 and local.z>=area.position.y-pad-.00001 and local.z<=area.end.y+pad+.00001
 
 func local_top(q):
@@ -52,12 +52,12 @@ func top(q):
 	var local=inverse*Vector3(q.x,0,q.y)
 	return local_top(Vector2(local.x,local.z))
 
-func bottom(p,pad):
+func bottom(p:Vector3,pad:float):
 	if not under:return -INF
-	var local=inverse*p
+	var local:=inverse*p
 	return local_top(Vector2(local.x,local.z+pad))-.14
 
-func hit(a,b):
+func hit(a:Vector3,b:Vector3) -> Array:
 	if steps:return [] # Step meshes supply their own exact hit boxes.
 	var start=inverse*a
 	var stop=inverse*b

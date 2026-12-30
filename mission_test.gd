@@ -19,15 +19,23 @@ func run():
 	g.set_process(false)
 	m=g.mission
 	var opts={"Damage":false,"Waves":true,"Bots":1,"Bot level":1,"Weapon":2,"Zone":0,
-		"Seconds":30,"Scene":4,"Volume":0.,"Quality":0,"Enemy quality":0}
+		"Seconds":30,"Scene":4,"Volume":0.,"Quality":1,"Enemy quality":1}
 	for k in opts:g.put(k,opts[k])
 	g.home()
 	g.press_lab("Vượt ải")
 	assert(m.stages.size()>=3 and not g.playing)
 	assert(not m.valid({}) and not m.valid(null))
 	var invalid=m.stages[0].duplicate(true)
-	invalid.enemies.opposing_gates=[2,2]
+	invalid.enemies.opposing_gates=[2,2.0]
 	assert(not m.valid(invalid))
+	var large=m.stages[0].duplicate(true)
+	large.enemies={"count":15,"weapons":[],"opposing_gates":[]}
+	for i in 15:
+		large.enemies.weapons.append("ARC")
+		large.enemies.opposing_gates.append(i%5)
+	assert(m.valid(large))
+	large.enemies.opposing_gates[14]=5
+	assert(not m.valid(large))
 	invalid=m.stages[0].duplicate(true)
 	invalid.enemies.weapons[0]="missing"
 	assert(not m.valid(invalid))
@@ -60,6 +68,8 @@ func run():
 			esc.keycode=KEY_ESCAPE
 			esc.pressed=true
 			g._input(esc)
+			assert(g.pause_game.opened and m.active and g.playing)
+			g.pause_game.leave()
 			assert(not m.active and not g.playing and m.best(m.stages[i])==0)
 			for k in opts:assert(g.opt(k)==opts[k])
 			await process_frame
@@ -110,6 +120,11 @@ func check_noise_and_down():
 	assert(a.phase==a.Phase.DOWN and a.wave==1 and g.playing)
 	b.fight.strike(b,true,0)
 	g._process(.02)
+	assert(g.death_view.waiting(g) and m.active)
+	var space=InputEventKey.new()
+	space.keycode=KEY_SPACE
+	space.pressed=true
+	g._input(space)
 	assert(not m.active and not g.playing and not m.last_result.won)
 	assert(m.last_result.lost==1 and m.last_result.cleared==1 and m.best(m.stages[0])==0)
 	g.press_lab("Chơi lại")

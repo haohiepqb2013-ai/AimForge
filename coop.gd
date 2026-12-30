@@ -6,7 +6,9 @@ var home_gate
 var scores={}
 var report={}
 var last_bots=-1
+var poll_probe=null
 var poses=[]
+var bot_motion=[]
 var latest_seed=-1
 var pellet_dirs=[]
 var last_hit={}
@@ -14,8 +16,9 @@ var eliminated={}
 var forest
 var schedule_field_bots=false
 var next_coordination=0.
-var next_forest_hud=0.
 var bot_schedule={}
+var bot_phase=0
+var limb_phase=0
 var practice
 var respawns={}
 var starting_spots={}
@@ -54,7 +57,6 @@ func mount():
 	if g.room.drill<0 and g.mission.trials[g.room.stage_index].objective.type=="intel":
 		forest=preload("res://forest_ops.gd").new()
 		forest.start(self)
-	update_badge()
 
 func add_remote_bot():
 	var c=g.DuelCourse.new(g,g.course,g.make_actor())
@@ -62,10 +64,9 @@ func add_remote_bot():
 	c.actor.hide()
 	g.squad.units.append(c)
 	poses.append(null)
+	bot_motion.append(preload("res://net_motion.gd").new())
 	if received:add_armband(c,TEAM_RED)
 
-func update_badge():
-	g.squad.badge.text="Địch   %d / %d     •     AI Lv %d"%[g.squad.quota-g.squad.progress,g.squad.quota,g.room.level]
 
 func depart(id):
 	respawns.erase(id)
@@ -84,16 +85,42 @@ func choose_target(c):
 	var distance=INF
 	var best_contact=null
 	var candidates=units.values()
+	var index=-1
 	if forest and forest.split:
 		for rival in forest.rivals:
 			if rival.c.psyche.team!=c.psyche.team:candidates.append(rival)
-	for u in candidates:
+		# Test the incumbent first. Keep original ordering on an exact tie.
+		index=candidates.find(previous)
+		if index>0:
+			candidates.remove_at(index)
+			candidates.push_front(previous)
+	# Forest scans evaluate all candidates from the same pose.
+	var batch=forest and forest.split and candidates.size()>1 and c.phase not in [c.Phase.DOWN,c.Phase.OPEN]
+	var origin:Vector3=c.actor.position
+	var forward:Vector3=c.view_forward() if batch else Vector3.ZERO
+	var cone:float=c.view_cone() if batch else 0.
+	const Meter=preload("res://frame_recorder.gd")
+	for i in candidates.size():
+		var u=candidates[i]
 		if u.body.hp<=0:continue
 		c.opponent=u
-		var contact=c.sight_contact()
+		var weight=.74 if u==previous else 1.
+		# The only possible contacts are the eye and torso. A farther
+		# candidate cannot beat an already visible closer one, even if lit.
+		var contact
+		if batch:
+			var head:Vector3=u.eye()
+			var chest:Vector3=u.c.actor.to_global(Vector3(0,-.382,0))
+			if best and origin.distance_squared_to(head)*weight>distance and origin.distance_squared_to(chest)*weight>distance:continue
+			var stamp=Meter.clock()
+			contact=c.contact_in_view(origin,forward,cone,head,chest,forest)
+			Meter.finish_part(2,stamp)
+		else:
+			if forest and best and origin.distance_squared_to(c.target_eye())*weight>distance and origin.distance_squared_to(c.torso())*weight>distance:continue
+			contact=c.sight_contact()
 		if contact==null:continue
-		var d=c.actor.position.distance_squared_to(contact)*(.74 if u==previous else 1.)
-		if d<distance:
+		var d=c.actor.position.distance_squared_to(contact)*weight
+		if d<distance or (d==distance and best==previous and i<=index):
 			distance=d
 			best=u
 			best_contact=contact
@@ -119,25 +146,34 @@ func field_bot_step(bot,dt):
 	var recorder=preload("res://frame_recorder.gd")
 	if g.room.solo and recorder.active and recorder.comparison=="B":return
 	if not bot_schedule.has(bot.slot):
-		bot_schedule[bot.slot]={"next":elapsed+(bot.slot%5)*.009,"age":0.}
+		var offset=(bot.slot%5)*.009
+		if forest and g.squad.units.size()>5:
+			offset=fposmod(bot.slot*.61803398875,1.)/24.
+		bot_schedule[bot.slot]={"next":elapsed+offset,"age":0.}
 	var schedule=bot_schedule[bot.slot]
 	schedule.age+=dt
 	if elapsed<schedule.next:return
+	bot.scan_for_tick=false
 	target_step(bot)
 	var step=schedule.age
 	schedule.age=0.
-	schedule.next=maxf(schedule.next+1./24.,elapsed)
+	if forest and g.squad.units.size()>5:
+		# Preserve independent phases after a slow frame. Simulate all elapsed time once.
+		schedule.next+=(1.+floor((elapsed-schedule.next)*24.))/24.
+	else:schedule.next=maxf(schedule.next+1./24.,elapsed)
 	bot.tick_scheduled(step)
+	bot.scan_for_tick=false
 	bot.animate(step)
 
 func target_step(bot):
 	if bot.phase in [bot.Phase.DOWN,bot.Phase.OPEN]:return
 	const INTERVAL := .125
 	if bot.next_target_scan<0.:
-		bot.next_target_scan=elapsed+(bot.slot%5)*INTERVAL/5.
+		bot.next_target_scan=elapsed+(fposmod(bot.slot*.61803398875,1.) if forest and g.squad.units.size()>5 else (bot.slot%5)/5.)*INTERVAL
 	if elapsed<bot.next_target_scan and (not bot.opponent or bot.opponent.body.hp>0):return
 	bot.next_target_scan=maxf(bot.next_target_scan+INTERVAL,elapsed+.001)
 	choose_target(bot)
+	bot.scan_for_tick=forest!=null and bot.opponent!=null
 
 func resolve_combat(dt):
 	g.elapsed=elapsed
@@ -146,13 +182,27 @@ func resolve_combat(dt):
 	if forest:
 		forest.collect()
 		forest.politics()
-	if (not forest and not schedule_field_bots) or elapsed>=next_coordination:
+	if (not forest and not schedule_field_bots and not g.room.server_only) or elapsed>=next_coordination:
 		g.squad.coordinate()
 		next_coordination=elapsed+.1
 	g.squad.banter.tick(dt,true)
+	# Keep pawn input and projectile sweeps on every 60 Hz step. On large
+	# dedicated squads split the ordinary arena bots over two fixed phases.
+	var split=g.room.server_only and not forest and not schedule_field_bots and g.squad.units.size()>=10
+	bot_phase=1-bot_phase
 	for c in g.squad.units:
 		if forest or schedule_field_bots:
 			field_bot_step(c,dt)
+		elif split:
+			var step=dt+bot_schedule.get(c.slot,0.)
+			if c.slot%2!=bot_phase and step<1./30.:
+				bot_schedule[c.slot]=step
+				continue
+			bot_schedule[c.slot]=0.
+			c.scan_for_tick=false
+			target_step(c)
+			c.tick_scheduled(step)
+			c.animate(step)
 		else:
 			target_step(c)
 			c.tick_scheduled(dt)
@@ -204,57 +254,52 @@ func input(e,code):
 
 func tick(dt):
 	super.tick(dt)
-	if not g.room.game or not received or not g.squad:return
+	if g.room.server_only or not g.room.game or not received or not g.squad:return
 	if not g.room.host:
+		limb_phase=1-limb_phase
 		g.squad.banter.tick(dt,false)
 		for i in poses.size():
-			if poses[i]!=null:replicate(g.squad.units[i],poses[i],dt)
+			if poses[i]!=null:replicate(g.squad.units[i],poses[i],dt,bot_motion[i])
 	if helmet:helmet.tick(self,dt)
 	if forest:
 		forest.trees.tick(dt,elapsed)
 		forest.grass.tick(self,dt,forest.trees.wind)
 	if g.room.drill>=0:
-		var progress=practice.score_text(me.id) if practice and me else ("%d hạ gục"%me.kills if me else "Quan sát")
-		g.squad.badge.text="%d người tập • Đồng đội có thể trúng đạn"%units.size()
-		g.hud.text="%s   •   %02d s   •   %s"%[g.room.DRILLS[g.room.drill],ceili(g.clock),progress]
-		if g.squad.growing:
-			g.squad.badge.text+="  •  Đợt %d, đã hạ %d"%[g.squad.quota,g.squad.progress]
 		if me and me.body.hp<=0 and ended=="":g.cue.text="Đang chờ hồi sinh…"
-		return
-	if forest:
-		if elapsed>=next_forest_hud or (g.room.solo and g.hud.text.is_empty()):
-			next_forest_hud=elapsed+.1
-			update_badge()
-			var title=forest.status()+"  •  "+g.mission.stamp(maxi(0,int(elapsed*1000)))
-			if not g.room.solo or g.hud.text!=title:g.hud.text=title
-		return
-	update_badge()
-	g.hud.text="%s   /   %02d     •     %s     •     %d còn sống     •     Esc"%["NHIỆM VỤ" if g.room.solo else "CO-OP",g.room.stage_index+1,g.mission.stamp(maxi(0,int(elapsed*1000))),living().size()]
-
 
 func send_snapshot():
+	if g.room.solo:return
 	super.send_snapshot()
-	if g.squad:g.room.broadcast(bot_frame(),true)
+	if g.squad:
+		var trace=g.room.net_trace
+		var start_us=Time.get_ticks_usec() if trace.active else 0
+		var packet=bot_frame()
+		var built=Time.get_ticks_usec() if trace.active else 0
+		g.room.broadcast(packet,true)
+		if trace.active:trace.record(5,g.room.uid,host_tick,built-start_us,Time.get_ticks_usec()-built,packet[4].size())
 	if practice:g.room.broadcast(practice.frame(),true)
 
 func bot_frame():
 	var rows=[]
+	var gates=PackedInt32Array()
 	for c in g.squad.units:
+		gates.append(c.door)
 		var p=c.actor.position
 		var r=c.base_pose_rotation
 		var b=c.fight.enemy
 		var flags=(c.psyche.team<<22) | int(c.blade.drawn) | int(c.sprinting)<<1 | int(b.backup)<<2 | int(b.brace)<<3 | roundi(c.climb_weight*255.)<<4
 		flags|=int(b.unarmed())<<12 | roundi(c.prone_pose.weight*255.)<<13 | int(b.field_dressing)<<21
-		rows.append(PackedFloat32Array([p.x,p.y,p.z,r.x,r.y,r.z,c.floor_y,c.phase,c.age,c.fight.active_id,
+		var angles=c.rifle.rotation
+		var row=PackedFloat32Array([p.x,p.y,p.z,r.x,r.y,r.z,c.floor_y,c.phase,c.age,c.fight.active_id,
 			c.fight.active_scope,b.hp,b.buckle,b.drop,b.heal,b.flinch,b.clutch,c.fight.bot_reload,c.crouched,
 			c.visual_jump,c.glide.remaining,c.blade.time,flags,c.load_pose,c.gait,c.moving_weight,
-			c.last_step.x,c.last_step.y,c.shift.x,c.shift.y,c.rifle.rotation.x,c.rifle.rotation.y,
-			c.actor_flash,c.doors[c.door].position.y,b.wrapped | b.treatment_zone<<3,c.door_progress,b.pack_visual(c.rig_mantle)])+c.climb_pose)
-	var gates=PackedInt32Array()
-	for c in g.squad.units:gates.append(c.door)
+			c.last_step.x,c.last_step.y,c.shift.x,c.shift.y,angles.x,angles.y,
+			c.actor_flash,c.doors[c.door].position.y,b.wrapped | b.treatment_zone<<3,c.door_progress,b.pack_visual(c.rig_mantle)])
+		if not c.climb_pose.is_empty():row.append_array(c.climb_pose)
+		rows.append(row)
 	return ["bots",g.room.epoch,host_tick,g.squad.progress,rows,gates]
 
-func replicate(c,s,dt):
+func replicate(c,s,dt,motion=null):
 	c.taunt_pose=maxf(0.,c.taunt_pose-dt)
 	c.mercy_pose=maxf(0.,c.mercy_pose-dt)
 	var alpha=1.-exp(-dt*32.) if c.actor.visible else 1.
@@ -264,6 +309,22 @@ func replicate(c,s,dt):
 	c.door_progress=s[35]
 	if waiting_at_gate:return
 	var pos=Vector3(s[0],s[1],s[2])
+	var seated=false
+	var depth:float=s[18]
+	if motion and not motion.times.is_empty():
+		var can_coast=float(s[19])<=.01 and float(s[20])<=0. and ((int(s[22])>>4)&255)==0
+		var stance=lerpf(.62*s[18],1.18,((int(s[22])>>13)&255)/255.)
+		# Translate the spring by the displayed stance change, keeping its velocity.
+		seated=can_coast and motion.drawing and motion.smooth_clock and alpha<1. and int(s[7])!=c.Phase.DOWN and ((int(s[22])>>13)&255)==0 and c.climb_weight<=.01 and absf(c.floor_y-s[6])<.05
+		if seated:
+			depth=motion.seat_step(c.crouched,depth,dt,51.,true)
+			motion.drawn.y-=motion.BOT_SEAT_DROP*(depth-c.crouched)
+		else:motion.seat_speed=0.
+		pos=motion.sample_remote(dt,can_coast,c,s[6],1.65-stance,((int(s[22])>>4)&255)!=0,depth if seated else -1.)
+	if motion and motion.trial and motion.visuals.size()>=2:
+		s=s.duplicate()
+		for field in [3,4,5,6,18,19,23,24,25,26,27,28,29,30,31]:
+			s[field]=motion.visual(field,s[field],field==4 or field==24)
 	var phase=int(s[7])
 	var b=c.fight.enemy
 	b.hp=int(s[11])
@@ -284,8 +345,9 @@ func replicate(c,s,dt):
 		return
 	if c.phase==c.Phase.DOWN:c.reset_death_pose()
 	c.phase=phase
-	c.actor.position=c.actor.position.lerp(pos,alpha)
-	var pose=Vector3(s[3],lerp_angle(c.base_pose_rotation.y,s[4],alpha),s[5])
+	c.actor.position=pos if motion else c.actor.position.lerp(pos,alpha)
+	var pose_alpha=1.-exp(-dt*18.) if motion and alpha<1. else alpha
+	var pose=Vector3(lerpf(c.base_pose_rotation.x,s[3],pose_alpha),lerp_angle(c.base_pose_rotation.y,s[4],pose_alpha),lerpf(c.base_pose_rotation.z,s[5],pose_alpha))
 	c.floor_y=lerpf(c.floor_y,s[6],alpha)
 	var flags=int(s[22])
 	if forest and c.psyche.team!=((flags>>22)&1):forest.band(c,(flags>>22)&1)
@@ -306,18 +368,18 @@ func replicate(c,s,dt):
 	b.flinch=s[15]
 	b.clutch=s[16]
 	c.fight.bot_reload=s[17]
-	c.crouched=s[18]
-	c.visual_jump=s[19]
+	c.crouched=depth if seated else lerpf(c.crouched,s[18],pose_alpha)
+	c.visual_jump=lerpf(c.visual_jump,s[19],pose_alpha)
 	c.glide.remaining=s[20]
 	c.update_bot_slide_pose(dt)
 	c.blade.time=s[21]
 	c.blade.drawn=bool(flags&1)
 	c.sprinting=bool(flags&2)
 	c.load_pose=s[23]
-	c.gait=s[24]
-	c.moving_weight=s[25]
+	c.gait=lerp_angle(c.gait,s[24],pose_alpha)
+	c.moving_weight=lerpf(c.moving_weight,s[25],pose_alpha)
 	c.last_step=Vector2(s[26],s[27])
-	c.shift=Vector2(s[28],s[29])
+	c.shift=c.shift.lerp(Vector2(s[28],s[29]),pose_alpha)
 	c.actor_flash=s[32]
 	c.muzzle.visible=c.actor_flash>0 and g.opt("Flash")
 	if c.actor_flash<=0.:
@@ -326,7 +388,9 @@ func replicate(c,s,dt):
 	c.frame_pose(pose,dt)
 	var yaw=pose.y
 	var side=Vector2(cos(yaw),-sin(yaw))
-	c.articulate(c.actor,c.anchor(),side,clampf(c.shift.length()/c.LEAN,0.,1.),0.,-1.,c.actor.basis.z*10.)
+	# Always interpolate the root. Thin only distant limb animation on remote clients.
+	var full_pose=poses.size()<10 or dt>.020 or alpha>=1. or c.slot%2==limb_phase or g.ads>.1 or c.actor_flash>0. or not c.climb_pose.is_empty() or c.actor.position.distance_squared_to(g.cam.position)<144.
+	if full_pose:c.articulate(c.actor,c.anchor(),side,clampf(c.shift.length()/c.LEAN,0.,1.),0.,-1.,c.actor.basis.z*10.)
 	c.rifle.rotation.x=s[30]
 	c.rifle.rotation.y=s[31]
 
@@ -343,9 +407,11 @@ func sound_contact(id,kind):
 		u.noise=volume
 		u.noise_time=.48 if volume==2 else .32
 	if volume==0:return
+	var origin=u.eye()
+	var radius=preload("res://tactics.gd").audible(g,kind,origin)
 	for c in g.squad.units:
 		if c.phase==c.Phase.DOWN:continue
-		if g.squad.director.hear(c,kind,u.eye()):
+		if g.squad.director.hear(c,kind,origin,radius):
 			if kind=="shot":
 				if c.can_see():c.evade()
 				else:g.squad.banter.heard_gunfire(c)
@@ -359,7 +425,7 @@ func emit_sound(id,sound,_gun=0,_target=0,_zone=-1):
 	var msg=["cue",g.room.epoch,id,sound]
 	if sound=="land":msg.append(_gun)
 	g.room.broadcast(msg,sound in ["step","sprint","sneak"])
-	receive_state(msg)
+	if not g.room.server_only:receive_state(msg)
 
 func sync_floor(peer):
 	if forest:g.room.send(peer,["intel",g.room.epoch,forest.progress])
@@ -416,7 +482,17 @@ func receive_state(p):
 			for row in p[4]:
 				if not row is PackedFloat32Array or row.size() not in [BOT_FIELDS,BOT_FIELDS+5]:return
 			while poses.size()<count:add_remote_bot()
-			for slot in count:g.squad.units[slot].door=p[5][slot]
+			var arrival=Time.get_ticks_msec()*.001
+			for slot in count:
+				var changed_gate=g.squad.units[slot].door!=p[5][slot]
+				g.squad.units[slot].door=p[5][slot]
+				var row: PackedFloat32Array=p[4][slot]
+				var motion=bot_motion[slot]
+				if (changed_gate or int(row[7])==g.squad.units[slot].Phase.DOWN
+					or (int(row[7])==g.squad.units[slot].Phase.OPEN and row[8]<0.)):
+					motion.clear()
+				motion.push(p[2],Vector3(row[0],row[1],row[2]),arrival,row)
+			if poll_probe!=null:poll_probe.append([p[2],Time.get_ticks_usec()])
 			last_bots=p[2]
 			g.squad.quota=count
 			g.squad.progress=p[3]
@@ -463,7 +539,7 @@ func attack(source,gun,origin,axis,melee,hand_index=-1):
 		g.bullets.fire(g,source,gun,origin,axis,rays,flight_id)
 		var floor_pos=units[source].base if source>0 else Vector3(shooter.actor.position.x,shooter.floor_y,shooter.actor.position.z)
 		var lengths=PackedFloat32Array()
-		if seed_id>0:
+		if seed_id>0 and not g.room.solo:
 			for ray in rays:lengths.append(stop_distance(shooter,origin,ray,18.))
 		var msg=["blast",g.room.epoch,source,gun,floor_pos,origin,axis,seed_id,lengths,spread,hand_index]
 		g.room.broadcast(msg)
@@ -494,6 +570,7 @@ func damage(source,target,zone,gun,amount,contact=[],melee=false):
 	var body=c.fight.enemy
 	if body.hp<=0:return true
 	var dealt=body.hurt(zone,gun,amount)
+	if measure_server and target>0:body.hp=maxi(body.hp,1)
 	confirm_visual(target,c,zone,-1 if melee else gun,dealt,amount,contact)
 	if body.hp<=0:death_visual(source,target,c,dealt,contact,zone)
 	if target<0:
@@ -534,7 +611,7 @@ func damage(source,target,zone,gun,amount,contact=[],melee=false):
 	return body.hp<=0
 
 func stop_distance(c,origin,dir,limit):
-	for box in c.solids:
+	for box in c.segment_solids(origin,origin+dir*limit):
 		var hit=box.intersects_segment(origin,origin+dir*limit)
 		if hit!=null:limit=origin.distance_to(hit)
 	if g.terrain:
@@ -546,6 +623,9 @@ func stop_distance(c,origin,dir,limit):
 func show_blast(p):
 	var id=p[2]
 	var c=actor_for(id)
+	if g.room.server_only:
+		if c:c.actor_flash=.065
+		return
 	g.casings.drop(p[4])
 	if not c:return
 	c.actor_flash=.065

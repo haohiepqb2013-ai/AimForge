@@ -313,9 +313,6 @@ var burst_count=0
 var recovering=false
 var recover_time=0.
 var backoff=0.
-var hp_panels=[]
-var life_text=[]
-var small=[]
 var tint=[]
 var bandages=[]
 var last_notice=""
@@ -339,7 +336,7 @@ func ready_to_fire():
 	if enemy.lost_gun(active_id):return false
 	return controller.get_ref().blade.time<=0. and enemy.can_attack() and bot_reload<=0 and bot_lockout<=0 and (bot_ammo[active_id]>0 or controller.get_ref().knife_range())
 func accelerate(current,limit,dt):
-	return minf(limit,move_toward(current,limit,dt*28.))
+	return minf(limit,move_toward(current,limit,dt*Travel.ACCEL))
 func walk_speed(who,sprint=false):
 	return (SPEED if sprint else Travel.WALK)*who.speed_scale()
 func init_body(c):
@@ -870,27 +867,27 @@ func tick(c,dt):
 	return true
 # A ray is tested against the head sphere, torso and articulated limb capsules.
 # Return the nearest surface, clipped by cover, for either actor.
-static func sphere(o,d,point,r):
-	var delta=point-o
-	var t=d.dot(delta)
-	var discr=r*r-delta.length_squared()+t*t
+static func sphere(o:Vector3,d:Vector3,point:Vector3,r:float) -> float:
+	var delta:=point-o
+	var t:=d.dot(delta)
+	var discr:=r*r-delta.length_squared()+t*t
 	if discr<0. or t<=0.:return INF
 	return maxf(0.,t-sqrt(discr))
-static func capsule(o,d,a,b,r):
-	var axis=b-a
-	var n=axis.length_squared()
-	var best=minf(sphere(o,d,a,r),sphere(o,d,b,r))
+static func capsule(o:Vector3,d:Vector3,a:Vector3,b:Vector3,r:float) -> float:
+	var axis:=b-a
+	var n:=axis.length_squared()
+	var best:=minf(sphere(o,d,a,r),sphere(o,d,b,r))
 	if n<.000001:return best
-	var start=o-a
-	var v=d-axis*d.dot(axis)/n
-	var p=start-axis*start.dot(axis)/n
-	var q=v.length_squared()
+	var start:=o-a
+	var v:=d-axis*d.dot(axis)/n
+	var p:=start-axis*start.dot(axis)/n
+	var q:=v.length_squared()
 	if q<.000001:return best
-	var t=-v.dot(p)
-	var discr=t*t-q*(p.length_squared()-r*r)
+	var t:=-v.dot(p)
+	var discr:=t*t-q*(p.length_squared()-r*r)
 	if discr>=0.:
-		var dist=(t-sqrt(discr))/q
-		var extent=(start+dist*d).dot(axis)/n
+		var dist:=(t-sqrt(discr))/q
+		var extent:=(start+dist*d).dot(axis)/n
 		if dist>0. and extent>=0. and extent<=1.:best=minf(best,dist)
 	return best
 static func rig_point(sk: Skeleton3D, bone: String) -> Vector3:
@@ -981,7 +978,15 @@ func bullet(c,human,o,dir,gun):
 	var closest=INF
 	var zone=-1
 	# Test the section spanning each capsule, then the entire arc against cover.
+	# This pre-shot query uses Flight.point's zero wind default. Gravity and
+	# sight correction stay in the vertical plane containing the barrel axis.
+	var side=Vector3(dir.z,0.,-dir.x)
+	var width=side.length()
 	for part in volumes(c,human):
+		var margin=width*part[3]+.002
+		var left=side.dot(part[1]-o)
+		var right=side.dot(part[2]-o)
+		if minf(left,right)>margin or maxf(left,right)<-margin:continue
 		var a=(part[1]-o).dot(dir)
 		var b=(part[2]-o).dot(dir)
 		var lo=maxf(0.,minf(a,b)-part[3]-.02)
@@ -1013,24 +1018,6 @@ func hud():
 	primary=g.active_weapon
 	if g.training and g.training.bot_gun>=0:primary=g.training.bot_gun
 	mirror_weapon(g.course)
-	for j in 2:
-		var x=14 if j==0 else 996
-		var y=594 if j==0 else 648
-		g.hud_card(x,y,270,57)
-		var name=g.label("",x+10,y+5,13)
-		name.size.x=250
-		name.clip_text=true
-		name.z_index=3
-		life_text.append(name)
-		g.panel(x+10,y+27,250,3,Color("324055")).z_index=2
-		var hp=g.panel(x+10,y+27,250,3,g.accent)
-		hp.z_index=3
-		hp_panels.append(hp)
-		var hint=g.label("",x+10,y+34,12,g.DIM)
-		hint.size.x=250
-		hint.clip_text=true
-		hint.z_index=3
-		small.append(hint)
 	for rect in [Rect2(0,0,1280,8),Rect2(0,712,1280,8),Rect2(0,8,8,704),Rect2(1272,8,8,704)]:
 		var light=g.panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,Color("ee634f"))
 		light.z_index=5
@@ -1038,39 +1025,7 @@ func hud():
 		tint.append(light)
 	render(g.course)
 func render(c):
-	if life_text.is_empty():return
-	for j in 2:
-		var who=player if j==0 else enemy
-		var title=("BẠN" if not j else "BOT")+"   %03d HP    •    %d ống"%[who.hp,who.meds]
-		title+=("   /   Tay trái" if who.left else "   /   Tay phải")
-		var note="[%s] Tiêm   •   Giữ để băng bó"%g.key_label(g.key(13)) if j==0 else "Đạn   %d / %d"%[bot_ammo[active_id],g.gear.CAP[active_id]]
-		if who.disabled_legs():note+="   •   Chỉ có thể bò"
-		elif who.limp():note+="   •   Khập khiễng"
-		elif who.slow>0:note+="   •   Chậm"
-		elif who.clutch>0:note+="   •   Trúng thân"
-		elif who.brace:note+="   •   Đã băng bó"
-		if j:note=g.GUNS[active_id].get_slice(" • ",1)+"   •   "+note
-		if j and bot_reload>0:note="Nạp đạn   %.1f s"%bot_reload
-		if who.drop>0:note="Rơi súng   %.1f s"%who.drop
-		if who.unarmed():note="Hai tay bị thương   •   Cần chữa trị"
-		if who.heal>0:note=("Xử lý "+LABELS[who.treatment_zone] if who.field_dressing else "Tiêm nhanh")+"   %.1f s"%who.heal
-		elif not j and who.waiting_to_seat():note="[%s] Ngồi xuống để băng chân"%g.key_label(g.key(5))
-		if not j and notify_time>0 and not who.busy():note=last_notice
-		if not j and who.missing and not who.busy() and g.pickup_slot(0,g.base_pos,g.cam.position,who,c)>=0:
-			note="[%s] Nhặt súng đã rơi"%g.key_label(g.key(g.PICKUP_KEY))
-		if who.hp<=0:note="Đã bị hạ"
-		if j==0 and not g.opt("Damage"):
-			title="BẠN    •    Miễn sát thương"
-			note=last_notice if notify_time>0 and last_notice.begins_with("Rơi -") else "Bot bắn trúng   %d lần"%g.late
-		if j==1 and g.fair() and not c.visible_to_player():
-			title="ĐỐI THỦ   /   Khuất tầm nhìn"
-			note="Lắng nghe tiếng động"
-			hp_panels[j].visible=false
-		else:hp_panels[j].visible=true
-		life_text[j].text=title
-		small[j].text=note
-		hp_panels[j].size.x=2.50*who.hp
-		hp_panels[j].color=Color("ff725e") if who.hp<=35 else (g.accent if j==0 else Color("ffb371"))
+	if tint.is_empty():return
 	for edge in tint:edge.modulate.a=0.
 	if c.phase==c.Phase.DOWN:
 		var victim=player if last_loss else enemy

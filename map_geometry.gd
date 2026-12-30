@@ -9,6 +9,7 @@ const MAX_PARTS=4096
 var bins={}
 var targets=[]
 var ray_cells={}
+var ray_list:Array[RayCell]=[]
 var batches={}
 var cargo_batches={}
 var assets=[]
@@ -40,15 +41,15 @@ class Piece:
 		material=tag
 		support=can_stand
 
-	func contains(p,pad=0.):
-		var q=inverse*p
+	func contains(p:Vector3,pad:float=0.) -> bool:
+		var q:=inverse*p
 		if pad>0.:
 			var dx=maxf(0.,absf(q.x)-local.end.x)
 			var dz=maxf(0.,absf(q.z)-local.end.z)
 			return dx*dx+dz*dz<=pad*pad
 		return absf(q.x)<=local.end.x+pad+.00001 and absf(q.z)<=local.end.z+pad+.00001
 
-	func hit(a,b):
+	func hit(a:Vector3,b:Vector3) -> Array:
 		if bounds.intersects_segment(a,b)==null:return []
 		var local_hit=local.intersects_segment(inverse*a,inverse*b)
 		if local_hit==null:return []
@@ -57,11 +58,12 @@ class Piece:
 		n[axis]=1. if local_hit[axis]>0. else -1.
 		return [frame*local_hit,(frame.basis*n).normalized(),material]
 
-static func bin_at(p):
+static func bin_at(p:Vector3) -> Vector2i:
 	return Vector2i(floori(p.x/BIN),floori(p.z/BIN))
 
-func nearby(p):
-	return bins.get(bin_at(p),[])
+const EMPTY_BIN=[]
+func nearby(p:Vector3) -> Array:
+	return bins.get(bin_at(p),EMPTY_BIN)
 
 var foundation
 func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
@@ -90,7 +92,9 @@ func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
 	if flags & SHOT:
 		targets.append(part)
 		var key=bin_at(frame.origin)
-		if not ray_cells.has(key):ray_cells[key]=RayCell.new()
+		if not ray_cells.has(key):
+			ray_cells[key]=RayCell.new()
+			ray_list.append(ray_cells[key])
 		ray_cells[key].add(part)
 	if flags & WALK:
 		# One metre overlap covers the largest standing radius and entry probe.
@@ -105,10 +109,10 @@ func box(t,center,size,color,tag="concrete",flags=SOLID,support=true):
 				if not bins.has(key):bins[key]=[]
 				bins[key].append(part)
 
-func hit(a,b):
+func hit(a:Vector3,b:Vector3) -> Array:
 	var result=[]
 	var stop=b
-	for cell in ray_cells.values():
+	for cell in ray_list:
 		if cell.bounds.intersects_segment(a,stop)==null:continue
 		for part in cell.pieces:
 			var contact=part.hit(a,stop)
@@ -241,3 +245,19 @@ func render_batch(g,entries,roughness):
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=batch
 	g.arena.add_child(node)
+
+# Visibility needs only existence. Preserve both broad and oriented tests.
+var recent_blocker:Piece
+
+func blocks_segment(a:Vector3,b:Vector3) -> bool:
+	# Re-test the last static blocker, never cache a visibility decision.
+	var prev:=recent_blocker
+	if prev and prev.bounds.intersects_segment(a,b)!=null and prev.local.intersects_segment(prev.inverse*a,prev.inverse*b)!=null:
+		return true
+	for cell:RayCell in ray_list:
+		if cell.bounds.intersects_segment(a,b)==null:continue
+		for part:Piece in cell.pieces:
+			if part.bounds.intersects_segment(a,b)!=null and part.local.intersects_segment(part.inverse*a,part.inverse*b)!=null:
+				recent_blocker=part
+				return true
+	return false

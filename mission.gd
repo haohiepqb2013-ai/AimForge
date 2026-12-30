@@ -61,11 +61,15 @@ func valid(stage):
 	if not team is Dictionary or not integer(team.get("count"),1,15):return false
 	for key in ["weapons","opposing_gates"]:
 		if not team.get(key) is Array or team[key].size()!=team.count:return false
+	var capacity=mini(5,maps[stage.map].opposing_gates().size()) if stage.map is String else 5
+	var used_gates={}
 	for i in int(team.count):
 		var gate=team.opposing_gates[i]
 		if not integer(gate,0,4):return false
+		if team.count<=capacity and used_gates.has(int(gate)):return false
+		used_gates[int(gate)]=true
 		if not team.weapons[i] is String or not GUNS.has(team.weapons[i]):return false
-		if stage.map is String and int(gate)>=maps[stage.map].opposing_gates().size():return false
+		if int(gate)>=capacity:return false
 	return true
 
 func weapon(slot):

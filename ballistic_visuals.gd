@@ -116,15 +116,15 @@ func tick(dt: float,course,on_contact: Callable=Callable()):
 		if not row.active:continue
 		row.age+=dt
 		var d=minf(130.,Flight.distance_at(row.id,row.age))
-		var origin: Vector3=row.origin
-		var point=Flight.point(origin,row.axis,row.id,d,row.air)
-		var previous=Flight.point(origin,row.axis,row.id,row.d,row.air)
-		var contact=course.surface_contact(previous,point) if course else []
 		if d>=130. or row.age>.48 or row.get("stopped",false):
 			row.active=false
 			row.beam.hide()
 			row.tip.hide()
 			continue
+		var origin: Vector3=row.origin
+		var point=Flight.point(origin,row.axis,row.id,d,row.air)
+		var previous=Flight.point(origin,row.axis,row.id,row.d,row.air)
+		var contact=course.surface_contact(previous,point) if course else []
 		if not contact.is_empty():
 			point=contact[0]
 			if on_contact.is_valid():on_contact.call(point,contact[1],contact[2])

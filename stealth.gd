@@ -2,6 +2,17 @@ extends RefCounted
 # Shared by the local controller and host simulation. Direction is fixed at entry.
 const WALK=2.1
 const RUN=5.05
+const ACCEL=28.
+static var integrated:bool=not OS.get_cmdline_user_args().has("--legacy-stride")
+
+# Keep end velocity for the next tick. Only integrate the accelerating
+# portion until the speed cap, then travel at the cap for the remainder.
+static func stride(initial:float,limit:float,dt:float)->float:
+	if dt<=0.:return 0.
+	if initial>=limit:return limit*dt
+	if not integrated:return minf(limit,initial+ACCEL*dt)*dt
+	var rise:=minf(dt,(limit-initial)/ACCEL)
+	return initial*rise+.5*ACCEL*rise*rise+limit*(dt-rise)
 const SLIDE=.58
 const SLIDE_MIN_SPEED=3.5
 const SLIDE_DRAG=7.6

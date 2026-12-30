@@ -270,9 +270,6 @@ var pop=[]
 var items=[]
 var menu=false
 var status
-var bar
-var tipline
-var title
 var rays=[]
 var dot
 var lock=false
@@ -410,19 +407,6 @@ func equip(id,override_parts=null):
 	if is_instance_valid(g.reticle):
 		g.reticle.queue_redraw()
 func hud():
-	var width=480 if g.mode==3 else 350
-	g.hud_card(14,655,width,51)
-	title=g.label("",24,660,14,g.INK)
-	tipline=g.label("",24,681,12,g.DIM)
-	for caption in [title,tipline]:
-		caption.size.x=width-20
-		caption.clip_text=true
-	title.z_index=3
-	tipline.z_index=3
-	g.panel(15,703,width-2,2,Color("263449")).z_index=2
-	bar=g.panel(15,703,1,2,g.accent)
-	bar.set_meta("full_width",width-2)
-	bar.z_index=3
 	if enabled():
 		pop.append(g.panel(828,191,398,396,Color("09131efa")))
 		pop.append(g.panel(828,191,4,396,g.accent))
@@ -437,42 +421,19 @@ func hud():
 		for n in pop:
 			n.visible=false
 			n.z_index=12
-	refresh()
-func refresh():
-	var id=g.active_weapon
-	var frac=1.0
-	var info=""
-	var note=""
-	if training and g.lab.part==1:
-		info="TRACKING     /     Chuẩn bị laser"
-		note="Giữ nút bắn và đưa tia laser theo bia."
-		frac=1.-g.clock
-	elif pulse():
-		info=("LASER     /     LOCK" if lock else "LASER     /     TÌM MỤC TIÊU")+"     •     %.1f s liên tục"%streak
-		note="Giữ nút bắn và bám tâm     •     Kỷ lục lượt này   %.1f s"%best
-		frac=clampf(streak/3.,0.,1.)
-	elif training:
-		info="FLICK     /     Bắn từng bia"
-		note="Không giới hạn đạn     •     Esc tạm dừng"
-	else:
-		info="%s     %02d / %02d"%[g.GUNS[id],ammo[id],CAP[id]]
-		note="%s chọn súng   •   %s nạp đạn   •   %s soi súng"%[g.key_label(g.key(11)),g.key_label(g.key(12)),g.key_label(g.key(g.INSPECT_KEY))]
-		frac=float(ammo[id])/CAP[id]
-		if loading>0:
-			info+="      Nạp đạn  %.1f s"%loading
-			frac=1.-loading/SECS[id]
-		elif changing>0:
-			info="Đang đổi    /    "+g.GUNS[target]
-			frac=1.-changing/duration
-		elif ammo[id]<=0:
-			info+="    Hết đạn"
-	if g.blade.active():
-		info="DAO    /    1,85 m"
-		note="Chuột trái chém   •   %s cất dao"%g.key_label(g.key(15))
-	if title.text!=info: title.text=info
-	if tipline.text!=note: tipline.text=note
-	title.modulate=g.accent if lock else Color.WHITE
-	bar.size.x=bar.get_meta("full_width")*frac
+
+func neighbor(id,dir,u=null):
+	var body=u.body if u else (g.course.fight.player if g.combat() else null)
+	if u and not u.kit.is_empty():
+		for step in [1,2]:
+			var other=u.kit[posmod(u.slot-dir*step,3)]%6
+			if other!=id and not body.lost_gun(other):return other
+	elif not body or not (body.unarmed() or body.backup):
+		for step in range(1,CAP.size()):
+			var other=posmod(id+dir*step,CAP.size())
+			if not body or not body.lost_gun(other):return other
+	return id
+
 func show_menu(open):
 	if not enabled():return
 	menu=open
@@ -529,7 +490,8 @@ func handle(e,code):
 	if not enabled() or (g.unavailable() and not menu):return false
 	if e is InputEventMouseButton and e.pressed and e.button_index in [4,5]:
 		var id=target if changing>0 else g.active_weapon
-		choose(posmod(id+(1 if e.button_index==5 else -1),CAP.size()))
+		var other=neighbor(id,1 if e.button_index==5 else -1,g.room.game.me if g.online() else null)
+		if other!=id:choose(other)
 		return true
 	if code==g.key(11):
 		if e.pressed:

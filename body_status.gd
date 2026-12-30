@@ -7,6 +7,7 @@ const INK=Color("112129")
 var states=[]
 var marks=[]
 var tint=Color.WHITE
+var health=-1.0
 
 func refresh(body,accent):
 	var next=[]
@@ -14,7 +15,8 @@ func refresh(body,accent):
 		var limit=body.arm_limit(i) if i in [2,3] else (34 if i>=4 else 48)
 		var amount=body.damage[i]
 		next.append(3 if body.severed&(1<<i) else (2 if amount>=limit else (1 if amount>0 else 0)))
-	if next!=states or tint!=accent or marks!=body.impacts:
+	if health!=body.hp or next!=states or tint!=accent or marks!=body.impacts:
+		health=body.hp
 		states=next
 		marks=body.impacts.duplicate()
 		tint=accent
@@ -25,8 +27,9 @@ func plate(x,y,w,h,color,cut=1.):
 	draw_colored_polygon(PackedVector2Array([a+Vector2(cut,0),a+Vector2(w-cut,0),a+Vector2(w,cut),a+Vector2(w,h-cut),a+Vector2(w-cut,h),a+Vector2(cut,h),a+Vector2(0,h-cut),a+Vector2(0,cut)]),color)
 
 func _draw():
-	plate(0,0,70,120,Color("09131ad9"),6)
-	draw_line(Vector2(9,119),Vector2(61,119),tint,2.)
+	plate(0,0,70,120,Color("09131a92"),6)
+	draw_rect(Rect2(1,117,68,4),INK)
+	draw_rect(Rect2(1,117,68*clampf(health/100.,0.,1.),4),Color("ff474f"))
 	var helmet=PALETTE[states[0]]
 	plate(26,6,18,17,helmet.darkened(.32),4)
 	plate(24,4,22,12,helmet,4)

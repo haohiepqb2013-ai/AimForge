@@ -29,6 +29,7 @@ class Link:
 	var tip=Vector3.ZERO
 
 class Puppet:
+	var sim
 	var links: Array[Link]=[]
 	var bands: Array[MeshInstance3D]=[]
 	var owner: Node3D
@@ -49,6 +50,10 @@ var local_actor: Node3D
 var local_parts: Array[MeshInstance3D]=[]
 var head_cache={}
 var corpse_seq=0
+var falls
+
+func _exit_tree():
+	if falls:falls.dispose()
 
 func setup(g):
 	game=g
@@ -79,6 +84,9 @@ func setup(g):
 		joints[0][1],joints[0][2],joints[1][1],joints[1][2]])
 	g.course.fight.tint_uniform(local_parts,int(g.visual("Skin")))
 	prepare_mesh(local_parts[0].mesh)
+	if not OS.get_cmdline_user_args().has("--old-fall"):
+		falls=preload("res://afm_fall.gd").new()
+		falls.setup(self)
 
 func warm_draw(camera: Camera3D,source):
 	var row=slots[0]
@@ -126,6 +134,7 @@ func corpse_limit() -> int:
 func revive(course):
 	var row=find(course.actor)
 	if row and row.corpse_id>0:
+		if falls:falls.stop(row.sim)
 		row.owner=null
 		row.course=null
 		row.sleeping=true
@@ -138,6 +147,9 @@ func revive(course):
 		if i!=1:parts[i].visible=i==0 or (course.detached_mask&(1<<ZONE[i]))==0
 
 func retire(row: Puppet):
+	if falls:
+		falls.stop(row.sim)
+		for shoe in row.sim.shoes:shoe.hide()
 	for i in row.links.size():
 		var link=row.links[i]
 		link.mesh.hide()
@@ -266,6 +278,7 @@ func start_death(row: Puppet,zone: int,point: Vector3,direction: Vector3,power: 
 	var flat=Vector3(direction.x,0.,direction.z).normalized()
 	row.speed=flat*lerpf(.65,2.8,power)*impulse_scale
 	row.links[0].omega+=Vector3.UP.cross(flat)*lerpf(1.5,5.2,power)
+	if falls:falls.start(row)
 
 func trim_corpses():
 	var oldest: Puppet
@@ -294,7 +307,12 @@ func kick(row: Puppet,zone: int,point: Vector3,direction: Vector3,power: float):
 	row.softness=soft_time
 
 func _physics_process(dt: float):
-	if not game or not game.playing:return
+	if not game:return
+	var pause=not game.playing or game.pause_game.frozen
+	if falls and pause!=falls.frozen:
+		falls.frozen=pause
+		PhysicsServer3D.space_set_active(falls.space,not pause)
+	if pause:return
 	for row in slots:
 		if not is_instance_valid(row.owner):continue
 		row.age+=dt
@@ -303,6 +321,9 @@ func _physics_process(dt: float):
 			retire(row)
 			continue
 		if row.sleeping:continue
+		if falls and row.sim.active:
+			falls.update(row)
+			continue
 		step(row,minf(dt,.023))
 		if row.dead and row.age>2.25:row.sleeping=true
 

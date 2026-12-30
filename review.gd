@@ -2,7 +2,7 @@ extends RefCounted
 # Ghi số liệu một trận Duel ngoại tuyến. Chỉ đọc trạng thái trận, không đổi aim hay sát thương.
 const BANDS=["Gần (<8 m)","Trung (8–18 m)","Xa (>18 m)"]
 const FLICK={"micro":"Vẩy gần (<20°)","medium":"Vẩy vừa (20–90°)","wide":"Góc rộng (≥90°)"}
-const DRILL={"micro":"Vẩy gần","medium":"Vẩy vừa","wide":"Xoay rộng","peripheral":"Ngoại vi","smooth":"Bám mượt","reactive":"Bám đổi hướng"}
+const DRILL={"stop":"Dừng rồi bắn","peek":"Ló góc","hold":"Giữ góc","micro":"Vẩy gần","medium":"Vẩy vừa","wide":"Xoay rộng","peripheral":"Ngoại vi","smooth":"Bám mượt","reactive":"Bám đổi hướng"}
 const NOISE=["Im","Khẽ","Ồn"]
 
 var g
@@ -155,7 +155,11 @@ func shot(unit,zone,stop):
 	if c.hit<0.:
 		c.hit=time
 		if c.seen>=0.:data.first.append((time-c.seen)*1000.)
-	if target.fight.enemy.hp<=0:data.kill.append((time-c.hit)*1000.)
+
+func projectile_kill(target):
+	if not active or not g.squad or g.online():return
+	var c=contact(target)
+	if c.hit>=0.:data.kill.append((time-c.hit)*1000.)
 
 func add(pair,hit):
 	pair[0]+=hit
@@ -244,14 +248,17 @@ func suggest(d):
 	for e in d.deaths:
 		if e.side not in ["","trước mặt"]:flank+=1
 	if d.deaths.size()>=3 and float(flank)/d.deaths.size()*.8>best[1]:
-		best=["peripheral",float(flank)/d.deaths.size()*.8,"%d/%d lần bị hạ đến từ hai bên hoặc sau lưng."%[flank,d.deaths.size()]]
+		best=["peek",float(flank)/d.deaths.size()*.8,"%d/%d lần bị hạ đến từ hai bên hoặc sau lưng."%[flank,d.deaths.size()]]
 	if d.target_moving[1]>=10 and d.target_still[1]>=5:
 		var gap=rate(d.target_still)-rate(d.target_moving)
 		if gap>.15 and gap+.2>best[1]:best=["reactive",gap+.2,"Bắn mục tiêu đang di chuyển kém hơn hẳn mục tiêu đứng."]
 	if d.auto[1]>=20 and rate(d.auto)<.25 and .35>best[1]:
 		best=["smooth",.35,"Độ chính xác khi dùng súng tự động còn thấp."]
 	if d.first.size()>=3 and mean(d.first)>900. and .4>best[1]:
-		best=["medium",.4,"Từ lúc thấy địch đến phát trúng đầu tiên mất trung bình %d ms."%mean(d.first)]
+		best=["hold",.4,"Từ lúc thấy địch đến phát trúng đầu tiên mất trung bình %d ms."%mean(d.first)]
+	if d.moving[1]>=10 and d.still[1]>=5:
+		var loss=rate(d.still)-rate(d.moving)
+		if loss>.2 and loss+.2>best[1]:best=["stop",loss+.2,"Khi di chuyển, tỷ lệ trúng giảm %.0f điểm phần trăm."%(100.*loss)]
 	if best[0]=="":
 		return ["medium","Chưa đủ số phát để kết luận." if d.shots<10 else "Không thấy điểm lệch nào rõ, giữ nhịp với bài cơ bản."]
 	return [best[0],best[2]]
@@ -266,6 +273,7 @@ func finish():
 	d.cm=g.cm()
 	d.level=int(g.opt("Bot level"))
 	d.suggest=suggest(d)
+	if g.training:g.training.record_week(d)
 	var all=g.cfg.get_value("coach","reports",[])
 	all.push_front(d)
 	all.resize(mini(60,all.size()))

@@ -1,3 +1,11 @@
+# AimForge Classic • Co-op 41
+
+[Tải ZIP Windows x64](https://github.com/haohiepqb2013-ai/AimForge/releases/download/coop41-test1/AimForge-Coop41-Win64.zip) · [Hướng dẫn chơi](PLAY.md) · [Kế hoạch](KE_HOACH_AIMFORGE.md)
+
+Đây là bản thử độc lập. Hai máy cùng giải nén vào thư mục mới rồi chạy AimForge.exe. Giữ nguyên thư mục game cũ.
+
+---
+
 # AimForge — Bộ công cụ đồ họa độc lập
 
 Không phải patch tự động. Không ghi vào E:\đại ka test\AimForge hoặc Git. Giữ bản gốc làm tham chiếu.

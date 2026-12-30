@@ -37,24 +37,27 @@ func cost(c,point):
 		penalty+=maxf(0.,3.6-pos.distance_to(point))*3.
 	return penalty
 
-func friendly_cue(c,kind,source):
+func friendly_cue(c,kind,source,base_radius=-1.):
 	if c.phase==c.Phase.DOWN or c.tracking or c.memory>0:return
-	var radius=audible(c.g,kind,source)*c.g.radio.hearing_scale(c.actor.global_position)
-	if c.blocked(c.actor.position,source):radius*=.55
-	if c.actor.position.distance_to(source)>radius:return
+	var radius=(audible(c.g,kind,source) if base_radius<0. else base_radius)*c.g.radio.hearing_scale(c.actor.global_position)
+	var distance=c.actor.position.distance_to(source)
+	# Occlusion only matters in the outer 45% of the hearing radius.
+	if distance>radius or (distance>radius*.55 and c.blocked(c.actor.position,source)):return
 	var delta=source-c.actor.position
 	c.field.bearing=atan2(delta.x,delta.z)
 	c.field.turn_time=.18
 
-func hear(c,kind,source):
+func hear(c,kind,source,base_radius=-1.):
 	if c.phase==c.Phase.DOWN or not RADIUS.has(kind):return false
-	var range_m=audible(c.g,kind,source)*c.g.radio.hearing_scale(c.actor.global_position)
+	var range_m=(audible(c.g,kind,source) if base_radius<0. else base_radius)*c.g.radio.hearing_scale(c.actor.global_position)
 	range_m*=lerpf(1.,.65,clampf(c.ear_shock/.76,0.,1.))
-	if c.actor.position.distance_to(source)>range_m:return false
-	if c.blocked(c.actor.position,source):range_m*=.55
 	var distance=c.actor.position.distance_to(source)
 	if distance>range_m:return false
-	if kind=="shot" and distance<4.8 and not c.blocked(c.actor.position,source):
+	var shock=kind=="shot" and distance<4.8
+	var outer=distance>range_m*.55
+	var muffled=(outer or shock) and c.blocked(c.actor.position,source)
+	if outer and muffled:return false
+	if shock and not muffled:
 		c.ear_shock=maxf(c.ear_shock,.65)
 	if not c.field.hear(kind,distance):return true
 	if c.skill>=2 and (kind in ["out","drop","seat","rack","land"] or (kind=="shot" and distance<=10.)):

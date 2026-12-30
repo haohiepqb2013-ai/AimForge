@@ -8,6 +8,14 @@ var death_clock=0.
 var entry
 var base=Vector3.ZERO
 var dest=Vector3.ZERO
+var render_motion=preload("res://net_motion.gd").new()
+var camera_base=Vector3.ZERO
+var camera_height=0.
+var camera_ready=false
+var remote_eye_offset=Vector3.ZERO
+var remote_yaw=0.
+var remote_roll=0.
+var remote_pose_ready=false
 var yaw=0.
 var pitch=0.
 var lean=Vector2.ZERO
@@ -25,6 +33,7 @@ var fall=preload("res://fall.gd").new()
 const Travel=preload("res://stealth.gd")
 var travel=Travel.new()
 var velocity=Vector3.ZERO
+var move_speed=0.
 var quick=false
 var fast=false
 var ads=false
@@ -123,9 +132,24 @@ func _init(owner,number,pos):
 	c.actor.visible=false
 
 func eye():
-	var shift=Vector3(lean.x*.67,1.65+jump-crouch+g.Prone.EYE_LEAN_HEIGHT*lean.y,0).rotated(Vector3.UP,yaw)
-	if g.terrain:return g.terrain.eye_position(base,jump,crouch,shift-Vector3.UP*(1.65+jump-crouch))
-	return c.slide(base,base+shift,.20)
+	return eye_at(base,jump,crouch,yaw)
+
+func eye_at(at: Vector3,lift: float,lower: float,heading: float):
+	var shift=Vector3(lean.x*.67,1.65+lift-lower+g.Prone.EYE_LEAN_HEIGHT*lean.y,0).rotated(Vector3.UP,heading)
+	if g.terrain:return g.terrain.eye_position(at,lift,lower,shift-Vector3.UP*(1.65+lift-lower))
+	return c.slide(at,at+shift,.20)
+
+func client_eye(dt: float):
+	var heading: float=g.cam.rotation.y
+	var height=jump-crouch
+	if not camera_ready or camera_base.distance_squared_to(base)>4.:
+		camera_base=base
+		camera_height=height
+		camera_ready=true
+	else:
+		camera_base=camera_base.lerp(base,1.-exp(-dt*28.))
+		camera_height=lerpf(camera_height,height,1.-exp(-dt*26.))
+	return eye_at(camera_base,maxf(0.,camera_height),maxf(0.,-camera_height),heading)
 
 func view():
 	return Vector3(pitch,yaw,-.078*climb_weight-lean.x*.19-.12*travel.remaining/travel.SLIDE-.16*body.fold())
@@ -258,6 +282,7 @@ var dragged=false
 
 func simulate(dt):
 	fall.tick(dt)
+	if body.hp<=0 or climb:move_speed=0.
 	if body.hp<=0:
 		climb=null
 		climb_pose=PackedFloat32Array()
@@ -372,7 +397,14 @@ func simulate(dt):
 		if state[2] and travel.landed(low):g.room.game.emit_sound(id,"land")
 	fast=not sliding and not crawling and down(14) and axes!=Vector2.ZERO and not low and not body.busy()
 	ads=not twin and not sliding and not c.blade.active() and down(10) and not down(14) and not busy()
-	var speed=c.fight.walk_speed(body,fast)*(.5 if low else 1.)
+	var limit=c.fight.walk_speed(body,fast)
+	var speed=limit*(.5 if low else 1.)
+	if Travel.integrated:
+		if sliding:move_speed=travel.slide_speed
+		elif axes==Vector2.ZERO or dragged:move_speed=0.
+		else:
+			speed=Travel.stride(move_speed,limit,dt)/maxf(dt,.000001)*(.5 if low else 1.)
+			move_speed=c.fight.accelerate(move_speed,limit,dt)
 	if crawling:speed=prone.crawl_stride(dt,axes!=Vector2.ZERO,body.speed_scale(),ads or body.field_dressing)
 	if drag_target:speed=minf(speed,1.10)
 	var goal=base+Vector3(axes.x,0,-axes.y).rotated(Vector3.UP,yaw)*speed*dt
@@ -519,6 +551,7 @@ func rejoin_practice(point: Vector3):
 	c.last_visual=previous_version
 	c.mask_classic_parts()
 	base=point
+	move_speed=0.
 	dest=point
 	last_pos=point
 	jump=0.
@@ -562,7 +595,18 @@ func pose(dt):
 	if body.hp<=0:
 		c.actor.visible=false
 		return
-	if not g.room.host:base=base.lerp(dest,1.-exp(-dt*38.))
+	if not g.room.host:
+		if g.room.coop and not render_motion.times.is_empty():
+			var local: bool=id==g.room.uid
+			var running: bool=local and (g.raw_held(0) or g.raw_held(1) or g.raw_held(2) or g.raw_held(3))
+			var predict: bool=running and jump<=.01 and climb_weight<=.01 and not busy() and travel.remaining<=0.
+			var next=render_motion.sample(dt,.035,.055 if predict else 0.) if local else render_motion.sample_remote(dt,climb_weight<=.01 and jump<=.01 and travel.remaining<=0.,c,dest.y,maxf(.38,1.65-crouch),climb_weight>.01)
+			if predict and render_motion.cursor>render_motion.times.back():
+				next.y=dest.y
+				next=c.slide(dest,next,.42)
+				next=g.actor_motion(dest,next,1.65-crouch,c)
+			base=next
+		else:base=base.lerp(dest,1.-exp(-dt*38.))
 	var motion=base-last_pos
 	if g.room.game.elapsed<0.:
 		var k=smoothstep(.29,1.,1.+g.room.game.elapsed/3.)
@@ -583,15 +627,46 @@ func pose(dt):
 	if twin:c.fight.pose_twin_reload(pistol_reload_phase(0),pistol_reload_phase(1),wheel)
 	c.actor_flash=maxf(0.,c.actor_flash-dt)
 	c.muzzle.visible=c.actor_flash>.024 and g.opt("Flash")
-	c.actor.position=eye()
-	c.actor.rotation=Vector3(.38*body.fold(),yaw+PI,-view().z)
-	c.prone_pose.weight=g.Prone.from_depth(crouch)
+	var shown_eye: Vector3=eye()
+	var shown_yaw=yaw
+	var shown_roll: float=-view().z
+	var remote: bool=g.room.coop and not g.room.host and id!=g.room.uid
+	var shown_depth=crouch
+	var shown_jump=jump
+	var shown_stride=stride
+	var depth_alpha=1.
+	var pose_alpha=1.
+	if remote and render_motion.trial:
+		shown_depth=render_motion.visual(8,crouch)
+		shown_jump=render_motion.visual(9,jump)
+		shown_stride=render_motion.visual(11,stride,true)
+		shown_yaw=render_motion.visual(4,yaw,true)
+		shown_eye=eye_at(base,shown_jump,shown_depth,shown_yaw)
+	if remote:
+		pose_alpha=1.-exp(-dt*12.) if remote_pose_ready else 1.
+		depth_alpha=pose_alpha
+		if remote_pose_ready and climb_pose.is_empty() and jump<=.01 and travel.remaining<=0. and crouch<=.621 and shown_depth<=.621 and c.crouched<=1.001:
+			depth_alpha=1.
+			shown_depth=.62*render_motion.seat_step(c.crouched,crouch/.62,dt)
+			shown_eye=eye_at(base,shown_jump,shown_depth,shown_yaw)
+			remote_eye_offset.y+=.62*c.crouched-shown_depth
+		else:render_motion.seat_speed=0.
+		remote_eye_offset=remote_eye_offset.lerp(shown_eye-base,pose_alpha)
+		remote_yaw=lerp_angle(remote_yaw,shown_yaw,pose_alpha)
+		remote_roll=lerpf(remote_roll,shown_roll,pose_alpha)
+		shown_eye=c.slide(base,base+remote_eye_offset,.20)
+		shown_yaw=remote_yaw
+		shown_roll=remote_roll
+		remote_pose_ready=true
+	c.actor.position=shown_eye
+	c.actor.rotation=Vector3(.38*body.fold(),shown_yaw+PI,shown_roll)
+	c.prone_pose.weight=lerpf(c.prone_pose.weight,g.Prone.from_depth(shown_depth),pose_alpha)
 	c.actor.rotation.x=lerpf(c.actor.rotation.x,1.42,c.prone_pose.weight)
 	c.sprinting=fast
-	c.stride_phase=stride
-	c.crouched=crouch/.62
+	c.stride_phase=lerp_angle(c.stride_phase,shown_stride,pose_alpha)
+	c.crouched=lerpf(c.crouched,shown_depth/.62,depth_alpha if remote else pose_alpha)
 	c.floor_y=base.y
-	c.visual_jump=jump
+	c.visual_jump=lerpf(c.visual_jump,shown_jump,pose_alpha)
 	c.climb_pose=climb_pose
 	if not climb_pose.is_empty():c.actor.rotation.y=climb_pose[4]+PI
 	c.climb_weight=climb_weight
@@ -615,7 +690,7 @@ func snapshot():
 		reload_time,swap_time,target,kills,body.hp,body.meds,body.last,body.heal,body.drop,body.clutch,
 		body.flinch,body.wrapped | body.treatment_zone<<3,body.wound,body.slow]+body.damage+clip+[body.buckle,travel.remaining,c.blade.time,body.pack_visual(c.rig_mantle)])+climb_pose
 
-func apply(s):
+func apply(s,tick=-1):
 	climb_pose=s.slice(44)
 	dest=Vector3(s[1],s[2],s[3])
 	var respawned=g.room.drill>=0 and body.hp<=0 and s[18]>0
@@ -625,9 +700,24 @@ func apply(s):
 		for node in c.actor.find_children("*","MeshInstance3D",true,false):
 			if node.has_meta("combat_wound"):node.queue_free()
 	if not synced or respawned:
+		camera_ready=false
+		remote_pose_ready=false
+		render_motion.clear()
 		base=dest
 		last_pos=base
 		synced=true
+	if g.room.coop and tick>=0:
+		# Local prediction consumes the raw authoritative destination.
+		render_motion.smooth_clock=id!=g.room.uid
+		# The support surface jumps at the lip while the feet move continuously.
+		# Filter the combined height and remove only the baked-in jump channel.
+		if id!=g.room.uid and not climb_pose.is_empty():
+			var feet=dest+Vector3.UP*s[9]
+			s=s.duplicate()
+			s[9]=0.
+			render_motion.push(tick,feet,Time.get_ticks_msec()*.001,s)
+		else:
+			render_motion.push(tick,dest,Time.get_ticks_msec()*.001,s)
 	yaw=s[4]
 	pitch=s[5]
 	lean=Vector2(s[6],s[7])

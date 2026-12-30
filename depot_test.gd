@@ -12,6 +12,7 @@ func send_key(g,slot,pressed):
 	g._input(event)
 
 func run():
+	seed(915220)
 	var h=add()
 	h.solo_menu()
 	var depot=index(h)
@@ -33,11 +34,12 @@ func run():
 		var path=terrain.path(Vector3(gate.entry.x,0.,gate.entry.y),top)
 		assert(not path.is_empty() and path[-1].distance_to(top)<.51)
 	for r in terrain.ramps:
-		var feet=r.frame*Vector3(0.,0.,3.3)
-		for i in 126:
-			var dest=feet-r.frame.basis.z*.05
-			feet=terrain.move_feet(feet,dest,terrain.HEIGHT,true)
-		assert(absf(feet.y-2.59)<.02)
+		for hz in [30,60,120]:
+			var feet=r.frame*Vector3(0.,0.,3.3)
+			for i in roundi(2.1*hz):
+				var dest=feet-r.frame.basis.z*(3./hz)
+				feet=terrain.move_feet(feet,dest,terrain.HEIGHT,true)
+			assert(absf(feet.y-2.59)<.02)
 	print("DEPOT_FLAT_BAKED_TWO_STAIRS_FIVE_GATES_OK")
 	var ladder=terrain.ladders[0]
 	var low=ladder.frame*Vector3(0.,0.,.72)
@@ -93,6 +95,13 @@ func run():
 	assert(vault.try_vault(terrain,h.layout.bounds,Vector3(12.5,0.,14.56),oblique,4.)!=null)
 	print("DEPOT_EARLY_SPACE_AND_OBLIQUE_APPROACH_OK")
 	var climber=h.g.squad.units[0]
+	# Manual vault_step freezes every other actor. Keep the test lane clear
+	# and use the host pawn as a controlled obstruction instead.
+	for other in h.g.squad.units:
+		if other==climber:continue
+		if other.anchor().distance_to(Vector2(low.x,low.z))<3.:
+			print("OTHER_BOT_NEAR_LADDER ",other.anchor(), " y=",other.floor_y)
+			other.actor.position.x-=6.
 	pawn.base=Vector3(0.,0.,14.)
 	climber.actor.position=low+Vector3.UP*climber.LOCK_HEIGHT
 	climber.floor_y=low.y
@@ -105,12 +114,35 @@ func run():
 	climber.fight.bot_reload=0.
 	climber.plan(Vector2(high.x,high.z),high.y)
 	assert(climber.route_ladder==ladder)
+	pawn.base=high
+	assert(not climber.try_climb(Vector2(high.x,high.z)))
+	assert(climber.ladder_retry>0. and not climber.route_ladder)
+	pawn.base=Vector3(0.,0.,14.)
+	climber.ladder_retry=0.
+	climber.plan(Vector2(high.x,high.z),high.y)
 	climber.follow(.02)
 	assert(climber.climb and climber.climb.style==vault.LADDER)
 	for i in 160:
 		if not climber.climb:break
 		climber.vault_step(.02)
 	assert(not climber.climb and absf(climber.floor_y-high.y)<.03)
+	# Descend, then obstruct the exit after the bot is already climbing.
+	for trial in 9:
+		var hz=[30,60,120][int(trial/3)]
+		var side=-1 if trial%3==0 else 1
+		var blocked=trial%3==1
+		pawn.base=Vector3(0.,0.,14.)
+		var arc=ladder.start(terrain,h.layout.bounds,climber.actor.position-Vector3.UP*climber.LOCK_HEIGHT,side)
+		assert(arc)
+		climber.begin_traverse(arc,Vector2(arc.finish.x,arc.finish.z),arc.finish.y)
+		for i in 8*hz:
+			if not climber.climb:break
+			if blocked and i==roundi(1.16*hz):pawn.base=high
+			var before=climber.actor.position
+			climber.vault_step(1./hz)
+			assert(before.distance_to(climber.actor.position)<8./hz)
+		print("LADDER ",hz," side=",side," blocked=",blocked," floor=",climber.floor_y," active=",climber.climb!=null)
+		assert(not climber.climb and absf(climber.floor_y-(0. if blocked or side<0 else high.y))<.03)
 	climber.route_ladder=null
 	climber.skill=3
 	climber.vault_check=0.
@@ -178,6 +210,13 @@ func run():
 	assert(absf(a.game.me.base.y-1.97)<.05)
 	print("COOP_SPRINT_SPACE_MANTLE_POSE_OK")
 	var online_bot=h.g.squad.units[0]
+	# This case teleports the bot from a live match to a low dock.
+	# Start with a fresh route, not a ladder destination on the previous deck.
+	online_bot.route_ladder=null
+	online_bot.route.clear()
+	online_bot.climb=null
+	online_bot.vault_left=0.
+	online_bot.skill=3
 	online_bot.actor.position=dock+Vector3.UP*online_bot.LOCK_HEIGHT
 	online_bot.floor_y=dock.y
 	online_bot.phase=online_bot.Phase.RUN

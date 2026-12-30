@@ -27,6 +27,7 @@ var answer_at=0.
 var next_check=0.
 var split=false
 var thickets=[]
+var shrub_cells:Dictionary={}
 var trees
 var grass
 var groups={}
@@ -136,6 +137,12 @@ func start(session):
 	for p in doc.meta.bushes:
 		var base=ground(p)
 		thickets.append(base)
+		var center:Vector3=base+Vector3.UP*.7
+		for x in range(floori((center.x-1.25)/4.),floori((center.x+1.25)/4.)+1):
+			for z in range(floori((center.z-1.25)/4.),floori((center.z+1.25)/4.)+1):
+				var key:=Vector2i(x,z)
+				if not shrub_cells.has(key):shrub_cells[key]=[]
+				shrub_cells[key].append(center)
 		for j in 7:
 			var v=Vector3(.72*cos(j*2.4),.34,.67*sin(j*2.4))
 			batch(base+v,Vector3(.56,.68+.32*cos(j),.56),Color("345536") if j%2 else Color("223f2a"),.36)
@@ -372,22 +379,41 @@ func tree_impact(checker,a,b,group):
 	trees.effect(contact[0],contact[1],contact[2])
 	g.room.broadcast(["tree_fx",g.room.epoch,contact[0],contact[1],contact[2]])
 
-func visible_contact(c,target):
+var light_frame:=-1
+var lighting:Dictionary={}
+
+func target_lighting(c,target:Vector3) -> Vector2:
+	# Only static lamp-to-point visibility and bushes are shared. The
+	# observer-to-point ray, tree cover, hearing and grass stay per bot.
+	var frame:=Engine.get_process_frames()
+	if frame!=light_frame:
+		lighting.clear()
+		light_frame=frame
+	if lighting.has(target):return lighting[target]
+	var bonus:=0.
+	for lamp:Vector3 in lamps:
+		var d=lamp.distance_to(target)
+		if d<10. and not c.blocked(lamp,target):bonus+=32.*(1.-d/10.)
+	var scale:=1.
+	for shrub:Vector3 in shrub_cells.get(Vector2i(floori(target.x/4.),floori(target.z/4.)),[]):
+		if target.distance_to(shrub)<1.25:
+			scale=.5
+			break
+	var result:=Vector2(bonus,scale)
+	lighting[target]=result
+	return result
+
+func visible_contact(c,target:Vector3):
 	var reach=13.+c.skill*2.4
 	if c.opponent and c.opponent.id>0 and c.opponent.noise_time>0. and c.opponent.noise==2:reach+=12.
-	for lamp in lamps:
-		var d=lamp.distance_to(target)
-		if d<10. and not c.blocked(lamp,target):reach+=32.*(1.-d/10.)
-	for shrub in thickets:
-		if target.distance_to(shrub+Vector3.UP*.7)<1.25:
-			reach*=.5
-			break
+	var light:=target_lighting(c,target)
+	reach=(reach+light.x)*light.y
 	var distance=c.actor.position.distance_to(target)
 	if distance>reach:return false
 	if distance>5. and grass.hides_low_target(c.aim_from(),target):reach*=.64
 	if distance>reach:return false
-	if distance>8. and not trees.trace(c.aim_from(),target,[]).is_empty():
-		return distance<=reach*.57
+	if distance>8. and distance>reach*.57:
+		return trees.trace(c.aim_from(),target,[]).is_empty()
 	return true
 
 func apply(mask):

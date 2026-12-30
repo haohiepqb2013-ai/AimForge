@@ -33,6 +33,24 @@ func matches(solids: Array) -> bool:
 	# Layout solids are static in a match. Fall back if a caller edits the list length.
 	return indexed_count==solids.size() and is_same(boxes,solids)
 
+func segment_boxes(a:Vector3,b:Vector3)->Array:
+	var lo:=Vector2i(floori(minf(a.x,b.x)/CELL),floori(minf(a.z,b.z)/CELL))
+	var hi:=Vector2i(floori(maxf(a.x,b.x)/CELL),floori(maxf(a.z,b.z)/CELL))
+	if indexed_count<MIN_SOLIDS or (hi.x-lo.x+1)*(hi.y-lo.y+1)>16:return boxes
+	query_id+=1
+	var ids:=oversized.duplicate()
+	for z in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			for id:int in cells.get(Vector2i(x,z),[]):
+				if seen[id]==query_id:continue
+				seen[id]=query_id
+				ids.append(id)
+	# Preserve the original tie break for touching surfaces.
+	ids.sort()
+	var result:Array=[]
+	for id in ids:result.append(boxes[id])
+	return result
+
 func blocked(a: Vector3,b: Vector3) -> bool:
 	# A short ray on a dense layout saves the most tests. For sparse layouts
 	# or long diagonals, scanning a few AABBs is cheaper than crossing many cells.

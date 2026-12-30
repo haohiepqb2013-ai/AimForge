@@ -15,11 +15,6 @@ func noise_hud():
 	noise_level=0
 	noise_left=0.
 	noise_label=null
-	if g.mode==3:return
-	g.hud_card(1120,12,146,29)
-	noise_label=g.label("ÂM   ▫ ▫   Im",1129,18,13,g.INK)
-	noise_label.modulate=Color("5ce5c6")
-	noise_label.z_index=3
 
 func note_noise(kind):
 	var value=LOUD.get(kind,0)
@@ -68,6 +63,23 @@ var spatial=[]
 var effects={}
 const Murmur=preload("res://bot_murmur.gd")
 var taunt_voice: AudioStreamPlayer3D
+var speech_tasks=[]
+var speech_version=0
+
+# Only the worker owns the new clip until wait_for_task_completion returns.
+static func synthesize_line(out:Array,text:String,voice:int,mood:String):
+	out.append(Murmur.make(text,voice,mood))
+
+func finish_lines(enabled:bool,drain=false):
+	if not enabled:speech_version+=1
+	for i in range(speech_tasks.size()-1,-1,-1):
+		var job=speech_tasks[i]
+		if not drain and not WorkerThreadPool.is_task_completed(job.id):continue
+		WorkerThreadPool.wait_for_task_completion(job.id)
+		speech_tasks.remove_at(i)
+		if not enabled or job.version!=speech_version or job.clip.is_empty():continue
+		taunt_voice.stream=job.clip[0]
+		taunt_voice.play()
 
 func play_taunt(origin: Vector3,kind: String,voice: int,text: String,quiet: bool=false) -> float:
 	var sample_started=Recorder.clock()
@@ -87,9 +99,12 @@ func recorded_play_taunt(origin: Vector3,kind: String,voice: int,text: String,qu
 	taunt_voice.max_distance=(4.5 if blocked else 9.) if quiet else (16. if blocked else 30.)
 	var gain=.48 if quiet else .80
 	taunt_voice.volume_db=linear_to_db(float(g.opt("Volume"))*gain*(.65 if blocked else 1.))
-	taunt_voice.stream=Murmur.make(text,voice,"pleading" if kind=="plead" else kind)
-	taunt_voice.play()
-	return taunt_voice.stream.get_length()
+	var clip=[]
+	speech_version+=1
+	var task=WorkerThreadPool.add_task(synthesize_line.bind(clip,text,voice,"pleading" if kind=="plead" else kind))
+	speech_tasks.append({"id":task,"version":speech_version,"clip":clip})
+	# At most 12 syllables of 126 ms + gaps, below the caption floor of 2.6 s.
+	return 1.9
 
 var combat_audio
 var channel=0
@@ -280,6 +295,7 @@ func release_voices(root):
 		voice.stream=null
 
 func shutdown():
+	finish_lines(false,true)
 	set_process(false)
 	yt.cancel()
 	if is_instance_valid(taunt_voice):taunt_voice.stop()
@@ -293,6 +309,7 @@ func shutdown():
 	effects.clear()
 
 func _exit_tree():
+	finish_lines(false,true)
 	yt.cancel()
 	request.cancel_request()
 	if worker.is_started():worker.wait_to_finish()
@@ -318,6 +335,7 @@ func recorded__process(dt):
 	last_lock=maxf(0.,last_lock-dt)
 	step_cd=maxf(0.,step_cd-dt)
 	var active=g.playing and g.elapsed>=0.
+	if not speech_tasks.is_empty():finish_lines(active and not g.opt("Polite") and g.opt("Volume")>0.)
 	if is_instance_valid(taunt_voice) and (not active or g.opt("Polite") or g.opt("Volume")<=0.):taunt_voice.stop()
 	combat_audio.step(dt,active)
 	var firing=active and (g.mode==1 or (g.mode==3 and g.lab.is_tracking())) and g.held(9)

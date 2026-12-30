@@ -531,3 +531,9 @@ Các mục sau ghi lại các đợt thử nghiệm đến giao thức 23. Từ 
 - SHA-256 Setup 2a36314bb4c9ba32a3b4ab429dd9215bf0f8d02a931512580fd716e18b51cfb5. ZIP 22a3d053a43cdb042aaad84b505b2c782fe4041e8b3b43b96ee501b232d8149b.
 
 - Đã chạy bộ cài trên cả ba bản xuất Windows và đối chiếu đủ 360 tệp với bản đầy đủ. Tệp hồ sơ thử nghiệm được giữ nguyên.
+
+## Classic Co-op 41 — coop41-test1
+- Nhánh release/coop41 dựa trên pack1-patch2. Bản Windows độc lập AimForge-Coop41-Win64.zip, 403 tệp, 89 886 930 byte. SHA-256 6c84e07d0dacb8ca984e4427cd49270e98cb5deae8ac3fd52602660025a6a81c.
+- Cập nhật phòng nhóm, máy chủ riêng và kiểu phòng cũ, chat, thoại, tạm dừng, đồng bộ chuyển động, HUD, vật lý, hoạt ảnh, bản đồ và AI. Hai máy phải dùng cùng giao thức 41.
+- Huấn luyện 1–7 gồm quy đổi theo hồ sơ, dò vùng độ nhạy, so FOV, đối chứng nhiều ngày, học viện Peek, lịch cá nhân và biểu đồ tám kỹ năng. Bốn giai đoạn tương lai nằm cuối KE_HOACH_AIMFORGE.md, chưa triển khai.
+- Trên ZIP đã giải nén, AimForge.exe --test đạt AIMFORGE_TEST_OK. dedicated_test.gd với cả máy chủ riêng và --legacy đạt tạo nhóm, vào trận, chat và âm thanh mẫu trong sảnh/trận/khi dừng, tiếp tục, reset, đóng. Thử nội bộ, chưa xác minh đường truyền Radmin hai máy, mic thực hay Ultra. Không kèm hồ sơ cá nhân, nhạc người chơi hay cache.

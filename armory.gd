@@ -192,6 +192,10 @@ func handle(g,e,code):
 	if code in [KEY_1,KEY_2,KEY_3,g.key(11)] or (e is InputEventMouseButton and e.button_index in [4,5]):
 		if e.pressed and not e.is_echo():
 			var index=code-KEY_1 if code in [KEY_1,KEY_2,KEY_3] else posmod(u.slot+( -1 if e is InputEventMouseButton and e.button_index==5 else 1),3)
+			if e is InputEventMouseButton:
+				var other=g.gear.neighbor(u.gun,1 if e.button_index==5 else -1,u)
+				if other==u.gun:return true
+				if u.kit[index]%6!=other:index=posmod(u.slot+(1 if e.button_index==5 else -1),3)
 			g.room.game.action("slot",index)
 		return true
 	return false
@@ -276,8 +280,6 @@ func pose(g,u,dt):
 		installing=false
 		raised=0.
 	if not u.twin and u.parts.x==5 and g.ads>.35:thermal(g,dt)
-	if u.parts.x>=2 and u.parts.x<=5 and g.ads>.85:
-		gear.tipline.text="Tâm chuẩn   %d m   •   %d×"%[g.Flight.ZERO[6 if u.wheel and u.gun==0 else u.gun],A.POWER[u.parts.x]]
 	if is_instance_valid(laser):
 		var origin=Vector3(-.074,.008,-g.MUZZLES[u.gun]*.61-.077)
 		var end=g.weapon.to_local(g.cam.global_position-g.cam.global_basis.z*1.7)
@@ -294,13 +296,6 @@ func pose(g,u,dt):
 			lever.position.x=-arch*.065
 		if u.twin and not pistols.is_empty():
 			pose_pistols(g,u,dt)
-		else:
-			gear.title.text=("%s   %02d / %02d" % ["R6" if u.wheel else "P9",u.clip[0],u.capacity(0)])+("    Nạp đạn" if u.reload_time>0 else "")
-		gear.bar.size.x=gear.bar.get_meta("full_width")*float(u.clip[0]+(u.off_clip if u.twin else 0))/(u.capacity(0)*(2 if u.twin else 1))
-	if u.twin:
-		gear.tipline.text="%s  Tay trái   •   %s  Tay phải   •   %s  Nạp"%[g.key_label(g.key(9)),g.key_label(g.key(10)),g.key_label(g.key(12))]
-	elif g.ads<.85 or u.parts.x not in [2,3,4,5]:
-		gear.tipline.text="1–3  Súng   •   %s  Lắp   •   %s  Dao"%[g.key_label(g.key(g.MOD_KEY)),"V" if g.key(15)==KEY_3 else g.key_label(g.key(15))]
 	if installing:
 		elapsed+=dt
 		if elapsed>=.65:
@@ -356,4 +351,3 @@ func pose_pistols(g,u,dt):
 			var seat=smoothstep(.49,.79,phase)
 			magazine.position=Vector3(.025,-.28,.038)*(1.-seat) if phase>.47 else Vector3.ZERO
 		pistol_kick[side]=move_toward(kick,0.,dt*8.)
-	gear.title.text="%s   Trái %02d/%02d   •   Phải %02d/%02d"%["R6" if u.wheel else "P9",u.off_clip,u.capacity(0),u.clip[0],u.capacity(0)]

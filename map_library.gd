@@ -148,6 +148,7 @@ func commit():
 	update_report(ok)
 
 func play():
+	if g.room.grouped() and not g.room.leader():return
 	var data=check()
 	if not data:return
 	if data.opposing_gates().is_empty():
@@ -160,6 +161,11 @@ func play():
 			update_report(false)
 			return
 	else:select_map(data,key)
+	if g.room.grouped():
+		for i in entries.size():
+			if entries[i].file==selected:
+				g.room.select_map(g.MAPS.size()+1+i,maxi(0,g.room.drill))
+				break
 	g.home()
 
 func forget():

@@ -7,6 +7,7 @@ const STEP=.095
 const HEIGHT=1.86
 var heightfield
 var boxes=[]
+static var refine_contact=not OS.get_cmdline_user_args().has("--legacy-contact")
 var ramps=[]
 var ladders=[]
 const Ladder=preload("res://ladder.gd")
@@ -20,7 +21,8 @@ const CRAWL=1.3
 const CROUCH=.62
 const EYE_MIN=1.65-CROUCH
 const RADIUS=.38
-var geo=preload("res://map_geometry.gd").new()
+const Geo=preload("res://map_geometry.gd")
+var geo:=Geo.new()
 var features=0
 var advanced=false
 
@@ -83,9 +85,100 @@ func parse(d,map):
 	advanced=geo.count>0 or not geo.assets.is_empty()
 	features=count-boxes.size()
 	if map.nav.region.get_area()*(count+1)>1800000 or map.nav.region.get_area()>50000:return "Map địa hình quá phức tạp."
+	index_columns()
 	return ""
 
+# Conservative XZ broad phase for immutable flat layouts. Each marked cell
+# retains the existing narrow phase for stairs, ceilings and oriented solids.
+var occupied_columns={}
+var foot_parts={}
+var indexed_flat=false
+var indexed_box_count=-1
+var hill_boxes:Dictionary={}
+var hill_count=-1
+var hill_parts=false
+func local_boxes(p:Vector3,pad:float=0.) -> Array:
+	if hill_count!=boxes.size() or pad>1.:return boxes
+	return hill_boxes.get(Vector2i(floori(p.x/4.),floori(p.z/4.)),Geo.EMPTY_BIN)
+func mark_columns(box:AABB):
+	var lo=box.position-Vector3.ONE
+	var hi=box.end+Vector3.ONE
+	for x in range(floori(lo.x),floori(hi.x)+1):
+		for z in range(floori(lo.z),floori(hi.z)+1):
+			occupied_columns[Vector2i(x,z)]=true
+
+func index_columns():
+	hill_boxes.clear()
+	hill_count=-1
+	if heightfield:
+		var entries:=0
+		for box:AABB in boxes:
+			var x0:=floori((box.position.x-1.01)/4.)
+			var x1:=floori((box.end.x+1.01)/4.)
+			var z0:=floori((box.position.z-1.01)/4.)
+			var z1:=floori((box.end.z+1.01)/4.)
+			entries+=(x1-x0+1)*(z1-z0+1)
+			if entries>16384:
+				hill_boxes.clear()
+				break
+			for x in range(x0,x1+1):
+				for z in range(z0,z1+1):
+					var cell:=Vector2i(x,z)
+					if not hill_boxes.has(cell):hill_boxes[cell]=[]
+					hill_boxes[cell].append(box)
+		if entries<=16384:hill_count=boxes.size()
+	indexed_flat=false
+	hill_parts=false
+	occupied_columns.clear()
+	foot_parts.clear()
+	if (not heightfield and geo.count>1024) or not advanced:return
+	if heightfield and geo.bins.size()>512:return
+	for b:AABB in boxes:mark_columns(b)
+	for r:Slope in ramps:mark_columns(r.frame*r.box)
+	var seen={}
+	for parts in geo.bins.values():
+		for piece:Geo.Piece in parts:
+			if not seen.has(piece):mark_columns(piece.bounds)
+			seen[piece]=true
+	# Preserve original bin order. A rotated local pad of .5 extends at
+	# most sqrt(2)*.5 on either world axis. Keep a full metre of margin.
+	for key:Vector2i in occupied_columns:
+		var centre:=Vector3(key.x+.5,0.,key.y+.5)
+		for piece:Geo.Piece in geo.nearby(centre):
+			var b:=piece.bounds
+			if b.position.x>key.x+2. or b.end.x<key.x-1.:continue
+			if b.position.z>key.y+2. or b.end.z<key.y-1.:continue
+			if not foot_parts.has(key):foot_parts[key]=[]
+			foot_parts[key].append(piece)
+	indexed_box_count=boxes.size()
+	hill_parts=heightfield!=null
+	indexed_flat=not hill_parts
+
+func foot_candidates(p:Vector3,pad:float=0.) -> Array:
+	if not (indexed_flat or hill_parts) or pad>.5:return geo.nearby(p)
+	return foot_parts.get(Vector2i(floori(p.x),floori(p.z)),Geo.EMPTY_BIN)
+
+func empty_column(p:Vector3) -> bool:
+	return indexed_flat and boxes.size()==indexed_box_count and not occupied_columns.has(Vector2i(floori(p.x),floori(p.z)))
+
+# Only static hills without ramps. The one metre dilation covers the foot disk.
+func bare_soil(p:Vector3) -> bool:
+	return hill_parts and ramps.is_empty() and hill_count==boxes.size() and not occupied_columns.has(Vector2i(floori(p.x),floori(p.z)))
+
+# The entire XZ rectangle of the stride must be clear. Keep the ordinary
+# axis order and height samples, including the step limit on steep slopes.
+func open_stride(a:Vector3,b:Vector3)->bool:
+	if not hill_parts or not ramps.is_empty() or hill_count!=boxes.size():return false
+	var lo:=Vector2i(floori(minf(a.x,b.x)),floori(minf(a.z,b.z)))
+	var hi:=Vector2i(floori(maxf(a.x,b.x)),floori(maxf(a.z,b.z)))
+	if hi.x-lo.x>1 or hi.y-lo.y>1:return false
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			if occupied_columns.has(Vector2i(x,z)):return false
+	return true
+
 func add_feature(map,group,row):
+	indexed_flat=false
 	if not number(row.get("yaw",0.)):return "yaw cần số độ."
 	var rail=row.get("railing","none")
 	if not rail is String or rail not in ["none","bars","solid"]:return "railing cần none, bars hoặc solid."
@@ -170,16 +263,16 @@ func add_feature(map,group,row):
 			geo.rail(edge,row.d,1.05,rail)
 	return ""
 
-static func inside(b,p,pad=0.):
+static func inside(b:AABB,p:Vector3,pad:float=0.) -> bool:
 	if pad>0.:
 		var dx=p.x-clampf(p.x,b.position.x,b.end.x)
 		var dz=p.z-clampf(p.z,b.position.z,b.end.z)
 		return dx*dx+dz*dz<=pad*pad
 	return p.x>=b.position.x-pad and p.x<=b.end.x+pad and p.z>=b.position.z-pad and p.z<=b.end.z+pad
 
-func slope_at(p):
+func slope_at(p:Vector3):
 	var q=Vector2(p.x,p.z)
-	for r in ramps:
+	for r:Slope in ramps:
 		if r.contains(p) and absf(r.top(q)-p.y)<.105:return r
 	return null
 
@@ -196,41 +289,46 @@ func try_climb(bounds: Rect2,feet: Vector3,look: Vector3,run_speed=0.):
 		if arc:return arc
 	return Ladder.Vault.try_vault(self,bounds,feet,look,run_speed)
 
-func soil(p):
+func soil(p:Vector3) -> float:
 	return heightfield.ground_y(p.x,p.z) if heightfield else 0.
 
-func ground_y(p,step=0.):
-	var y=soil(p)
-	for b in boxes:
+func ground_y(p:Vector3,step:float=0.) -> float:
+	if empty_column(p):return 0.
+	if bare_soil(p):return soil(p)
+	var y:=soil(p)
+	for b:AABB in local_boxes(p):
 		if b.end.y>y and b.end.y<=p.y+step+.0001 and inside(b,p):y=b.end.y
 	if advanced:
-		for part in geo.nearby(p):
+		for part:Geo.Piece in foot_candidates(p):
 			var top=part.bounds.end.y
 			if part.support and top>y and top<=p.y+step+.0001 and part.contains(p):y=top
-	for r in ramps:
+	for r:Slope in ramps:
 		if not r.contains(p):continue
 		var h=r.top(Vector2(p.x,p.z))
 		if h<=p.y+step+.0001:y=maxf(y,h)
 	return y
 
-func ceiling(p,pad=.38):
+func ceiling(p:Vector3,pad:float=.38) -> float:
+	if pad<=.5 and empty_column(p):return INF
 	var limit=INF
-	for b in boxes:
+	for b:AABB in local_boxes(p,pad):
 		if b.position.y>=p.y+.001 and inside(b,p,pad):limit=minf(limit,b.position.y)
 	if advanced:
-		for part in geo.nearby(p):
+		for part:Geo.Piece in foot_candidates(p,pad):
 			if part.bounds.position.y>p.y+.001 and part.contains(p,pad):
 				limit=minf(limit,part.bounds.position.y)
-		for r in ramps:
+		for r:Slope in ramps:
 			if not r.under or not r.contains(p,pad):continue
 			var underside=r.bottom(p,pad)
 			if underside>p.y+.001:limit=minf(limit,underside)
 	return limit
 
-func headroom(p,pad=.38):
+func headroom(p:Vector3,pad:float=.38) -> float:
 	return ceiling(p,pad)-p.y
 
-func forced_low(p):
+func forced_low(p:Vector3):
+	if empty_column(p):return false
+	if bare_soil(p):return false
 	# A jump changes current eye clearance, not the required ground stance.
 	var floor_point=Vector3(p.x,ground_y(p),p.z)
 	var gap=headroom(floor_point)
@@ -238,23 +336,26 @@ func forced_low(p):
 
 # Support the footprint on the lip during descent. A centre-only query can
 # drop feet through the side of the same box that clear_body just tested.
-func landing_y(p,_previous):
-	var y=ground_y(p)
+func landing_y(p:Vector3,_previous) -> float:
+	if empty_column(p):return 0.
+	if bare_soil(p):return soil(p)
+	var y:=ground_y(p)
 	# Release only when the entire foot disk clears the lip.
 	if slope_at(p):return y
-	for b in boxes:
+	for b:AABB in local_boxes(p,RADIUS):
 		if b.end.y>y and b.end.y<=p.y+.0001 and inside(b,p,RADIUS):y=b.end.y
 	if advanced:
-		for part in geo.nearby(p):
+		for part:Geo.Piece in foot_candidates(p,RADIUS):
 			var top=part.bounds.end.y
 			if part.support and top>y and top<=p.y+.0001 and part.contains(p,RADIUS):y=top
-	for r in ramps:
+	for r:Slope in ramps:
 		if r.contains(p,RADIUS) and not r.contains(p):
 			var h=r.top(Vector2(p.x,p.z))
 			if h>y and h<=p.y+.0001:y=h
 	return y
 
-func walk_clear(p,height,pad):
+func walk_clear(p:Vector3,height:float,pad:float) -> bool:
+	if pad<=.5 and empty_column(p):return true
 	var gap=headroom(p,pad)
 	if gap<CRAWL-.0001:return false
 	return clear_body(p,minf(height,HEIGHT-.62) if gap<CLEARANCE-.0001 else height,pad)
@@ -264,26 +365,28 @@ func surface_at(point):
 	var p=Vector3(point.x,band,point.z)
 	var slope=slope_at(p)
 	if slope:return slope.material
-	for part in geo.nearby(p):
+	for part:Geo.Piece in geo.nearby(p):
 		if part.support and absf(part.bounds.end.y-band)<.02 and part.contains(p):return part.material
 	return ""
 
-func clear_body(p,height=HEIGHT,pad=.38):
+func clear_body(p:Vector3,height:float=HEIGHT,pad:float=.38) -> bool:
+	if pad<=.5 and empty_column(p):return true
 	if heightfield and p.y<soil(p)-.001:return false
-	for b in boxes:
+	if pad<=.5 and bare_soil(p):return true
+	for b:AABB in local_boxes(p,pad):
 		if p.y+height<=b.position.y+.0001 or p.y>=b.end.y-.001 or not inside(b,p,pad):continue
 		# A foot approaching the lip along the incline may lead its centre.
 		var slope=slope_at(p)
 		if slope and absf(b.end.y-slope.high)<.001 and not inside(b,p):continue
 		return false
 	if advanced:
-		for part in geo.nearby(p):
-			var b=part.bounds
+		for part:Geo.Piece in foot_candidates(p,pad):
+			var b:=part.bounds
 			if p.y+height<=b.position.y+.0001 or p.y>=b.end.y-.001 or not part.contains(p,pad):continue
 			var slope=slope_at(p)
 			if slope and absf(b.end.y-slope.high)<.001 and not part.contains(p):continue
 			return false
-	for r in ramps:
+	for r:Slope in ramps:
 		if not r.contains(p,pad):continue
 		if r.under and p.y+height<=r.bottom(p,pad)+.0001:continue
 		if p.y<r.top(Vector2(p.x,p.z))-.001:return false
@@ -302,9 +405,9 @@ func separate(p,height=HEIGHT,pad=RADIUS+.003):
 	var q=p
 	for i in 4:
 		if clear_body(q,height,pad-.001):return q
-		for b in boxes:
+		for b:AABB in boxes:
 			if q.y+height>b.position.y+.001:q=push_out(q,b,pad)
-		for part in geo.nearby(q):
+		for part:Geo.Piece in geo.nearby(q):
 			if q.y+height<=part.bounds.position.y+.001 or not part.contains(q,pad):continue
 			q=part.frame*push_out(part.inverse*q,part.local,pad)
 		if q.distance_to(p)>.12:return null
@@ -312,17 +415,46 @@ func separate(p,height=HEIGHT,pad=RADIUS+.003):
 
 # Traverse in small axis-separated increments. A drop leaves feet at the previous
 # world height for gravity. Bots follow connected surfaces only.
-func move_feet(start,goal,height,grounded,allow_fall=true):
-	var delta=goal-start
+func move_feet(start:Vector3,goal:Vector3,height:float,grounded:bool,allow_fall:bool=true) -> Vector3:
+	var delta:=goal-start
 	delta.y=0
-	var steps=maxi(1,ceili(delta.length()/.10))
-	var p=start
+	var steps:=maxi(1,ceili(delta.length()/.10))
+	var p:=start
+	if grounded and steps>1 and open_stride(start,goal):
+		var clean:=true
+		for i in steps:
+			for axis:int in range(0,3,2):
+				if absf(delta[axis])<.000001:continue
+				p[axis]+=delta[axis]/steps
+				var y:float=heightfield.ground_y(p.x,p.z)
+				if absf(y-p.y)>STEP:
+					clean=false
+					break
+				p.y=y
+			if not clean:break
+		if clean:return p
+		p=start
+	var stopped=-1
 	for i in steps:
-		for axis in [0,2]:
+		for axis:int in range(0,3,2):
+			if axis==stopped:continue
 			if absf(delta[axis])<.000001:continue
-			var q=p
+			var q:=p
 			q[axis]+=delta[axis]/steps
-			var floor_y=ground_y(q,STEP if grounded else 0.)
+			# Empty indexed columns have zero support and full clearance.
+			# Keep the normal path at lips, on ramps, in air and on hills.
+			if grounded and p.y==0.0 and empty_column(q):
+				p=q
+				stopped=-1
+				continue
+			if grounded and bare_soil(q):
+				var ground:=soil(q)
+				if absf(ground-p.y)<=STEP:
+					q.y=ground
+					p=q
+					stopped=-1
+					continue
+			var floor_y:float=ground_y(q,STEP if grounded else 0.)
 			if grounded and floor_y<p.y-STEP:
 				floor_y=landing_y(q,p)
 			if grounded and absf(p.y-floor_y)<=STEP:q.y=floor_y
@@ -336,11 +468,34 @@ func move_feet(start,goal,height,grounded,allow_fall=true):
 					q=slide
 					clear=true
 			if clear:
+				stopped=-1
 				p=q
 				if floor_y<q.y-.001:grounded=false
+			elif refine_contact and grounded and absf(q.y-p.y)<.0001 and not heightfield:
+				# Refine only a level contact. Never lift the feet over a lip.
+				var lo:Vector3=p
+				var hi:Vector3=q
+				# An actor holding forward against the same face is already
+				# within the contact tolerance. Avoid eight repeated queries.
+				var probe:Vector3=p.move_toward(q,.0004)
+				if not walk_clear(probe,height,.38):
+					stopped=axis
+					continue
+				for j in 8:
+					var mid=lo.lerp(hi,.5)
+					if absf(ground_y(mid,STEP)-p.y)<.0001 and walk_clear(mid,height,.38):lo=mid
+					else:hi=mid
+				p=lo
+				stopped=axis
 	return p
 
 # Shared nearest surface for hits, visibility and tracers.
+func blocks_segment(a:Vector3,b:Vector3,ordered:bool) -> bool:
+	if not geo.targets.is_empty() and geo.blocks_segment(a,b):return true
+	for r:Slope in ramps:
+		if not r.hit(a,b).is_empty():return true
+	return heightfield!=null and heightfield.ray(a,b,ordered)>=0.
+
 func surface_hit(a,b,ordered: bool=false):
 	var hit=ramp_hit(a,b)
 	if not geo.targets.is_empty():
@@ -356,7 +511,7 @@ func surface_hit(a,b,ordered: bool=false):
 
 func ramp_hit(a,b):
 	var nearest=[]
-	for r in ramps:
+	for r:Slope in ramps:
 		var h=r.hit(a,b)
 		if not h.is_empty() and (nearest.is_empty() or a.distance_squared_to(h[0])<a.distance_squared_to(nearest[0])):nearest=h
 	return nearest
@@ -405,12 +560,12 @@ func build_graph(region,spawn):
 			var cell=Vector2i(x,z)
 			var p=Vector3(x*.5,0,z*.5)
 			var heights=[soil(p)]
-			for b in boxes:
+			for b:AABB in boxes:
 				if inside(b,p) and b.end.y not in heights:heights.append(b.end.y)
 			if advanced:
-				for part in geo.nearby(p):
+				for part:Geo.Piece in geo.nearby(p):
 					if part.support and part.contains(p) and part.bounds.end.y not in heights:heights.append(part.bounds.end.y)
-			for r in ramps:
+			for r:Slope in ramps:
 				if r.contains(p):
 					var h=r.top(Vector2(p.x,p.z))
 					if h not in heights:heights.append(h)
@@ -511,7 +666,7 @@ func build_ground(arena,material):
 
 func build(g):
 	geo.build(g,g.custom!=null and g.custom.get_meta("depot_east",false))
-	for r in ramps:
+	for r:Slope in ramps:
 		if r.steps:continue
 		var pivot=Node3D.new()
 		pivot.transform=r.frame
@@ -563,7 +718,8 @@ func eye_position(base,jump,crouch,offset):
 	eye.y=maxf(eye.y,base.y+maxf(.20,minf(EYE_MIN,lower)))
 	return eye
 
-func lean(head,goal):
+func lean(head:Vector3,goal:Vector3):
+	if head==goal:return head
 	var pos=head
 	var steps=maxi(1,ceili(head.distance_to(goal)/.08))
 	for i in range(1,steps+1):
